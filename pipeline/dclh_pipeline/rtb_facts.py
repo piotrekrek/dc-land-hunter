@@ -90,6 +90,7 @@ FACT_SPECS: tuple[tuple[str, str, str | None, str], ...] = (
     ("expansion_ha", "Sąsiednie działki na rozbudowę", "ha", "egib"),
     ("dist_line110_km", "Odległość do linii 110 kV", "km", "osm_power"),
     ("dist_gpz110_km", "Odległość do GPZ 110/SN", "km", "osm_power"),
+    ("dist_second_gpz_km", "Odległość do drugiego GPZ operatora (zasilanie rezerwowe)", "km", "osm_power"),
     ("independent_110_lines_near", "Niezależne linie 110 kV w pobliżu (N-1)", None, "osm_power"),
     ("dist_node_220_400_km", "Odległość do węzła 220/400 kV", "km", "osm_power"),
     ("dist_other_station_km", "Odległość do stacji wytwórcy lub odbiorcy", "km", "osm_power"),

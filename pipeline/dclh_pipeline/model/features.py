@@ -62,6 +62,10 @@ MIN_ZONING_OVERLAP_SHARE = 0.01
 # OSM splits one physical line into many ways and maps busbars and portal spans inside a substation as short
 # `power=line` ways. Joined ways shorter than this in total are such stubs, not a feed, so N-1 skips them.
 MIN_PHYSICAL_LINE_M = 200.0
+# Second GPZ (backup feed): stations this close to the nearest GPZ are the same station mapped twice in OSM.
+SAME_STATION_M = 300.0
+SECOND_GPZ_START_M = 10_000.0  # first search radius; doubled until a second station is found
+SECOND_GPZ_MAX_M = 1_000_000.0  # beyond this (the whole country) there is no second station
 
 
 class GeomIndex:
@@ -349,6 +353,31 @@ def other_station_facts(site: BaseGeometry, grid: GridIndex) -> dict[str, Fact[A
     }
 
 
+def second_gpz_km_fact(site: BaseGeometry, grid: GridIndex) -> Fact[float] | None:
+    """Distance in km to the second-nearest operator GPZ: the backup feed from another station (B2).
+
+    A station closer than `SAME_STATION_M` to the nearest one is the same station mapped twice in OSM, so it
+    is skipped. Missing when fewer than two distinct operator GPZs are loaded. Informational: not scored.
+    """
+    index = grid.gpz110_operator.geoms
+    first = index.nearest_index(site)
+    if first is None:
+        return None
+    first_geom = index.geoms[first]
+    radius = max(2 * site.distance(first_geom), SECOND_GPZ_START_M)
+    while True:
+        distances = [
+            site.distance(index.geoms[i])
+            for i in index.indices_within_m(site, radius)
+            if index.geoms[i].distance(first_geom) > SAME_STATION_M
+        ]
+        if distances:
+            return _fact(min(distances) / M_PER_KM, grid.source_id, grid.as_of, Confidence.ESTIMATED)
+        if radius >= SECOND_GPZ_MAX_M:
+            return None
+        radius *= 2
+
+
 def grid_facts(
     site: BaseGeometry, grid: GridIndex, cfg: ScoringConfig
 ) -> dict[str, Fact[float] | Fact[int] | None]:
@@ -370,6 +399,7 @@ def grid_facts(
         "dist_gpz110_km": km(grid.gpz110),
         "dist_gpz110_operator_km": km(grid.gpz110_operator),
         "dist_gpz110_unknown_km": km(grid.gpz110_unknown),
+        "dist_second_gpz_km": second_gpz_km_fact(site, grid),
         **other_station_facts(site, grid),
         "dist_node_220_400_km": km(grid.node),
         "independent_110_lines_near": n1,

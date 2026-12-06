@@ -61,6 +61,8 @@ class SiteFeatures:
     )
     dist_gpz110_operator_km: Fact[float] | None = None  # nearest operator_gpz (full weight in the score)
     dist_gpz110_unknown_km: Fact[float] | None = None  # nearest GPZ of unknown class (reduced weight)
+    # Second-nearest operator GPZ: a backup feed from another station. Informational, not scored (B2).
+    dist_second_gpz_km: Fact[float] | None = None
     dist_other_station_km: Fact[float] | None = None  # nearest generator/customer 110 kV station
     other_station_class: Fact[str] | None = None  # its class: "generator" or "customer"
     other_station_name: Fact[str] | None = None
