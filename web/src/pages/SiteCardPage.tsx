@@ -120,7 +120,7 @@ function SiteCard({ site }: { site: SiteDetail }) {
       <PriceComparables key={`prices-${site.site_id}`} siteId={site.site_id} />
       <PowerEvidenceEditor key={site.site_id} siteId={site.site_id} evidence={site.power_evidence} />
 
-      <ConnectionCostCalculator key={site.site_id} estimatedMw={site.project_mw} />
+      <ConnectionCostCalculator key={site.site_id} estimatedMw={site.project_mw} features={site.features} />
     </>
   );
 }

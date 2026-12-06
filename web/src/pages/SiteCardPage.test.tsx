@@ -250,6 +250,25 @@ describe("SiteCardPage", () => {
     await userEvent.type(input, "10");
     expect(within(calc).getByTestId("frozen-total")).toHaveTextContent(/900.000 zł/);
     expect(within(calc).getByText(/spółce celowej \(SPV\)/)).toBeInTheDocument();
+    const line = within(calc).getByTestId("line-build");
+    expect(within(line).getByText("orientacyjnie")).toBeInTheDocument();
+    expect(within(line).getByText(/Brak danych o odległości/)).toBeInTheDocument();
+  });
+
+  it("estimates the line build from the nearer of the 110 kV line and the operator GPZ", async () => {
+    const fact = (value: number) => ({ value, source_id: "osm_power", as_of: null, confidence: "estimated" });
+    mockFetch({
+      "/api/sites/site-a": {
+        ...detail,
+        features: { dist_line110_km: fact(2.5), dist_gpz110_operator_km: fact(4.1) },
+      },
+    });
+    renderCard("/lokalizacje/site-a");
+    const line = await screen.findByTestId("line-build");
+    expect(line).toHaveTextContent(/2,5.km do najbliższej linii 110 kV × 4.000.000 zł\/km/);
+    expect(within(line).getByTestId("line-build-pln")).toHaveTextContent(/ok\. 10.000.000 zł/);
+    expect(line).toHaveTextContent(/linii prostej/);
+    expect(line).toHaveTextContent(/1,5–2 roku/);
   });
 
   it("watches and unwatches, and moves the site through the stages", async () => {

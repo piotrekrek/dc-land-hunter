@@ -212,6 +212,7 @@ class ConnectionCost(_Model):
     security_pln_per_kw: float
     security_applies_up_to_mw: float
     conditions_valid_months: int
+    line_pln_per_km: float = Field(default=4_000_000, ge=0)
 
 
 class RcnParams(_Model):

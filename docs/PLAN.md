@@ -1415,6 +1415,9 @@ calculator today shows only the statutory fee, advance and security.
   (`connection_cost.line_pln_per_km`, default 4 mln, `verified: false`), plus the lead-time note.
 - Keep it clearly labelled as a rough estimate; the straight-line distance underestimates the route (see Task 8 above).
 - Done when: web, API and the MCP `connection_costs` tool show the same figure, and the parity test covers it.
+- Shipped (06.12.2026): the card's calculator has a "Budowa linii" block (nearer of `dist_line110_km` and
+  `dist_gpz110_operator_km` × `line_pln_per_km`); `connection_costs` with a `site_id` returns the same as `line_build`;
+  `/api/config/scoring` serves the rate. Not in the RTB annex yet.
 
 ### B4 (medium, S): where the operator ends and PSE begins
 
