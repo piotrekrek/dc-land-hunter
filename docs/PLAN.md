@@ -1375,3 +1375,71 @@ Acceptance criteria:
   conditions are contested when transferred to a buyer with the SPV share-sale workaround, not legal advice) are present.
 - AC6: every figure carries `source_id`, `as_of`, `confidence` (`estimated` while `verified: false` in the config).
 - AC7: the Python numbers equal the web constants (test parses `connectionCost.ts`); the tool is covered by the owner-note leak test.
+
+## Backlog from the grid expert call (04.12.2026)
+
+Source: the team's notes of a call with an experienced grid-connection expert (energy sector since 1994, works with
+PSE), sent to the owner on 04.12.2026. These are ideas, not commitments: each needs an owner decision before it is
+built. Ordered by how much they change what the app tells a user.
+
+### B1 (high, S–M): check what "Opublikowana moc" really measures
+
+The expert says the operators' available-capacity tables are for connecting **generation** (renewables). An operator
+cannot refuse to connect a load; the real bottleneck is the last 110 kV lines. Today the item
+"Opublikowana moc w pobliskim GPZ" gives up to 2.3 points, marked `verified`, and its text says "dostępnej mocy
+odbiorczej" (Kąty Wrocławskie: 16,0 MW from Tauron).
+
+- Re-read each operator's publication (Enea, Energa, Tauron; `docs/SOURCES.md`) and record per operator whether the
+  table is for loads, for generation or both.
+- Depending on the answer: reword the item and the "Opublikowana moc" grid badge, lower its weight, or keep it only
+  where the table really covers loads. Weight changes need the owner's yes.
+- Done when: SOURCES.md says per operator what the table covers, and the card text matches it.
+
+### B2 (high, M): second independent GPZ for full backup
+
+The expert expects 100% backup power for a data centre, ideally from separate lines or bays and from **two GPZs**
+within about 50 km. Today "Dwa niezależne zasilania 110 kV" only counts 110 kV lines within 3 km.
+
+- New fact `dist_second_gpz_km`: distance to the second-nearest operator GPZ (110 kV, not the nearest one).
+  Informational first (RTB facts), scored only after the owner sets a threshold.
+- Done when: the fact is on the card with `source_id`, `as_of`, `confidence` (`estimated`), and unit tests cover a site
+  with one and with two GPZs in range.
+
+### B3 (high, S): line-building cost in the connection calculator
+
+Expert figures from a PV project near Szczecin: 20 km of double-circuit 110 kV line about 80 mln zł (about 4 mln zł/km),
+about 100 mln zł with a second GPZ. A 400/110 kV 380 MVA transformer cost 24 mln zł with a 1.5–2 year lead time. The
+calculator today shows only the statutory fee, advance and security.
+
+- Add an indicative "budowa linii" block: distance to the nearest 110 kV line or GPZ × a configurable zł/km
+  (`connection_cost.line_pln_per_km`, default 4 mln, `verified: false`), plus the lead-time note.
+- Keep it clearly labelled as a rough estimate; the straight-line distance underestimates the route (see Task 8 above).
+- Done when: web, API and the MCP `connection_costs` tool show the same figure, and the parity test covers it.
+
+### B4 (medium, S): where the operator ends and PSE begins
+
+The expert puts the DSO limit at about 50–60 MW and PSE from about 100 MW, depending on the GPZ. The app assumes the
+110 kV DSO network carries up to about 150 MW (`target.large_campus_mw: 150`). The team's own plan is 50–100 MW by
+2029 for a first phase, then 200–300 MW and more from PSE.
+
+- Owner decision: lower `large_campus_mw` (for example to 100) and/or show a "druga faza z PSE" line on the card
+  (distance to a 220/400 kV node next to the phase-1 grid path).
+- Note: a 400–600 MW target (the Warszawa-Bielany case) is above the brief's 500 MW hyperscale cut-off.
+
+### B5 (medium, M each): new layers to consider
+
+- **Private grid operators (OSDP)** built for renewables, which may supply or back up a data centre. Needs a source:
+  URE's list of operators is a first lead.
+- **Large PV farms** as co-location sites (a grid built for PV can become an operator grid; energy sale is a separate
+  deal; PV cannot be the only source). The OZE cluster bonus already uses OSM; a "PV farm ≥ 50 MW nearby" fact could
+  reuse it.
+- **Choczewo**: the offshore wind connection; the expert thinks capacity there exists. A watch-list region rather
+  than code.
+
+### Confirmed by the call (no change needed)
+
+- Powered brownfields are worth detecting (the former steelworks at Bielany drew about 1 TWh a year).
+- Fibre is good along the German border, which matches the SIIS fibre layer.
+- Nobody can see from public data how much capacity is promised in issued but unconnected conditions: keep the
+  "proxy, not a promise" wording.
+- The full process cannot be automated; DC Hunter is the 15–30 minute desktop screen before the expert's case work.
