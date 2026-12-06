@@ -70,7 +70,63 @@ def test_python_rules_equal_the_web_constants() -> None:
         "advanceCapPln": cc.advance_max_pln,
         "securityPlnPerKw": cc.security_pln_per_kw,
         "securityMaxMw": cc.security_applies_up_to_mw,
+        "linePlnPerKm": cc.line_pln_per_km,
     }
+
+
+def test_line_targets_equal_the_web_targets() -> None:
+    src = WEB.read_text(encoding="utf-8")
+    block = src.split("export const LINE_TARGETS")[1].split("}")[0]
+    assert re.findall(r"(\w+):", block) == list(tools_costs.LINE_TARGETS)
+
+
+def _fact(km: float) -> dict[str, Any]:
+    return {
+        "value": km,
+        "source_id": "osm_power",
+        "as_of": "2026-10-10T06:00:00+00:00",
+        "confidence": "estimated",
+    }
+
+
+def test_line_build_takes_the_nearer_target_times_the_rate() -> None:
+    cc = load_scoring().connection_cost
+    assert cc.line_pln_per_km == 4_000_000
+    out = tools_costs.line_build(cc, {"dist_line110_km": _fact(2.5), "dist_gpz110_operator_km": _fact(4.0)})
+    assert out["km"] == 2.5 and out["pln"] == 10_000_000 and out["target"] == "najbliższa linia 110 kV"
+    assert out["confidence"] == "estimated" and out["source_id"] and out["as_of"]
+    assert out["distance"] == {
+        "source_id": "osm_power",
+        "as_of": "2026-10-10T06:00:00+00:00",
+        "confidence": "estimated",
+    }
+    assert "linii prostej" in out["note"] and "1,5–2 roku" in out["note"]
+    gpz = tools_costs.line_build(cc, {"dist_line110_km": _fact(9), "dist_gpz110_operator_km": _fact(1.2)})
+    assert gpz["target"] == "najbliższy GPZ operatora" and gpz["pln"] == 4_800_000
+
+
+def test_line_build_at_zero_km_costs_nothing() -> None:
+    out = tools_costs.line_build(load_scoring().connection_cost, {"dist_line110_km": _fact(0)})
+    assert out["km"] == 0 and out["pln"] == 0 and out["confidence"] == "estimated"
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {},
+        {"dist_line110_km": None},
+        {"dist_gpz110_km": _fact(1)},
+        {"dist_line110_km": {**_fact(1), "value": "x"}},
+    ],
+)
+def test_line_build_without_a_distance_is_missing(features: dict[str, Any]) -> None:
+    out = tools_costs.line_build(load_scoring().connection_cost, features)
+    assert out["km"] is None and out["pln"] is None and out["confidence"] == "missing"
+    assert out["rate_pln_per_km"] == 4_000_000 and out["note"]
+
+
+async def test_mw_alone_has_no_line_block(mcp: Any) -> None:  # noqa: F811
+    assert "line_build" not in await call(mcp, "connection_costs", mw=60)
 
 
 def test_compute_matches_the_web_formula() -> None:

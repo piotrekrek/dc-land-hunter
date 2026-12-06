@@ -1394,6 +1394,13 @@ odbiorczej" (Kąty Wrocławskie: 16,0 MW from Tauron).
 - Depending on the answer: reword the item and the "Opublikowana moc" grid badge, lower its weight, or keep it only
   where the table really covers loads. Weight changes need the owner's yes.
 - Done when: SOURCES.md says per operator what the table covers, and the card text matches it.
+- **Result (06.12.2026):** all three tables are for **loads**; each operator publishes a separate generation table
+  (`docs/SOURCES.md`, "Loads or generation?"). The item text now says "dla odbiorców, nie dla źródeł", calls the value
+  the operator's estimate and adds an MV/LV-only caveat for Enea. The badge name stays. Points unchanged.
+- **Open for the owner:** the item is all or nothing: any value above 0 MW gives the full 2,25 points (36 700 sites;
+  median value 10 MW). Proposal: scale it as `2,25 × min(MW / 60, 1)`, like the profiles already do. On production that
+  lowers 31 325 sites by 1,74 points on average (17 496 of them have under 10 MW); 3 051 sites scoring ≥ 60 move, and
+  788 of them drop below 60. Needs a rescore.
 
 ### B2 (high, M): second independent GPZ for full backup
 
@@ -1415,6 +1422,9 @@ calculator today shows only the statutory fee, advance and security.
   (`connection_cost.line_pln_per_km`, default 4 mln, `verified: false`), plus the lead-time note.
 - Keep it clearly labelled as a rough estimate; the straight-line distance underestimates the route (see Task 8 above).
 - Done when: web, API and the MCP `connection_costs` tool show the same figure, and the parity test covers it.
+- Shipped (06.12.2026): the card's calculator has a "Budowa linii" block (nearer of `dist_line110_km` and
+  `dist_gpz110_operator_km` × `line_pln_per_km`); `connection_costs` with a `site_id` returns the same as `line_build`;
+  `/api/config/scoring` serves the rate. Not in the RTB annex yet.
 
 ### B4 (medium, S): where the operator ends and PSE begins
 
@@ -1425,6 +1435,63 @@ The expert puts the DSO limit at about 50–60 MW and PSE from about 100 MW, dep
 - Owner decision: lower `large_campus_mw` (for example to 100) and/or show a "druga faza z PSE" line on the card
   (distance to a 220/400 kV node next to the phase-1 grid path).
 - Note: a 400–600 MW target (the Warszawa-Bielany case) is above the brief's 500 MW hyperscale cut-off.
+
+#### B4 analysis and proposal (06.12.2026; awaiting the owner's decision)
+
+**Where the threshold acts.** `large_campus_mw` is compared with the project target, not with the site's land:
+
+- Scoring (`pipeline/dclh_pipeline/scoring/engine.py`, `_is_large_campus`): `target.target_mw > large_campus_mw`. When
+  true, every site gets the "Duży kampus (cel X MW > Y MW): potrzebny węzeł 220/400 kV" flag, `sites.large_campus`, and
+  the "Węzeł 220/400 kV PSE w pobliżu" item doubles its weight (`GRID_NODE_MAX` 10 → `GRID_NODE_MAX_LARGE` 20 raw;
+  4,5 → 9 points after the grid weight) with "Duży kampus – to ważny atut / poważna słabość" in its text.
+- RTB power workstream (`pipeline/dclh_pipeline/rtb.py`, `_power`): when `project_mw > large_campus_mw`
+  (`project_mw = min(area × 6, target_mw)`) and no 220/400 kV node is within `rtb.node_220_400_km` (25 km), the
+  card adds a yellow line "Projekt X MW wymaga węzła 220/400 kV w promieniu 25 km".
+- Not used by: the profile verdicts (`verdict_built`, `verdict_container`, `profiles.py`), the container `grid60` tier,
+  the prefilter or the hard filters. Web and API only pass the stored `large_campus` flag through (list filter "duży
+  kampus").
+
+**Measured on production (read-only, 06.12.2026).** Active (not excluded) standard sites: 37 342; small sites: 47 631.
+
+| Question | Result |
+|---|---|
+| Sites, flags or verdicts that change if `large_campus_mw` goes 150 → 100 (with `target_mw: 60`) | **0**: 60 is below both, `project_mw` never exceeds 60, and verdicts do not read it |
+| RTB power colour changes from the 25 km node rule | **0** today in any case: `power_evidence` has no rows, so power is already capped at yellow ("Bez wydanych warunków…") |
+| Standard sites with a 220/400 kV node ≤ 25 km | 25 401 of 37 342 (**68,0%**); ≤ 10 km: 5 480 (14,7%); median 20,6 km |
+| Same, by land capacity | < 100 MW 66,0%; 100–150 MW 66,6%; 150–300 MW 68,3%; > 300 MW 69,1% |
+| Same, among the best sites | score ≥ 60: 987 of 1 116 (88,4%); top 100 by score: 92 |
+| Small (container) sites with a node ≤ 25 km | 24 044 of 47 631 (50,5%); median 24,7 km |
+| Node distance missing | 0 sites (the node layer covers all) |
+
+**Side finding (data, not B4).** 23 950 active standard sites (and 32 513 excluded ones) still have `large_campus =
+true` and the "Duży kampus" flag, with the node item at 9 points instead of 4,5. They were scored on or before
+12.11.2026, before PR #179 moved the rule to `target_mw`; rows scored later are correct. A full re-score fixes it
+(writes to production, so the owner's yes first). This, not the threshold, is what users see today.
+
+**Options.**
+
+- (a) Lower `large_campus_mw` to 100. Zero effect on today's data (target 60 MW). It only matters once `target_mw`
+  goes above 100; then every site gets the flag, the doubled node weight, and the RTB node requirement. It aligns the
+  config with the expert's "PSE from about 100 MW". Note the comparison is strict: a 100 MW target with a 100 MW
+  limit is still not a "duży kampus".
+- (b) Card line "Druga faza z PSE" (information only, no points): next to `project_mw` and the spare land, "Najbliższy
+  węzeł 220/400 kV: X km" with `source_id` `osm_power`, `as_of` and `confidence` `estimated`, plus the honest caveat that
+  PSE reports no free load capacity at existing nodes. The fact already exists (`dist_node_220_400_km`, in the RTB
+  facts and the score item), so this is a small UI/API change. It answers the team's plan (phase 1 50–100 MW from the
+  DSO, phase 2 200–300 MW from PSE) on every card without changing any ranking. With 68% of sites inside 25 km it
+  does not filter much; the value is in the number, and a "≤ 25 km" tick would be noise.
+- (c) Both.
+
+**Recommendation: (c).** (b) is the change users will see and it is safe because it scores nothing. (a) is a
+one-line config change with no effect today that keeps the threshold right for the day the team raises
+`target_mw` for phase 1. Do the re-score from the side finding first (or together), otherwise most cards keep the
+stale "Duży kampus" flag whatever the threshold says.
+
+**Hyperscale.** The brief cuts off at 500 MW ("hyperscale projects above 500 MW" out of scope) and the non-goals say
+"No hyperscale (>100 MW) screening", which contradicts the 60–150 MW sweet spot and the team's 200–300 MW phase 2.
+The Warszawa-Bielany case (400–600 MW) straddles the 500 MW line. Proposal: treat 500 MW as a soft label, not an
+exclusion (nothing in the code excludes by MW today; sites above 300 MW of land capacity already make up 14 531 of
+the 37 342), fix the ">100 MW" non-goal wording to ">500 MW", and handle 400–600 MW cases as manual expert work.
 
 ### B5 (medium, M each): new layers to consider
 
