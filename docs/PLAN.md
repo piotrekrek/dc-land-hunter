@@ -1503,6 +1503,32 @@ the 37 342), fix the ">100 MW" non-goal wording to ">500 MW", and handle 400–6
 - **Choczewo**: the offshore wind connection; the expert thinks capacity there exists. A watch-list region rather
   than code.
 
+**Source spike done 06.12.2026** (details, URLs and HTTP answers in `docs/SOURCES.md`, "B5 spike"). Proposals, each
+waiting for the owner's yes:
+
+1. **Large PV farm nearby (build first, S).** Fact `dist_pv_farm_50mw_km`: distance to the nearest OSM solar plant
+   with `plant:output:electricity` ≥ 50 MW (or outline area × `SOLAR_MW_PER_HA` ≥ 50 when untagged), with its name and MW
+   in the card text. Source `osm_power` (already loaded), `confidence: estimated`, `as_of` = extract date. Work: let
+   `osm_res` read `power=plant` **relations** too (the 18 tagged farms ≥ 50 MW in Poland are multipolygons it skips
+   today; this also fixes the existing OZE cluster for them), then one nearest-point fact. Informational first (RTB facts);
+   score it only after the owner sets a distance, and never as a power source on its own.
+2. **Private operators (OSDP) (M, partly manual).** URE's register (`api.ure.gov.pl/api/operatorelectricitysystem/xml`)
+   lists 197 electricity OSDs but no area; the area (gminas, voltage) sits in each licence PDF. Proposal: a connector
+   that reads the register, downloads the licence PDFs politely (25 requests/min limit), extracts section 1 (miejscowość,
+   gmina, powiat, voltage) and places each operator on its PRG gminas. Fact `osd_private_110kv_in_gmina` (name and
+   voltage of private OSDs whose licence area covers the site's gmina; informational). On 06.12.2026 the PDFs gave an area for 154 of 197 and 110 kV for 37; parsing gmina names
+   out of free text needs a hand-checked table for the 37 (S), a parser for all (M). Most 110 kV private OSDs are heavy
+   industry, not renewables, so the more useful output may be a "własna sieć 110 kV (OSD)" flag that strengthens
+   `powered_brownfield`. Store only names with
+   a legal form (no NIP, REGON or addresses). Side find: URE's closed distribution systems (21, with a text address) are
+   a lead list for powered brownfields; check them by hand, no connector.
+3. **Choczewo: watch-list note, no new layer.** The 400 kV station is built (July 2026) and already in the OSM grid with
+   its lines, so `dist_node_220_400_km` covers it; PSE's `pse_odb` list already shows several 390–800 MW **load**
+   conditions issued at Choczewo, Krzemienica and Gdańsk Przyjaźń in 2026, so others are already queuing there.
+   Action: one line in the RTB note for Pomorskie sites ("rejon Choczewa: nowa stacja 400 kV PSE, kolejka odbiorców
+   ODB") or nothing; add Krzemienica by hand to `pse_planned_station_coords.csv` only if PSE lists it as a planned load
+   station.
+
 ### Confirmed by the call (no change needed)
 
 - Powered brownfields are worth detecting (the former steelworks at Bielany drew about 1 TWh a year).
