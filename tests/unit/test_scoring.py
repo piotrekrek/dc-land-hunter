@@ -200,6 +200,26 @@ def test_powered_brownfield_adds_points() -> None:
     assert score_site(replace(base, powered_brownfield=F(True)), CFG).score > score_site(base, CFG).score
 
 
+def test_headroom_text_says_loads_and_estimate() -> None:
+    """B1: the DSO tables are load tables; the text says so and calls the value the operator's estimate."""
+    why = item(
+        score_site(full_features(published_gpz_headroom_mw=F(16.0, "tauron")), CFG), "grid_headroom"
+    ).explanation_pl
+    assert "mocy odbiorczej (dla odbiorców, nie dla źródeł)" in why
+    assert "szacunek" in why
+    assert "Enea" not in why
+
+
+@pytest.mark.parametrize("mw", [16.0, 0.0])
+def test_headroom_text_enea_is_mv_lv_only(mw: float) -> None:
+    """Enea's map covers MV/LV customers only, so the item must not read as 110 kV capacity."""
+    headroom = item(score_site(full_features(published_gpz_headroom_mw=F(mw, "enea")), CFG), "grid_headroom")
+    assert headroom.explanation_pl.endswith(
+        "Enea podaje moc tylko dla odbiorców SN/nN, nie dla przyłączy 110 kV."
+    )
+    assert (headroom.points > 0) == (mw > 0)  # wording only: points are unchanged
+
+
 def test_grid_badge() -> None:
     assert score_site(full_features(), CFG).grid_badge is GridBadge.PUBLISHED
     assert score_site(full_features(published_gpz_headroom_mw=None), CFG).grid_badge is GridBadge.PROXY

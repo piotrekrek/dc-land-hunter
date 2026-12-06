@@ -184,6 +184,20 @@ file or calling the endpoint, as described here.
 
 ### Grid (DSO and PSE)
 
+**Loads or generation? (backlog B1, checked 06.12.2026 from the VPS.)** A grid expert said the DSO capacity tables are
+for connecting generation. That is not true of the tables we ingest: all three operators publish a separate table for
+each, and we read the **load** one. The operators also call the values estimates, so they are a signal, not a promise.
+
+| Operator | Table we read | Covers | Separate generation table | Operator's own caveat |
+|---|---|---|---|---|
+| Tauron | dostepnemoce.tauron-dystrybucja.pl, map layer "Odbiorcy" (`layer_type: "odbiorcy"`) | **Loads**, per GPZ (with its sharing group), MV and HV | Layer "Wytwórcy" (`layer_type: "wytworcy"`, 551 GPZs vs 513 for loads; values differ, e.g. Bierdzany 2,2 MW loads / 0 MW generation, Olszowa 0 / 11 MW) | "Dane prezentowane na mapach mają charakter orientacyjny" |
+| Energa | PDF "Informacja o wartości łącznej dostępnej **odbiorczej** mocy przyłączeniowej [MW] w sieci ENERGA-OPERATOR SA o napięciu znamionowym wyższym niż 1 kV" (stan na 31.08.2026) | **Loads**, per group of 110 kV stations ("węzły koherentne"), 2026–2031 and 2035 | PDF "…dostępnej **wytwórczej** mocy przyłączeniowej…" on the same page | Values are "szacunkowe"; loads above 5 MW need an expertise of their impact on the KSE (art. 7 ust. 8e PE) |
+| Enea | Power BI "Mapa Dostępnych Mocy Przyłączeniowych dla odbiorców" on the page "Dostępne moce odbiorcze" | **Loads**, MV/LV customers only, not connection group II (110 kV) | Page "Przyłączone i dostępne moce OZE" | Values do not apply to group II (110 kV). Manual import only; **no Enea rows on production** (06.12.2026) |
+
+On production (06.12.2026) the item "Opublikowana moc w pobliskim GPZ" has a value for 43 413 sites: 24 966 from Tauron
+(`verified`, Tauron publishes the GPZ location) and 18 447 from Energa (`estimated`, GPZ matched by name). The card text now
+says "dla odbiorców, nie dla źródeł" and "szacunek", and adds the MV/LV caveat for Enea. Points are unchanged.
+
 - **`tauron` ✓.** `POST https://dostepnemoce.tauron-dystrybucja.pl/wp-json/tauron-connector/v1/gpz/search`, JSON body
   `{"layer_type":"odbiorcy","criteria":{"minimum_mw":0,"year_from":2026,"year_to":2026,"province":""},"page":{"offset":0,"limit":100}}`.
   It works from the VPS **without a WordPress nonce or cookie**. 513 GPZs for loads, each with `gpz_code`, `name`,
