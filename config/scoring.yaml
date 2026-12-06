@@ -35,7 +35,7 @@ grid:
   node_220_400_km_bonus: 25                  # required-ish when estimated MW > large_campus_mw
   planned_pse_load_station_km_bonus: 25
   closed_switchyard_penalty: 15
-  published_gpz_headroom_bonus: 5            # Enea/Energa MV data, signal only
+  published_gpz_headroom_bonus: 5            # DSO load-capacity tables (Tauron per GPZ, Energa per 110 kV group; Enea MV/LV only), signal only
   pse_odb_nearby_km: 15                      # demand signal, shown, small bonus
   powered_brownfield_bonus: 15
   published_gpz_km: 5                       # Phase 3: DSO headroom counts for a GPZ this close

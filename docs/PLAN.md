@@ -1394,6 +1394,13 @@ odbiorczej" (Kąty Wrocławskie: 16,0 MW from Tauron).
 - Depending on the answer: reword the item and the "Opublikowana moc" grid badge, lower its weight, or keep it only
   where the table really covers loads. Weight changes need the owner's yes.
 - Done when: SOURCES.md says per operator what the table covers, and the card text matches it.
+- **Result (06.12.2026):** all three tables are for **loads**; each operator publishes a separate generation table
+  (`docs/SOURCES.md`, "Loads or generation?"). The item text now says "dla odbiorców, nie dla źródeł", calls the value
+  the operator's estimate and adds an MV/LV-only caveat for Enea. The badge name stays. Points unchanged.
+- **Open for the owner:** the item is all or nothing: any value above 0 MW gives the full 2,25 points (36 700 sites;
+  median value 10 MW). Proposal: scale it as `2,25 × min(MW / 60, 1)`, like the profiles already do. On production that
+  lowers 31 325 sites by 1,74 points on average (17 496 of them have under 10 MW); 3 051 sites scoring ≥ 60 move, and
+  788 of them drop below 60. Needs a rescore.
 
 ### B2 (high, M): second independent GPZ for full backup
 
