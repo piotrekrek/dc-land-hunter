@@ -2392,6 +2392,12 @@
           "conditions_valid_months": {
             "type": "integer",
             "title": "Conditions Valid Months"
+          },
+          "line_pln_per_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Line Pln Per Km",
+            "default": 4000000
           }
         },
         "additionalProperties": false,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { connectionCost, DEFAULT_CONNECTION_RULES } from "./connectionCost";
+import { connectionCost, DEFAULT_CONNECTION_RULES, lineBuild } from "./connectionCost";
 
 describe("connectionCost", () => {
   it("60 MW: 60 tys. zł opłaty, 3,6 mln zaliczki, 1,8 mln zabezpieczenia, ok. 5,4 mln zamrożone", () => {
@@ -34,5 +34,32 @@ describe("connectionCost", () => {
     const rules = { ...DEFAULT_CONNECTION_RULES, advancePlnPerKw: 10, securityMaxMw: 20, feeCapPln: 5_000 };
     const c = connectionCost(60, rules);
     expect(c).toMatchObject({ fee: 5_000, advance: 600_000, security: 600_000 });
+  });
+});
+
+describe("lineBuild", () => {
+  const f = (value: unknown) => ({ value });
+
+  it("multiplies the nearer of the 110 kV line and the operator GPZ by 4 mln zł/km", () => {
+    expect(lineBuild({ dist_line110_km: f(2.5), dist_gpz110_operator_km: f(4) })).toEqual({
+      km: 2.5,
+      target: "dist_line110_km",
+      pln: 10_000_000,
+    });
+    expect(lineBuild({ dist_line110_km: f(9), dist_gpz110_operator_km: f(1.2) })?.target).toBe("dist_gpz110_operator_km");
+  });
+
+  it("costs nothing at 0 km", () => {
+    expect(lineBuild({ dist_line110_km: f(0) })).toEqual({ km: 0, target: "dist_line110_km", pln: 0 });
+  });
+
+  it("is null without a usable distance", () => {
+    expect(lineBuild({})).toBeNull();
+    expect(lineBuild({ dist_gpz110_km: f(1) })).toBeNull();
+    expect(lineBuild({ dist_line110_km: f("x"), dist_gpz110_operator_km: f(Number.NaN) })).toBeNull();
+  });
+
+  it("takes the rate from the rules", () => {
+    expect(lineBuild({ dist_line110_km: f(2) }, { ...DEFAULT_CONNECTION_RULES, linePlnPerKm: 1_000 })?.pln).toBe(2_000);
   });
 });

@@ -123,6 +123,25 @@ async def test_owner_note_never_leaks_through_any_read_tool(seeded: None, mcp: F
         assert NOTE not in json.dumps(await call(mcp, name, **args)), name
 
 
+async def test_connection_costs_for_a_site_has_the_line_block(seeded: None, mcp: FastMCP) -> None:
+    site_id = await first_site_id(mcp)
+    card = await call(mcp, "get_site", site_id=site_id)
+    out = await call(mcp, "connection_costs", site_id=site_id)
+    assert out["site_id"] == site_id and "mw_source" in out
+    kms = [
+        card["features"][k]["value"]
+        for k in ("dist_line110_km", "dist_gpz110_operator_km")
+        if k in card["features"]
+    ]
+    line = out["line_build"]
+    if kms:
+        assert line["km"] == min(kms) and line["pln"] == round(min(kms) * 4_000_000, 2)
+    else:
+        assert line["pln"] is None and line["confidence"] == "missing"
+    with_mw = await call(mcp, "connection_costs", mw=80, site_id=site_id)
+    assert with_mw["mw"] == 80 and with_mw["line_build"] == line and "mw_source" not in with_mw
+
+
 async def test_get_site_has_the_stage_but_no_geometry_map_or_note(seeded: None, mcp: FastMCP) -> None:
     site_id = await first_site_id(mcp)
     await put_in_pipeline(site_id, "watching")

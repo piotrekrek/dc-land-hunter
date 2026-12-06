@@ -33,6 +33,54 @@ CAVEATS = [
 ]
 
 
+# Expert figures from the grid expert call (docs/PLAN.md, backlog B3); the rate itself is in scoring.yaml.
+LINE_SOURCE_ID = "grid_expert_call_2026_12_04"
+LINE_AS_OF = "2026-12-04"
+# Feature keys the line estimate measures from (first wins a tie), with their labels.
+LINE_TARGETS = {
+    "dist_line110_km": "najbliższa linia 110 kV",
+    "dist_gpz110_operator_km": "najbliższy GPZ operatora",
+}
+LINE_NOTE = (
+    "Orientacyjnie: odległość w linii prostej × stawka za km. Rzeczywista trasa jest dłuższa "
+    "(omija zabudowę, lasy, wody), więc koszt jest zaniżony. Wg eksperta: 20 km linii 110 kV dwutorowej "
+    "ok. 80 mln zł, z drugim GPZ ok. 100 mln zł; transformator 400/110 kV 380 MVA kosztował 24 mln zł, "
+    "czas dostawy 1,5–2 roku."
+)
+
+
+def line_build(rules: ConnectionCost, features: dict[str, Any]) -> dict[str, Any]:
+    """Indicative cost of building a 110 kV line to the nearer of the 110 kV line and the operator GPZ.
+    `features` is a site's `detail.features` ({key: {value, source_id, as_of, confidence}}).
+    Same arithmetic as `lineBuild` in web/src/lib/connectionCost.ts (a test keeps them equal)."""
+    best: tuple[float, str] | None = None
+    for key in LINE_TARGETS:
+        fact = features.get(key)
+        value = fact.get("value") if isinstance(fact, dict) else None
+        if not isinstance(value, int | float) or isinstance(value, bool) or not math.isfinite(value):
+            continue
+        if value >= 0 and (best is None or value < best[0]):
+            best = (float(value), key)
+    base = {
+        "rate_pln_per_km": rules.line_pln_per_km,
+        "note": LINE_NOTE,
+        "source_id": LINE_SOURCE_ID,
+        "as_of": LINE_AS_OF,
+    }
+    if best is None:
+        return {**base, "km": None, "target": None, "pln": None, "confidence": "missing"}
+    km, key = best
+    fact = features[key]
+    return {
+        **base,
+        "km": km,
+        "target": LINE_TARGETS[key],
+        "pln": _pln(km * rules.line_pln_per_km),
+        "confidence": "estimated",
+        "distance": {k: fact.get(k) for k in ("source_id", "as_of", "confidence")},
+    }
+
+
 def _pln(value: float) -> float:
     return round(value, 2)
 
@@ -109,25 +157,33 @@ def register(mcp: FastMCP) -> None:
         """What securing a grid connection of `mw` MW ties up: application fee, advance and security, with the
         caps, how long conditions stay valid and the legal caveats. Same figures as the site card.
         These are legal interpretations that need verification, not legal advice."""
-        used_site = None
-        if mw is None:
-            if site_id is None:
-                raise ToolError("Podaj moc w MW (mw) albo identyfikator lokalizacji (site_id).")
+        if mw is None and site_id is None:
+            raise ToolError("Podaj moc w MW (mw) albo identyfikator lokalizacji (site_id).")
+        features: dict[str, Any] | None = None
+        mw_from_site = False
+        if site_id is not None:
 
-            def lookup(session: Any, _user: Any) -> float | None:
+            def lookup(session: Any, _user: Any) -> tuple[float, dict[str, Any]] | None:
                 row = session.execute(
-                    text("SELECT estimated_mw FROM sites WHERE site_id = :id"), {"id": site_id}
-                ).scalar()
-                return None if row is None else float(row)
+                    text("SELECT estimated_mw, detail -> 'features' FROM sites WHERE site_id = :id"),
+                    {"id": site_id},
+                ).first()
+                return None if row is None else (float(row[0]), row[1] or {})
 
             found = await run_db(lookup)
             if found is None:
                 raise ToolError(f"Nie znaleziono lokalizacji {site_id}.")
-            mw, used_site = found, site_id
+            features = found[1]
+            if mw is None:
+                mw, mw_from_site = found[0], True
+        assert mw is not None  # given, or taken from the site above
         if not math.isfinite(mw) or mw <= 0 or mw > MAX_MW:
             raise ToolError(f"Moc musi być większa od 0 i nie większa niż {MAX_MW} MW (podano {mw}).")
-        out = compute(load_scoring().connection_cost, mw)
-        if used_site is not None:
-            out["site_id"] = used_site
+        rules = load_scoring().connection_cost
+        out = compute(rules, mw)
+        if site_id is not None and features is not None:
+            out["site_id"] = site_id
+            out["line_build"] = line_build(rules, features)
+        if mw_from_site:
             out["mw_source"] = "estimated_mw lokalizacji (pojemność gruntu, nie moc z sieci)"
         return out

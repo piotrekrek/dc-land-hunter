@@ -136,6 +136,9 @@ connection_cost:
   security_pln_per_kw: 30
   security_applies_up_to_mw: 100
   conditions_valid_months: 12
+  # Indicative line build ("budowa linii" on the site card), from the grid expert call of 04.12.2026: 20 km of
+  # double-circuit 110 kV about 80 mln zł (about 4 mln zł/km). Covered by `verified: false` above; a rough estimate.
+  line_pln_per_km: 4000000
 
 # RTB evidence export (rtb.py): thresholds of the proposed workstream status (green / yellow / red). Not scoring.
 rtb:

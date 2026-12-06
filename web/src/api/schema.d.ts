@@ -881,6 +881,11 @@ export interface components {
             security_applies_up_to_mw: number;
             /** Conditions Valid Months */
             conditions_valid_months: number;
+            /**
+             * Line Pln Per Km
+             * @default 4000000
+             */
+            line_pln_per_km: number;
         };
         /** ConnectionList */
         ConnectionList: {

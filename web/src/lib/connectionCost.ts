@@ -13,6 +13,8 @@ export interface ConnectionRules {
   /** Security, PLN per kW, charged on at most this many MW ("30 PLN/kW up to 100 MW"). */
   securityPlnPerKw: number;
   securityMaxMw: number;
+  /** Indicative cost of building a 110 kV line, PLN per km (grid expert call, 04.12.2026). */
+  linePlnPerKm: number;
 }
 
 export const DEFAULT_CONNECTION_RULES: ConnectionRules = {
@@ -22,6 +24,7 @@ export const DEFAULT_CONNECTION_RULES: ConnectionRules = {
   advanceCapPln: 6_000_000,
   securityPlnPerKw: 30,
   securityMaxMw: 100,
+  linePlnPerKm: 4_000_000,
 };
 
 export interface ConnectionCost {
@@ -41,4 +44,34 @@ export function connectionCost(mw: number, rules: ConnectionRules = DEFAULT_CONN
   const advance = Math.min(kw * rules.advancePlnPerKw, rules.advanceCapPln);
   const security = Math.min(kw, rules.securityMaxMw * 1000) * rules.securityPlnPerKw;
   return { fee, advance, security, frozen: advance + security, total: fee + advance + security };
+}
+
+/** Feature keys the line estimate measures from, with the Polish name of each target. Same as `LINE_TARGETS` in
+ * api/dclh_api/mcp/tools_costs.py. */
+export const LINE_TARGETS = {
+  dist_line110_km: "najbliższej linii 110 kV",
+  dist_gpz110_operator_km: "najbliższego GPZ operatora",
+} as const;
+
+export interface LineBuild {
+  km: number;
+  target: keyof typeof LINE_TARGETS;
+  pln: number;
+}
+
+/**
+ * Indicative cost of building a 110 kV line to the nearer of the 110 kV line and the operator GPZ: straight-line
+ * distance × PLN/km, so it underestimates the real route. Null when neither distance is known.
+ */
+export function lineBuild(
+  features: Record<string, { value: unknown } | undefined>,
+  rules: ConnectionRules = DEFAULT_CONNECTION_RULES,
+): LineBuild | null {
+  let best: LineBuild | null = null;
+  for (const target of Object.keys(LINE_TARGETS) as (keyof typeof LINE_TARGETS)[]) {
+    const value = features[target]?.value;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) continue;
+    if (best === null || value < best.km) best = { km: value, target, pln: value * rules.linePlnPerKm };
+  }
+  return best;
 }
