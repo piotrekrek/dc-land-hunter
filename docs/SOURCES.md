@@ -287,6 +287,81 @@ file or calling the endpoint, as described here.
     links between nodes, not cable routes; every value is `estimated`. The site's `as_of` is 31.12.2021, not the
     download date. Operator names are kept only for firms with a legal form (sole traders' names are personal data).
 
+### B5 spike: candidate layers (06.12.2026, probed from the owner's machine in Poland)
+
+Backlog item B5 (`docs/PLAN.md`). Nothing below has a connector yet; the proposals are under B5 in the plan.
+
+- **`ure_osd` URE register of electricity system operators ✓ (candidate, not loaded).** The public register
+  "Operatorzy systemów elektroenergetycznych" (`https://rejestry.ure.gov.pl/`, statutory publication under art. 23
+  ust. 2 pkt 6 Prawa energetycznego, updated daily 00:00–00:59). The register app reads the same API host the `heat`
+  connector already uses:
+  - `GET https://api.ure.gov.pl/api/operatorelectricitysystem` → **200** `application/json`, 138 kB; the register's
+    own "XML" export button calls `…/operatorelectricitysystem/xml` → **200** `application/xml`, 151 kB. Headers:
+    `X-Rate-Limit-Limit: 1m`, 25 requests per minute; `Cache-Control: max-age=60`. No robots.txt (404) and no terms page;
+    there is no Swagger (`/swagger`, `/swagger/v1/swagger.json` → 404). Prefer the `/xml` export (a user-facing
+    button) over the JSON call.
+  - Not found by URL guessing (all 404): `ure.gov.pl/pl/energia-elektryczna/operatorzy-systemow/…`,
+    `bip.ure.gov.pl/bip/rejestry-i-bazy/operatorzy-systemow`.
+  - Content on 06.12.2026: **197 operators** (196 `OSDe` + PSE as `OSPe`), with name, seat address, voivodeship
+    (of the seat), NIP, REGON, licence dates and `plik` (the licence decision PDF,
+    `https://api.ure.gov.pl/api/ConcessionFuel/download/<uuid>` → 200 `application/pdf`).
+    `obszarDzialaniaOperatora` is **always** "Zgodnie z koncesją nr …": the register itself has **no area and no coordinates**.
+  - The area is in the licence PDF, section "1. Przedmiot i zakres działalności" (text PDFs, pdfplumber reads them).
+    Examples: Econergy PV4 Resko: "odbiorców zlokalizowanych w miejscowości Sosnowo, gmina Resko, powiat łobeski …
+    za pomocą sieci o napięciu 110 kV, stacji transformatorowej 110/15 kV" (a PV farm's own 110 kV grid, licence 2025);
+    Wind Field Korytnica: "na terenie gmin Korytnica, Wierzbno, Dobre i Stanisławów … sieciami wysokiego i średniego
+    napięcia". All 197 PDFs downloaded (197 × 200, about 3 s apart): 193 have a text layer, a simple regex finds
+    section 1 in 164 and an area (gmina, powiat, miejscowość, obręb, address) in 154; **37 name 110 kV or "wysokiego
+    napięcia"** (a few more name 220 kV). The register's voivodeship is the seat's, not the area's (Mashav: seat
+    mazowieckie, licence area gm. Damnica and Sławno, Pomorskie; Econergy PV4: listed Pomorskie, area in
+    Zachodniopomorskie).
+  - Most of the 197 are industrial or municipal OSDs from 2011–2013 (factory grids, special economic zones, ports,
+    railways), not renewables. The 37 at 110 kV are mostly heavy industry (KGHM in Legnica–Głogów, PGE GiEK in
+    Kleszczów/Bełchatów, ArcelorMittal, Grupa Azoty Police and Kędzierzyn, Anwil, PCC Rokita, JSW Koks, Synthos), which
+    is a **powered-brownfield** signal more than an OSDP one. Built for renewables: only a handful (Econergy PV4 Resko
+    with its 110/15 kV station, Mashav near Słupsk, Wind Field Korytnica east of the Vistula; Wind Service by name only). The register
+    has no flag for this; names with PV/wind/farm words: 3.
+  - Personal data: 3 names have no legal form (two sole traders, one civil partnership naming two people). Keep
+    only names with a legal form, as for `uke`; drop NIP, REGON and street addresses.
+- **`ure_cds` URE register of closed distribution systems ✓ (candidate, not loaded).**
+  `GET https://api.ure.gov.pl/api/closeddistributionsystem` → **200** JSON, 13 kB (export: `…/closeddistributionsystem/xml`).
+  21 entries (17 electricity `ZSDe`, 4 gas `ZSDg`). Here `obszarDzialania` **is** a text description, often with the
+  address or parcel numbers: "zakład przemysłowy (Koksownia Przyjaźń) … Dąbrowa Górnicza, ul. Koksownicza 1", "Police
+  (obręb Police 2) na działkach nr …", "ograniczony geograficznie obszar portu morskiego w Gdańsku". These are
+  industrial sites with their own grid: a hand-checked lead list for powered brownfields rather than a new layer.
+- **URE generation licences (`ConcessionOtherFuel?rodzajKoncesji=WEE`) – not useful for B5.** → 200 JSON, 924 kB,
+  1,614 licences, but only the licensee's seat address; the plant site and MW are in each PDF. OSM is better for PV.
+- **Large PV farms in OSM (`osm_power` extract of 12.10.2026, Geofabrik, ODbL) ✓.** Counted with
+  `sources/osm_res.read_res` and pyosmium on the stored extract:
+  - 3,997 `power=plant` + `plant:source=solar` **ways** (2,598 in the AOI), 2,778 of them with
+    `plant:output:electricity`. Only **7 ways are tagged ≥ 50 MW** (largest: Helenowo 74 MW, Witnica 64.6 MW,
+    Zagórzyca 60 MW, Kalisz Pomorski 60 MW); by area × 0.8 MW/ha, 10 ways reach 50 MW (9 in the AOI).
+  - The largest farms are **multipolygon relations**, which `osm_res` skips (`RES_FILTER = nw/…`): 66 solar plant
+    relations, 61 with output tagged, **18 tagged ≥ 50 MW** (Zwartowo 204 MW, Przykona 200, Kleczew 193, Kotla 130,
+    Miłkowice 113, Jeziórko 100, Rutki 100, Marszewo 90, Bielice 81, Golczewo 80, Brudzew 70, …); **12 of the 18 lie in
+    the AOI** (placed by member-way nodes). With the ways, about **20 PV farms ≥ 50 MW in the AOI** are in OSM.
+  - Coverage cannot be measured: no public plant-level list with MW was found to compare against (the URE WEE list
+    has no MW). The best-known large farms (Zwartowo, Przykona, Kleczew, Witnica) are all mapped and tagged. Output
+    tags are mostly the developer's MWp; many carry `start_date`.
+- **PSE lists for PV – nothing new.** The art. 7 ust. 8l list (`pse_odb`) has generation rows (queue at 220/400 kV),
+  not built farms; `pse_avail` and `pse_closed` have no PV.
+- **Choczewo (PSE offshore wind connection, gm. Choczewo, Pomorskie, in the AOI) ✓ as public facts, no new source.**
+  - PSE folder "Pomorze daje moc" (`https://inwestycje.pse.pl/wp-content/uploads/2023/09/Folder_CWO-GDP.pdf` → 200 PDF,
+    5.6 MB): new 400 kV stations **SE Choczewo** and **SE Krzemienica**, and 400 kV lines Choczewo–Żarnowiec,
+    Choczewo–Gdańsk Przyjaźń, Choczewo–Słupsk (cut-in of Słupsk–Żarnowiec) and Choczewo–cut-in of Gdańsk Błonia–Grudziądz
+    Węgrowo, in 22 gminas.
+  - Status from news reports (not PSE pages, so `estimated`): SE Choczewo (25 ha, 40 × 400 kV bays) was finished and took
+    first power from Baltic Power in July 2026; Choczewo–Żarnowiec is in service; the first 22 km of Choczewo–Gdańsk
+    Przyjaźń are built, the whole ~90 km line is due in 2028; the ~125 km line to the Gdańsk Błonia–Grudziądz Węgrowo
+    cut-in is under construction.
+  - The app already has it: the 12.10.2026 OSM extract has `Stacja elektroenergetyczna 400kV Choczewo` (way 1119590976,
+    `ref=CWO`, 400 kV) and the lines `2x400kV Choczewo - Gdańsk Przyjaźń` and `2x400kV Choczewo - Żarnowiec`, so
+    `dist_node_220_400_km` sees it. Krzemienica is **not** in OSM yet.
+  - The loaded `pse_odb` list (stan na 31.08.2026) has **load** entries with conditions issued: Choczewo 400 kV 4 × 800 MW
+    and 1 × 390 MW (Jan–Feb 2026), Krzemienica 400 kV 2 × 800 + 390 MW, Gdańsk Przyjaźń 800 MW. The reader writes one
+    row per station named in an entry, so repeated 800 MW rows are probably one application naming several stations:
+    do not add them up. Either way, large loads (data centres) already hold conditions there.
+
 Unverified endpoints are not used by any connector until they are confirmed in this file.
 
 ## Generated discovery table
