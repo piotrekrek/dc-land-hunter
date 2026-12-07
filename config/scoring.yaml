@@ -142,6 +142,16 @@ connection_cost:
   # Indicative line build ("budowa linii" on the site card), from the grid expert call of 04.12.2026: 20 km of
   # double-circuit 110 kV about 80 mln zł (about 4 mln zł/km). Covered by `verified: false` above; a rough estimate.
   line_pln_per_km: 4000000
+  # Underground cable, the upper end of the "budowa linii" range: 1,5 km of 800 mm² aluminium cable cost about
+  # 10 mln zł (grid expert meeting of 07.12.2026). Copper costs about 4× that (text only). Under `verified: false`.
+  cable_pln_per_km: 6700000
+
+# Indicative connection timing ("Harmonogram" on the site card), grid expert meeting of 07.12.2026. Not a promise:
+# permits and planning usually take longest, and a longer route adds months. Needs verification.
+connection_timing:
+  conditions_days: 150      # high-voltage connection conditions (PSE or DSO alike)
+  build_months_min: 6
+  build_months_max: 12
 
 # RTB evidence export (rtb.py): thresholds of the proposed workstream status (green / yellow / red). Not scoring.
 rtb:

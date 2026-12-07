@@ -71,7 +71,29 @@ def test_python_rules_equal_the_web_constants() -> None:
         "securityPlnPerKw": cc.security_pln_per_kw,
         "securityMaxMw": cc.security_applies_up_to_mw,
         "linePlnPerKm": cc.line_pln_per_km,
+        "cablePlnPerKm": cc.cable_pln_per_km,
     }
+
+
+def test_python_timing_equals_the_web_timing() -> None:
+    src = WEB.read_text(encoding="utf-8")
+    block = src.split("export const DEFAULT_CONNECTION_TIMING")[1].split("};")[0]
+    web = {k: int(v) for k, v in re.findall(r"(\w+):\s*(\d+)", block)}
+    t = load_scoring().connection_timing
+    assert web == {
+        "conditionsDays": t.conditions_days,
+        "buildMonthsMin": t.build_months_min,
+        "buildMonthsMax": t.build_months_max,
+    }
+    assert (t.conditions_days, t.build_months_min, t.build_months_max) == (150, 6, 12)
+
+
+async def test_timing_is_in_every_answer(mcp: Any) -> None:  # noqa: F811
+    out = (await call(mcp, "connection_costs", mw=60))["timing"]
+    assert (out["conditions_days"], out["build_months_min"], out["build_months_max"]) == (150, 6, 12)
+    assert out["label"] == "orientacyjnie, wymaga weryfikacji"
+    assert "pozwolenia" in out["note"] and "nie jest termin" in out["note"]
+    assert out["confidence"] == "estimated" and out["source_id"] and out["as_of"] == "2026-12-07"
 
 
 def test_line_targets_equal_the_web_targets() -> None:
@@ -91,9 +113,11 @@ def _fact(km: float) -> dict[str, Any]:
 
 def test_line_build_takes_the_nearer_target_times_the_rate() -> None:
     cc = load_scoring().connection_cost
-    assert cc.line_pln_per_km == 4_000_000
+    assert cc.line_pln_per_km == 4_000_000 and cc.cable_pln_per_km == 6_700_000
     out = tools_costs.line_build(cc, {"dist_line110_km": _fact(2.5), "dist_gpz110_operator_km": _fact(4.0)})
     assert out["km"] == 2.5 and out["pln"] == 10_000_000 and out["target"] == "najbliższa linia 110 kV"
+    assert out["pln_cable"] == 16_750_000 and out["cable_rate_pln_per_km"] == 6_700_000
+    assert "decyzji środowiskowej" in out["cable_note"] and "4×" in out["cable_note"]
     assert out["confidence"] == "estimated" and out["source_id"] and out["as_of"]
     assert out["distance"] == {
         "source_id": "osm_power",
@@ -103,11 +127,12 @@ def test_line_build_takes_the_nearer_target_times_the_rate() -> None:
     assert "linii prostej" in out["note"] and "1,5–2 roku" in out["note"]
     gpz = tools_costs.line_build(cc, {"dist_line110_km": _fact(9), "dist_gpz110_operator_km": _fact(1.2)})
     assert gpz["target"] == "najbliższy GPZ operatora" and gpz["pln"] == 4_800_000
+    assert gpz["pln_cable"] == 8_040_000
 
 
 def test_line_build_at_zero_km_costs_nothing() -> None:
     out = tools_costs.line_build(load_scoring().connection_cost, {"dist_line110_km": _fact(0)})
-    assert out["km"] == 0 and out["pln"] == 0 and out["confidence"] == "estimated"
+    assert out["km"] == 0 and out["pln"] == 0 and out["pln_cable"] == 0 and out["confidence"] == "estimated"
 
 
 @pytest.mark.parametrize(
@@ -121,7 +146,12 @@ def test_line_build_at_zero_km_costs_nothing() -> None:
 )
 def test_line_build_without_a_distance_is_missing(features: dict[str, Any]) -> None:
     out = tools_costs.line_build(load_scoring().connection_cost, features)
-    assert out["km"] is None and out["pln"] is None and out["confidence"] == "missing"
+    assert (
+        out["km"] is None
+        and out["pln"] is None
+        and out["pln_cable"] is None
+        and out["confidence"] == "missing"
+    )
     assert out["rate_pln_per_km"] == 4_000_000 and out["note"]
 
 

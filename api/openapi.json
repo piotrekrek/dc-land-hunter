@@ -2398,6 +2398,12 @@
             "minimum": 0.0,
             "title": "Line Pln Per Km",
             "default": 4000000
+          },
+          "cable_pln_per_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Cable Pln Per Km",
+            "default": 6700000
           }
         },
         "additionalProperties": false,
@@ -2466,6 +2472,32 @@
           "connected_at"
         ],
         "title": "ConnectionOut"
+      },
+      "ConnectionTiming": {
+        "properties": {
+          "conditions_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Conditions Days",
+            "default": 150
+          },
+          "build_months_min": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Build Months Min",
+            "default": 6
+          },
+          "build_months_max": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Build Months Max",
+            "default": 12
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ConnectionTiming",
+        "description": "Indicative connection timing (grid expert meeting, 07.12.2026): conditions in days, build in months."
       },
       "ConnectivityParams": {
         "properties": {
@@ -5000,6 +5032,14 @@
           },
           "connection_cost": {
             "$ref": "#/components/schemas/ConnectionCost"
+          },
+          "connection_timing": {
+            "$ref": "#/components/schemas/ConnectionTiming",
+            "default": {
+              "conditions_days": 150,
+              "build_months_min": 6,
+              "build_months_max": 12
+            }
           },
           "rtb": {
             "$ref": "#/components/schemas/Rtb",

@@ -15,6 +15,8 @@ export interface ConnectionRules {
   securityMaxMw: number;
   /** Indicative cost of building a 110 kV line, PLN per km (grid expert call, 04.12.2026). */
   linePlnPerKm: number;
+  /** Indicative cost of an 800 mm² aluminium cable, PLN per km (grid expert meeting, 07.12.2026). */
+  cablePlnPerKm: number;
 }
 
 export const DEFAULT_CONNECTION_RULES: ConnectionRules = {
@@ -25,6 +27,20 @@ export const DEFAULT_CONNECTION_RULES: ConnectionRules = {
   securityPlnPerKw: 30,
   securityMaxMw: 100,
   linePlnPerKm: 4_000_000,
+  cablePlnPerKm: 6_700_000,
+};
+
+/** Indicative connection timing (grid expert meeting, 07.12.2026). Same as `connection_timing` in scoring.yaml. */
+export interface ConnectionTiming {
+  conditionsDays: number;
+  buildMonthsMin: number;
+  buildMonthsMax: number;
+}
+
+export const DEFAULT_CONNECTION_TIMING: ConnectionTiming = {
+  conditionsDays: 150,
+  buildMonthsMin: 6,
+  buildMonthsMax: 12,
 };
 
 export interface ConnectionCost {
@@ -56,12 +72,16 @@ export const LINE_TARGETS = {
 export interface LineBuild {
   km: number;
   target: keyof typeof LINE_TARGETS;
+  /** Overhead line: the lower end of the range. */
   pln: number;
+  /** Aluminium cable: the upper end of the range. */
+  plnCable: number;
 }
 
 /**
- * Indicative cost of building a 110 kV line to the nearer of the 110 kV line and the operator GPZ: straight-line
- * distance × PLN/km, so it underestimates the real route. Null when neither distance is known.
+ * Indicative cost of building a 110 kV connection to the nearer of the 110 kV line and the operator GPZ: straight-line
+ * distance × PLN/km for an overhead line and for an aluminium cable, so it underestimates the real route. Null when
+ * neither distance is known.
  */
 export function lineBuild(
   features: Record<string, { value: unknown } | undefined>,
@@ -71,7 +91,7 @@ export function lineBuild(
   for (const target of Object.keys(LINE_TARGETS) as (keyof typeof LINE_TARGETS)[]) {
     const value = features[target]?.value;
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) continue;
-    if (best === null || value < best.km) best = { km: value, target, pln: value * rules.linePlnPerKm };
+    if (best === null || value < best.km) best = { km: value, target, pln: value * rules.linePlnPerKm, plnCable: value * rules.cablePlnPerKm };
   }
   return best;
 }

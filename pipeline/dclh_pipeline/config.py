@@ -213,6 +213,21 @@ class ConnectionCost(_Model):
     security_applies_up_to_mw: float
     conditions_valid_months: int
     line_pln_per_km: float = Field(default=4_000_000, ge=0)
+    cable_pln_per_km: float = Field(default=6_700_000, ge=0)
+
+
+class ConnectionTiming(_Model):
+    """Indicative connection timing (grid expert meeting, 07.12.2026): conditions in days, build in months."""
+
+    conditions_days: int = Field(default=150, gt=0)
+    build_months_min: int = Field(default=6, gt=0)
+    build_months_max: int = Field(default=12, gt=0)
+
+    @model_validator(mode="after")
+    def _min_not_above_max(self) -> ConnectionTiming:
+        if self.build_months_min > self.build_months_max:
+            raise ValueError("connection_timing: build_months_min is above build_months_max")
+        return self
 
 
 class RcnParams(_Model):
@@ -257,6 +272,7 @@ class ScoringConfig(_Model):
     small: SmallSites = SmallSites()
     rcn: RcnParams = RcnParams()
     connection_cost: ConnectionCost
+    connection_timing: ConnectionTiming = ConnectionTiming()
     rtb: Rtb = Rtb()
 
 

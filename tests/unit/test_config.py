@@ -44,6 +44,13 @@ def test_connection_cost_example_from_brief() -> None:
     assert kw * cc.security_pln_per_kw == 1_800_000
 
 
+def test_connection_timing_min_not_above_max(tmp_path: Path) -> None:
+    raw = yaml.safe_load((Path(__file__).parents[2] / "config" / "scoring.yaml").read_text(encoding="utf-8"))
+    raw["connection_timing"]["build_months_min"] = 13
+    with pytest.raises(ValidationError, match="build_months_min"):
+        ScoringConfig.model_validate(raw)
+
+
 def test_weights_must_sum_to_100(tmp_path: Path) -> None:
     raw = yaml.safe_load((Path(__file__).parents[2] / "config" / "scoring.yaml").read_text(encoding="utf-8"))
     raw["weights"]["grid"] = 50
