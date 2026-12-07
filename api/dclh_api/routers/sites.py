@@ -116,6 +116,10 @@ def list_sites(
     frozen_gmina: Annotated[
         bool, Query(description="Only sites with no MPZP found in a gmina without a plan ogólny")
     ] = False,
+    max_node_km: Annotated[
+        float | None,
+        Query(gt=0, le=200, description="Only sites with a 220/400 kV node within this many km"),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
@@ -157,6 +161,10 @@ def list_sites(
     if frozen_gmina:
         # Both profiles carry the same zoning check; `built` is always stored.
         where += """ AND profiles -> 'built' -> 'to_check' @> '[{"key": "zoning_frozen"}]'"""
+    if max_node_km is not None:
+        # The generated column (migration 0022) is NULL without the fact, so such sites drop out.
+        where += " AND dist_node_km <= :max_node_km"
+        params["max_node_km"] = max_node_km
     column = SORT_COLUMNS[sort]
     direction = "ASC" if order == "asc" else "DESC"
     # Keyset: the rows strictly after the cursor's row in this order; site_id (always ascending) breaks ties.

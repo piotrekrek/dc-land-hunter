@@ -399,6 +399,26 @@
             "description": "Only sites with no MPZP found in a gmina without a plan ogólny"
           },
           {
+            "name": "max_node_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 200,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only sites with a 220/400 kV node within this many km",
+              "title": "Max Node Km"
+            },
+            "description": "Only sites with a 220/400 kV node within this many km"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

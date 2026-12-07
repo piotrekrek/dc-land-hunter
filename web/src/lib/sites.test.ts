@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_FILTERS, describeFilters, isDefaultFilters, parseFilters, placeLine, toParams, uniqueBySiteId } from "./sites";
+import { DEFAULT_FILTERS, describeFilters, isDefaultFilters, parseFilters, parseNodeKm, placeLine, toParams, uniqueBySiteId } from "./sites";
 
 describe("filter summary and reset", () => {
   it("says the defaults in one line", () => {
@@ -64,6 +64,23 @@ describe("site filters in the URL", () => {
     expect(params.get("zamrozone")).toBe("1");
     expect(parseFilters(params)).toEqual(filters);
     expect(describeFilters(filters)).toContain("gmina bez planu ogólnego");
+  });
+
+  it("keeps the PSE node distance in the URL and names it with a Polish comma", () => {
+    const filters = { ...DEFAULT_FILTERS, maxNodeKm: 12.5 };
+    const params = toParams(filters);
+    expect(params.get("wezel")).toBe("12.5");
+    expect(parseFilters(params)).toEqual(filters);
+    expect(describeFilters(filters)).toBe("Filtry: od 60 MW, powierzchnia od 10 ha, węzeł 220/400 kV PSE do 12,5 km");
+    expect(isDefaultFilters(filters)).toBe(false);
+  });
+
+  it("switches the node filter off for an empty or out-of-range value", () => {
+    expect(DEFAULT_FILTERS.maxNodeKm).toBeNull();
+    expect(parseNodeKm("12,5")).toBe(12.5);
+    expect(parseNodeKm(" 15 ")).toBe(15);
+    for (const bad of [null, "", "0", "-3", "201", "abc", "12,5,1"]) expect(parseNodeKm(bad)).toBeNull();
+    expect(parseFilters(new URLSearchParams("wezel=abc")).maxNodeKm).toBeNull();
   });
 
   it("keeps the place filter in the URL, so a filtered list can be shared", () => {

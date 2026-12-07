@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { api, unwrap } from "@/api/client";
 import { cn } from "@/lib/utils";
-import { GRID_BADGE_OPTIONS, MW_OPTIONS, PROFILE_OPTIONS, SORT_OPTIONS, type SiteFilters } from "@/lib/sites";
+import { formatNumber } from "@/lib/format";
+import { GRID_BADGE_OPTIONS, MW_OPTIONS, PROFILE_OPTIONS, SORT_OPTIONS, parseNodeKm, type SiteFilters } from "@/lib/sites";
 
 interface Props {
   filters: SiteFilters;
@@ -19,6 +21,40 @@ function useAreas(level: "wojewodztwo" | "powiat") {
     staleTime: 10 * 60_000,
   });
   return [...(areas.data?.areas ?? [])].sort((a, b) => a.name.localeCompare(b.name, "pl"));
+}
+
+/**
+ * Kilometres to the nearest PSE 220/400 kV node, typed with a Polish comma ("12,5"); empty switches the filter off.
+ * The draft keeps what is typed ("12," on the way to "12,5") while the URL holds only valid values.
+ */
+function NodeKmInput({ value, onChange }: { value: number | null; onChange: (km: number | null) => void }) {
+  const shown = value === null ? "" : formatNumber(value, 2);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => {
+    setDraft((current) => (parseNodeKm(current) === value ? current : shown));
+  }, [value, shown]);
+  const invalid = draft.trim() !== "" && parseNodeKm(draft) === null;
+  return (
+    <label
+      className="flex flex-col gap-1 text-xs text-muted-foreground"
+      title="Dla projektów od ok. 200 MW ekspert radzi szukać 10–15 km od dużych stacji PSE"
+    >
+      Węzeł 220/400 kV PSE do (km)
+      <input
+        type="text"
+        inputMode="decimal"
+        placeholder="dowolnie"
+        aria-invalid={invalid || undefined}
+        className={cn(selectClass, "w-24", invalid && "border-bad")}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const km = parseNodeKm(e.target.value);
+          if (km !== null || e.target.value.trim() === "") onChange(km);
+        }}
+      />
+    </label>
+  );
 }
 
 /** Filters for the ranked list. Labels are Polish; the values are written to the URL by the parent. */
@@ -99,6 +135,7 @@ export function SiteFilterBar({ filters, onChange }: Props) {
           ))}
         </select>
       </label>
+      <NodeKmInput value={filters.maxNodeKm} onChange={(km) => onChange({ ...filters, maxNodeKm: km })} />
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
         Dane o sieci
         <select

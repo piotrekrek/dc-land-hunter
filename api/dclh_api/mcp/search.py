@@ -65,7 +65,13 @@ def decode_cursor(cursor: str) -> int:
 
 
 def _filters(
-    *, min_mw: float, min_ha: float, powiat: str | None, voivodeship: str | None, near: Near | None = None
+    *,
+    min_mw: float,
+    min_ha: float,
+    powiat: str | None,
+    voivodeship: str | None,
+    near: Near | None = None,
+    max_node_km: float | None = None,
 ) -> tuple[str, dict[str, Any]]:
     where = "WHERE kind = 'standard' AND estimated_mw >= :min_mw AND area_ha >= :min_ha AND NOT excluded"
     params: dict[str, Any] = {"min_mw": min_mw, "min_ha": min_ha}
@@ -75,6 +81,10 @@ def _filters(
     if voivodeship is not None:
         where += " AND left(powiat, 2) = :voivodeship"
         params["voivodeship"] = voivodeship
+    if max_node_km is not None:
+        # Same condition as the web list: sites without the fact (NULL) drop out.
+        where += " AND dist_node_km <= :max_node_km"
+        params["max_node_km"] = max_node_km
     if near is not None:
         # The place is a constant for the query, so the planner can use the GiST index on sites.geom.
         where += f" AND ST_DWithin(geom, {near.geom_sql}, :near_m)"
@@ -346,13 +356,19 @@ def search_sites(
     min_distance_km: float | None = None,
     full: bool = False,
     near: Near | None = None,
+    max_node_km: float | None = None,
 ) -> dict[str, Any]:
     if sort == "distance" and near is None:
         raise ToolError("Sortowanie po odległości wymaga miejsca (place albo lat i lon).")
     if (hide_red or verdicts) and profile is None:
         raise ToolError("Filtr werdyktu i ukrywanie odrzuconych wymagają wybranego profilu (profile).")
     base_where, params = _filters(
-        min_mw=min_mw, min_ha=min_ha, powiat=powiat, voivodeship=voivodeship, near=near
+        min_mw=min_mw,
+        min_ha=min_ha,
+        powiat=powiat,
+        voivodeship=voivodeship,
+        near=near,
+        max_node_km=max_node_km,
     )
     where = base_where
     if hide_red:
@@ -402,6 +418,8 @@ def search_sites(
     }
     if caps:
         result["caps"] = caps
+    if max_node_km is not None:
+        result["max_node_km"] = max_node_km
     return result
 
 

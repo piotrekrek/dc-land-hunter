@@ -175,6 +175,27 @@ describe("SiteList", () => {
     expect(screen.getByRole("button", { name: "Wyczyść filtry" })).toBeDisabled();
   });
 
+  it("asks the API for sites near a PSE node only once a distance is typed", async () => {
+    const asked: URLSearchParams[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      asked.push(new URL(url, "http://localhost").searchParams);
+      return new Response(JSON.stringify({ total: 1, offset: 0, limit: 50, items: [site({})], next_cursor: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    renderWithProviders(<SiteList onSelect={() => {}} />);
+    await screen.findAllByTestId("site-row");
+    const sitesCalls = () => asked.filter((q) => q.has("min_mw"));
+    expect(sitesCalls().every((q) => !q.has("max_node_km"))).toBe(true);
+    await userEvent.type(screen.getByLabelText("Węzeł 220/400 kV PSE do (km)"), "12,5");
+    await waitFor(() => expect(sitesCalls().at(-1)?.get("max_node_km")).toBe("12.5"));
+    expect(await screen.findByText(/węzeł 220\/400 kV PSE do 12,5 km/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Węzeł 220/400 kV PSE do (km)"));
+    await waitFor(() => expect(sitesCalls().at(-1)?.has("max_node_km")).toBe(false));
+  });
+
   it("offers one minimum-power filter and no separate area filter", async () => {
     mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
     renderWithProviders(<SiteList onSelect={() => {}} />);

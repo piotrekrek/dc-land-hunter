@@ -2599,6 +2599,8 @@ export interface operations {
                 split_suggested?: boolean;
                 /** @description Only sites with no MPZP found in a gmina without a plan ogólny */
                 frozen_gmina?: boolean;
+                /** @description Only sites with a 220/400 kV node within this many km */
+                max_node_km?: number | null;
                 limit?: number;
                 offset?: number;
                 cursor?: string | null;

@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema";
+import { formatNumber } from "@/lib/format";
 
 export type SiteSummary = components["schemas"]["SiteSummary"];
 export type SiteDetail = components["schemas"]["SiteDetail"];
@@ -53,6 +54,8 @@ export interface SiteFilters {
   largeCampus: boolean;
   splitSuggested: boolean;
   frozenGmina: boolean;
+  /** Only sites with a PSE 220/400 kV node within this many km; null means off. */
+  maxNodeKm: number | null;
 }
 
 export const DEFAULT_FILTERS: SiteFilters = {
@@ -68,7 +71,18 @@ export const DEFAULT_FILTERS: SiteFilters = {
   largeCampus: false,
   splitSuggested: false,
   frozenGmina: false,
+  maxNodeKm: null,
 };
+
+/** The API's bounds for `max_node_km`: above 0, at most 200 km. */
+export const MAX_NODE_KM = 200;
+
+/** "12,5" or "12.5" as km within the API's bounds; anything else (empty included) means off. */
+export function parseNodeKm(value: string | null): number | null {
+  if (value === null || value.trim() === "") return null;
+  const n = Number(value.trim().replace(",", "."));
+  return Number.isFinite(n) && n > 0 && n <= MAX_NODE_KM ? n : null;
+}
 
 /** A TERYT code from the URL, kept only when it has the right shape: anything else would only earn a 422. */
 const terytOption = (value: string | null, digits: number): string =>
@@ -99,6 +113,7 @@ export function parseFilters(params: URLSearchParams): SiteFilters {
     largeCampus: params.get("kampus") === "1",
     splitSuggested: params.get("podzial") === "1",
     frozenGmina: params.get("zamrozone") === "1",
+    maxNodeKm: parseNodeKm(params.get("wezel")),
   };
 }
 
@@ -117,6 +132,7 @@ export function toParams(filters: SiteFilters): URLSearchParams {
   if (filters.largeCampus) params.set("kampus", "1");
   if (filters.splitSuggested) params.set("podzial", "1");
   if (filters.frozenGmina) params.set("zamrozone", "1");
+  if (filters.maxNodeKm !== null) params.set("wezel", String(filters.maxNodeKm));
   return params;
 }
 
@@ -130,7 +146,7 @@ export const isDefaultFilters = (filters: SiteFilters): boolean =>
  */
 export function describeFilters(filters: SiteFilters): string {
   const filtersAtDefault =
-    filters.minMw === DEFAULT_FILTERS.minMw && filters.minHa === DEFAULT_FILTERS.minHa && !filters.includeExcluded && !filters.voivodeship && !filters.profile && !filters.gridBadge && !filters.largeCampus && !filters.splitSuggested && !filters.frozenGmina;
+    filters.minMw === DEFAULT_FILTERS.minMw && filters.minHa === DEFAULT_FILTERS.minHa && !filters.includeExcluded && !filters.voivodeship && !filters.profile && !filters.gridBadge && !filters.largeCampus && !filters.splitSuggested && !filters.frozenGmina && filters.maxNodeKm === null;
   if (filtersAtDefault) return `Filtry domyślne: od ${DEFAULT_FILTERS.minMw} MW`;
   const parts = [filters.minMw > 0 ? `od ${filters.minMw} MW` : "moc dowolna"];
   if (filters.minHa > 0) parts.push(`powierzchnia od ${filters.minHa} ha`);
@@ -143,6 +159,7 @@ export function describeFilters(filters: SiteFilters): string {
   if (filters.largeCampus) parts.push("duży kampus");
   if (filters.splitSuggested) parts.push("do podziału");
   if (filters.frozenGmina) parts.push("gmina bez planu ogólnego");
+  if (filters.maxNodeKm !== null) parts.push(`węzeł 220/400 kV PSE do ${formatNumber(filters.maxNodeKm)} km`);
   return `Filtry: ${parts.join(", ")}`;
 }
 

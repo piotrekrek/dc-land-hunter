@@ -1680,6 +1680,9 @@ Items, in the order they can run. C1–C3 touch separate files and run in parall
   already a hard filter / deal killer, so nothing new there.
 - MCP tool description: suggests 10–15 km for 200 MW+ projects.
 - Done when: API, web and MCP give the same counts for the same filter (test), and the filter is off by default.
+- **Built 07.12.2026** (migration 0022): the fact is copied to a plain column `sites.dist_node_km` (written by the
+  search, backfilled for `standard` rows), because the JSON read took 12,7 s on production and an expression index
+  was not used. Web URL key `wezel`; MCP results echo `max_node_km`. Details in `docs/STATUS.md`.
 
 ### C3 (medium, M): RTB power workstream: expert checklist, PV farm fact, power-plant audit
 

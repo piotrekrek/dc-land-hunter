@@ -1,5 +1,18 @@
 # Status
 
+## Search near PSE stations: `max_node_km` (C2, 07.12.2026)
+
+- **What:** optional filter "Węzeł 220/400 kV PSE do X km" on the site list (`/api/sites?max_node_km=`, web filter
+  bar, URL key `wezel`, typed with a Polish comma) and on MCP `search_sites`, `top_picks`, `sites_near` (and so in
+  their `verdict_counts`). Sites without the `dist_node_220_400_km` fact drop out when it is set; off by default.
+  The MCP description suggests 10–15 km for 200 MW+ projects (grid expert, 07.12.2026).
+- **Storage:** migration 0022 adds `sites.dist_node_km` (plain column, partial index `sites_list_node_ix`). Measured
+  on production before the change: the JSON read took 12,7 s for a count; an expression index was ignored by the
+  planner (6,6 s). A stored generated column was ruled out: it rewrites the 3,4 GB table and the VPS disk had
+  2,4 GB free. The search writes the column next to the detail; the migration backfills `standard` rows only, small
+  plots get it on their powiat's next search. `rescore-telecom` does not touch the node fact, so it cannot drift.
+- **Tests:** `tests/unit/test_node_filter_db.py` (API and MCP totals equal, NULL fact left out, no filter = no
+  change, write path and backfill); web `sites.test.ts` and `SiteList.test.tsx`.
 ## C3: RTB power checklist and large PV farm fact (07.12.2026)
 
 - **RTB "Moc":** four fixed "Do weryfikacji" lines from the grid expert (two-sided PSE supply and a separate bay, room
