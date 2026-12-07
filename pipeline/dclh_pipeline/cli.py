@@ -475,6 +475,29 @@ def rescore_telecom_cmd(
     console.print(f"odległość do węzła światłowodowego uzupełniona dla {done} lokalizacji")
 
 
+@app.command("rescore-all")
+def rescore_all_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the new scores (default: dry run)")] = False,
+) -> None:
+    """Rescore every stored site by today's rules from its stored features (no new search).
+
+    Dry run by default: prints how many scores move. `--write` stores them; back up first. Features and
+    profile verdicts are kept; see `rescore.py`.
+    """
+    from dclh_pipeline.rescore import rescore_all
+
+    st = rescore_all(dry_run=not write)
+    n = max(st.sites, 1)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+        f"zmiana: {st.changed}\n"
+        f"średni wynik {st.score_before / n:.2f} → {st.score_after / n:.2f}\n"
+        f"duży kampus {st.large_campus_before} → {st.large_campus_after}, "
+        f"wykluczone {st.excluded_before} → {st.excluded_after}\n"
+        f"spadek poniżej 60: {st.fell_below_60}, wzrost do 60+: {st.rose_to_60}"
+    )
+
+
 @app.command("compact-egib")
 def compact_egib_cmd() -> None:
     """Gzip the EGiB pages stored before pages were kept gzipped (about 14x smaller); not during a search."""
