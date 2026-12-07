@@ -478,6 +478,7 @@ def rescore_telecom_cmd(
 @app.command("rescore-all")
 def rescore_all_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the new scores (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
 ) -> None:
     """Rescore every stored site by today's rules from its stored features (no new search).
 
@@ -486,7 +487,7 @@ def rescore_all_cmd(
     """
     from dclh_pipeline.rescore import rescore_all
 
-    st = rescore_all(dry_run=not write)
+    st = rescore_all(dry_run=not write, limit=limit)
     n = max(st.sites, 1)
     console.print(
         f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "

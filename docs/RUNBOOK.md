@@ -232,10 +232,11 @@ with the owner's yes: it moves every score at once. Outside the nightly window a
 ```bash
 docker exec dclh-api-1 dclh rescore-all            # dry run: how many scores move, mean before/after
 scripts/backup_db.sh
-docker exec dclh-api-1 dclh rescore-all --write    # about 6 min for 225k sites
+docker exec dclh-api-1 dclh rescore-all --write --limit 30000   # repeat, vacuuming between, until 0 written
 ```
 
-Then vacuum `sites` (see above). Features, profile verdicts and `scored_at` stay; nothing goes to `site_history`.
+Only sites whose stored score detail differs are written, so a rerun continues where the last one stopped. Rewriting
+all of `sites` at once (3.4 GB with TOAST) could fill the VPS disk; vacuum `sites` (see above) after every batch. Features, profile verdicts and `scored_at` stay; nothing goes to `site_history`.
 
 ## Site snapshots (regression check around scoring changes)
 
