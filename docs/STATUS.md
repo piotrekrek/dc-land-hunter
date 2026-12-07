@@ -1,5 +1,17 @@
 # Status
 
+## Full rescore of stored sites: `dclh rescore-all` (07.12.2026; PRs #204, #207, #210)
+
+- **What:** every stored site rescored by today's `config/scoring.yaml` from its stored features (no new search).
+  Owner's yes 07.12.2026. Kept: features, profile verdicts, `scored_at`; no `site_history` rows. Dry run by default;
+  `--write` writes only sites whose stored score detail differs; `--limit` batches the rewrite (RUNBOOK).
+- **Run on production 07.12.2026 21:59–22:18** after backup `dclh-nightly-20261207-2142.dump`, with C4 (#208)
+  deployed: 225 248 sites, 216 482 written (mostly newer wording), 84 047 scores moved. Average score 42,00 → 40,95.
+  "Duży kampus" 56 463 → 0 (the stale flag from before 12.11, which doubled the 220/400 kV node item). 1 647 sites
+  fell below 60 (stale flag plus C4's scaled "Opublikowana moc"), 4 rose to 60+. Kąty Wrocławskie
+  `site-95bad491aa77` 84,46 → 82,84. A second dry run writes 0. `sites` 3,38 GB after vacuum.
+- **Not covered:** facts added after a site's search (second GPZ, PV farm 50 MW+) still wait for the next search of
+  its powiat; the rescore uses stored features only.
 ## Search near PSE stations: `max_node_km` (C2, 07.12.2026)
 
 - **What:** optional filter "Węzeł 220/400 kV PSE do X km" on the site list (`/api/sites?max_node_km=`, web filter
