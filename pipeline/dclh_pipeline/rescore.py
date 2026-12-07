@@ -207,6 +207,7 @@ class RescoreStats:
     excluded_after: int = 0
     fell_below_60: int = 0
     rose_to_60: int = 0
+    written: int = 0  # sites whose stored score detail differs (wording included), the only ones written
 
     def add(self, old: tuple[float, bool, bool], new: dict[str, Any]) -> None:
         score, large, excluded = old
@@ -240,6 +241,16 @@ def rescored_row(stored_features: dict[str, Any], cfg: ScoringConfig) -> dict[st
     }
 
 
+def needs_write(stored_score: Any, new: dict[str, Any], old: tuple[float, bool, bool]) -> bool:
+    """True when the stored score detail or columns differ from the rescored ones; a rerun writes nothing."""
+    score, large, excluded = old
+    return (
+        stored_score != json.loads(new["score_json"])
+        or abs(new["score"] - score) >= MOVED
+        or (large, excluded) != (new["large_campus"], new["excluded"])
+    )
+
+
 def rescore_all(*, dry_run: bool) -> RescoreStats:
     """Rescore every stored site by today's rules from its stored features.
 
@@ -252,16 +263,19 @@ def rescore_all(*, dry_run: bool) -> RescoreStats:
         with session_scope() as session:
             rows = session.execute(
                 text(
-                    "SELECT site_id, kind, detail -> 'features', score, large_campus, excluded "
-                    "FROM sites WHERE site_id > :last ORDER BY site_id LIMIT :n"
+                    "SELECT site_id, kind, detail -> 'features', detail -> 'score', score, large_campus, "
+                    "excluded FROM sites WHERE site_id > :last ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": PAGE},
             ).all()
             updates = []
-            for site_id, kind, features, score, large, excluded in rows:
+            for site_id, kind, features, stored_score, score, large, excluded in rows:
                 new = rescored_row(features, small_cfg if kind == "small" else cfg)
                 stats.add((score, large, excluded), new)
-                updates.append({"site_id": site_id} | new)
+                # Unchanged rows are skipped: rewriting all 225k (3.4 GB with TOAST) could fill the disk.
+                if needs_write(stored_score, new, (score, large, excluded)):
+                    stats.written += 1
+                    updates.append({"site_id": site_id} | new)
             if updates and not dry_run:
                 session.execute(_FULL_UPDATE, updates)
         if not rows:

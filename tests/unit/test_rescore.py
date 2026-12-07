@@ -13,7 +13,13 @@ from dclh_pipeline.model.features import GeomIndex, Layer, SiteLayers, build_sit
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Site
 from dclh_pipeline.profiles import features_from_detail
-from dclh_pipeline.rescore import RescoreStats, patch_site, rescored_row, with_telecom_thresholds
+from dclh_pipeline.rescore import (
+    RescoreStats,
+    needs_write,
+    patch_site,
+    rescored_row,
+    with_telecom_thresholds,
+)
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.run import to_jsonable
 from dclh_pipeline.sources.uke import DATA_AS_OF
@@ -152,3 +158,14 @@ def test_crossing_60_is_counted_both_ways() -> None:
     stats.add((61.0, False, False), row)
     stats.add((59.0, False, False), row | {"score": 60.0})
     assert (stats.fell_below_60, stats.rose_to_60) == (1, 1)
+
+
+def test_only_sites_whose_score_detail_differs_are_written() -> None:
+    features, score = _stored()  # stored with older rules (+3 on grid_node)
+    row = rescored_row(features, CFG)
+    assert needs_write(score, row, (score["score"], False, False))
+    stored_now = json.loads(row["score_json"])  # as stored after the rescore
+    assert not needs_write(stored_now, row, (row["score"], row["large_campus"], row["excluded"]))
+    reworded = json.loads(row["score_json"])
+    reworded["items"][0]["explanation_pl"] = "stary opis"  # older wording, same points
+    assert needs_write(reworded, row, (row["score"], row["large_campus"], row["excluded"]))
