@@ -210,6 +210,18 @@ class PointLayer:
     index: GeomIndex
 
 
+@dataclass(frozen=True)
+class PvFarmLayer:
+    """Large solar plants from OSM (`osm_res.pv_farm_layer`): outline, name and MW, EPSG:2180."""
+
+    source_id: str
+    as_of: datetime | None
+    confidence: Confidence
+    index: GeomIndex
+    names: tuple[str, ...]  # "" when the plant has no name in OSM
+    mw: tuple[float, ...]  # tagged output, else estimated from the outline area
+
+
 class _IdIndex:
     """A GeomIndex whose items carry the OSM id, so distinct lines can be counted."""
 
@@ -557,6 +569,24 @@ def res_cluster_km_fact(site: BaseGeometry, res: Layer | None) -> Fact[float] | 
     return None if distance is None else _fact(distance / M_PER_KM, res.source_id, res.as_of, res.confidence)
 
 
+def pv_farm_facts(site: BaseGeometry, farms: PvFarmLayer | None) -> dict[str, Fact[Any] | None]:
+    """The nearest large PV farm (B5.1): its distance in km (0 when it touches the site), name and MW.
+
+    Informational, never points: a station with many generation connections welcomes a large load, but PV is
+    no power source for a data centre on its own. Missing when the layer is not loaded or has no farm.
+    """
+    position = None if farms is None else farms.index.nearest_index(site)
+    if farms is None or position is None:
+        return {"dist_pv_farm_50mw_km": None, "pv_farm_50mw_name": None, "pv_farm_50mw_mw": None}
+    distance = site.distance(farms.index.geoms[position])
+    src, as_of, conf = farms.source_id, farms.as_of, farms.confidence
+    return {
+        "dist_pv_farm_50mw_km": _fact(distance / M_PER_KM, src, as_of, conf),
+        "pv_farm_50mw_name": _fact(farms.names[position], src, as_of, conf),
+        "pv_farm_50mw_mw": _fact(farms.mw[position], src, as_of, conf),
+    }
+
+
 def residential_fact(site: BaseGeometry, residential: Layer | None) -> Fact[float] | None:
     """Distance to the nearest residential building, in metres."""
     if residential is None:
@@ -660,6 +690,7 @@ class SiteLayers:
     psi: PsiLayer | None = None  # regional aid rates by gmina (PSI map, regulation 2021 poz. 2422)
     big_cities: Layer | None = None  # `connectivity.cities`, placed by their PRG urban gmina
     res_clusters: Layer | None = None  # wind and solar clusters from OSM (`sources/osm_res.py`)
+    pv_farms: PvFarmLayer | None = None  # solar plants of 50 MW or more from OSM (`sources/osm_res.py`)
     # Estimated class III soil share per site_id, sampled from KIUG for the sites the hard filters keep.
     soil_iii: dict[str, Fact[float]] = field(default_factory=dict)
     # Hectares of neighbouring EGiB parcels per site_id (`sites.expansion_ha`), from the fetched parcels.
@@ -693,6 +724,7 @@ def build_site_features(
     features["psi_aid_pts"] = psi_points_fact(site.geom, layers.psi, cfg)
     features["dist_big_city_km"] = big_city_km_fact(site.geom, layers.big_cities)
     features["dist_res_cluster_km"] = res_cluster_km_fact(site.geom, layers.res_clusters)
+    features.update(pv_farm_facts(site.geom, layers.pv_farms))
     features["zoning"] = zoning_fact(site.geom, layers.zoning, layers.industrial)
     features.update(
         planning_facts(

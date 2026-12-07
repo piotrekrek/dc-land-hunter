@@ -127,6 +127,9 @@ FACT_SPECS: tuple[tuple[str, str, str | None, str], ...] = (
     ("dist_big_city_km", "Odległość do dużego miasta", "km", "prg"),
     ("dist_heat_network_km", "Odległość do sieci ciepłowniczej", "km", "heat"),
     ("dist_res_cluster_km", "Odległość do skupiska OZE", "km", "osm_power"),
+    ("dist_pv_farm_50mw_km", "Odległość do farmy PV ≥ 50 MW", "km", "osm_power"),
+    ("pv_farm_50mw_name", "Najbliższa farma PV ≥ 50 MW", None, "osm_power"),
+    ("pv_farm_50mw_mw", "Moc najbliższej farmy PV ≥ 50 MW (szacunek)", "MW", "osm_power"),
     ("env_decision_found", "Decyzja środowiskowa", None, "bazaoos"),
     ("public_seller", "Sprzedający jest podmiotem publicznym", None, "kowr"),
 )

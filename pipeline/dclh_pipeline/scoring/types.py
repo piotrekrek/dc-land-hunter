@@ -66,6 +66,10 @@ class SiteFeatures:
     dist_other_station_km: Fact[float] | None = None  # nearest generator/customer 110 kV station
     other_station_class: Fact[str] | None = None  # its class: "generator" or "customer"
     other_station_name: Fact[str] | None = None
+    # Nearest OSM solar plant of 50 MW or more: distance, name ("" if unnamed) and MW. Informational (B5.1).
+    dist_pv_farm_50mw_km: Fact[float] | None = None
+    pv_farm_50mw_name: Fact[str] | None = None
+    pv_farm_50mw_mw: Fact[float] | None = None
     dist_node_220_400_km: Fact[float] | None = None
     independent_110_lines_near: Fact[int] | None = None  # distinct 110 kV lines within the N-1 radius
     dist_pse_planned_station_km: Fact[float] | None = None

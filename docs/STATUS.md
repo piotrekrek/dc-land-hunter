@@ -1,5 +1,15 @@
 # Status
 
+## C3: RTB power checklist and large PV farm fact (07.12.2026)
+
+- **RTB "Moc":** four fixed "Do weryfikacji" lines from the grid expert (two-sided PSE supply and a separate bay, room
+  for a new bay, cable route, GPZ layout H4/H6); no status. The nearest OSM solar plant of 50 MW or more is named
+  with MW and distance within 20 km, with the note that a station with many generation connections welcomes a large
+  load. Informational only.
+- **OSM:** `power=plant` multipolygon relations are now read (most large PV farms), which also feeds `bonus_res`.
+- **Not populated yet:** stored sites get `dist_pv_farm_50mw_km` at the next search of their powiat; no backfill
+  command. Power-plant audit: see `docs/PLAN.md`, C3.
+
 ## Fibre nodes for `conn_telecom` (UKE SIIS archive, 20.11.2026)
 
 - **Why:** partner request (19.11.2026): say whether fibre is near a site. `conn_telecom` (2.5 of the 5 connectivity
