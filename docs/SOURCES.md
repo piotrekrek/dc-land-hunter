@@ -66,11 +66,28 @@ file or calling the endpoint, as described here.
   0.6 s per 1,000 features; `numberMatched="unknown"`, so paging runs until a short page. **The service uses the EPSG
   axis order for `urn:ogc:def:crs:EPSG::2180`: northing first, in the BBOX and in every `posList`.** A bbox sent as
   `minx,miny,...` silently returns another region. A bbox also returns neighbouring powiats, so features are filtered by
-  `TERYT` (4 digits, the powiat). Fields used: `TERYT`, `TRAN_LOKALNY_ID_IIP`, `TRAN_RODZAJ_TRANS`, `DOK_DATA`,
-  `NIER_RODZAJ`, `NIER_UDZIAL`, `NIER_POW_GRUNTU`, `NIER_CENA_BRUTTO`, `DZI_ID_DZIALKI`, `DZI_POW_EWID`,
-  `DZI_SPOSOB_UZYT`, `DZI_PRZEZN_WMPZP`, `DZI_CENA_BRUTTO`. Never stored: `DOK_TWORCA` (notary), `DOK_OZNACZENIE`,
+  `TERYT` (4 digits, the powiat). Fields used: `TERYT`, `TRAN_LOKALNY_ID_IIP`, `TRAN_RODZAJ_TRANS`,
+  `TRAN_CENA_BRUTTO`, `DOK_DATA`, `NIER_RODZAJ`, `NIER_UDZIAL`, `NIER_POW_GRUNTU`, `NIER_CENA_BRUTTO`,
+  `DZI_ID_DZIALKI`, `DZI_POW_EWID`, `DZI_SPOSOB_UZYT`, `DZI_PRZEZN_WMPZP`, `DZI_CENA_BRUTTO`, and the parcel polygon
+  (reduced to its centroid and its area in m²). Never stored: `DOK_TWORCA` (notary), `DOK_OZNACZENIE`,
   `TRAN_OZNACZENIE_TRANS`, `TRAN_SPRZEDAJACY`, `TRAN_KUPUJACY`. Loaded with `dclh import-rcn <powiat>`
   (`sources/rcn.py`); comparables in `comparables.py`.
+
+  **Units and prices (checked 07.12.2026).** Prices are gross zł (`*_CENA_BRUTTO`). `DZI_POW_EWID` and
+  `NIER_POW_GRUNTU` carry **no unit** (`DescribeFeatureType`: plain `double`, no `uom`), and the unit differs by
+  powiat: over the latest snapshots of 269 powiats, 167 send hectares (`0.1278`), 98 send square metres (`1092`;
+  wrocławski 0223 is one), 6 mix both across years. The connector takes each parcel's unit from its own polygon (m²
+  or ha, whichever is within a factor of 2 of the polygon area; neither → area unknown, the deal is not comparable).
+  `TRAN_CENA_BRUTTO` is the whole deal's price; `NIER_*` describe one property and `DZI_*` one parcel, and a deal can
+  span several of each. Deal price = `TRAN_CENA_BRUTTO` (else the parcels' prices when all are given); deal area =
+  sum of its parcels; a deal whose property is more than 5 % larger than the parcels we hold (parcels in another
+  powiat) is not comparable, nor is one mixing built and unbuilt property.
+
+  **What was wrong until 07.12.2026.** Both areas were read as hectares everywhere, so in the m² powiats every price
+  was 10 000 x too low (Kąty Wrocławskie showed an agricultural median of 0,02 zł/m²) and the 0,5 ha / 0,1 ha
+  minimums let small building plots in. A deal on several parcels also took the price and area of its first feature
+  only. The RCN import now fails a powiat whose agricultural median is outside `rcn.sanity_agri_median_zl_m2`
+  (0,5–500 zł/m²); `dclh rcn-check` checks the stored data per powiat and AOI-wide.
 - **`isok` 0.2% zones (21.10.2026).** The same WFS now also returns `loo_ql_probabilityofoccurrence = 0.002` in one request
   with the 1% zones (`fes:Or`). `flood_0_2` is the 10-point penalty; the 1% zones stay the hard filter.
 - **`gdos` landscape parks and OChK (21.10.2026).** The same WFS has `GDOS:ParkiKrajobrazowe` (213 features, 25 MB)

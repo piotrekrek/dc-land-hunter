@@ -15,6 +15,13 @@ Two traps, both checked against the live service:
   * **A bbox is not a powiat.** The answer includes neighbouring powiats; features are kept only when `TERYT`
     equals the requested powiat.
 
+Units (checked 07.12.2026, docs/SOURCES.md): the service states no unit for `DZI_POW_EWID` or
+`NIER_POW_GRUNTU` (plain `double`, no `uom`), and the unit differs by powiat: most send hectares (`0.1278`),
+many send square metres (`1092`), a few mix both across years. Each parcel's unit is therefore read from its
+own polygon: the reading closer to the polygon area wins, and a value that matches neither is unknown. The
+deal's price is `TRAN_CENA_BRUTTO` (the whole transaction); `NIER_*` and `DZI_CENA_BRUTTO` cover one property
+or parcel.
+
 Personal data (brief 9.6): the notary's name (`DOK_TWORCA`), the deed number (`DOK_OZNACZENIE`,
 `TRAN_OZNACZENIE_TRANS`) and the seller and buyer types are never read into the snapshot, not even in the
 raw file on disk. Only the fields in `KEPT_FIELDS` are taken from each feature, and the polygon is reduced to
@@ -25,6 +32,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import re
 from datetime import date
 from typing import Any, ClassVar
@@ -57,12 +65,13 @@ _NS = {
 KEPT_FIELDS: dict[str, str] = {
     "tx": "TRAN_LOKALNY_ID_IIP",
     "trans_type": "TRAN_RODZAJ_TRANS",
+    "tx_price": "TRAN_CENA_BRUTTO",
     "nier_rodzaj": "NIER_RODZAJ",
     "share": "NIER_UDZIAL",
-    "nier_area_ha": "NIER_POW_GRUNTU",
+    "nier_area_raw": "NIER_POW_GRUNTU",  # m² or ha, see the module doc
     "nier_price": "NIER_CENA_BRUTTO",
     "parcel": "DZI_ID_DZIALKI",
-    "parcel_area_ha": "DZI_POW_EWID",
+    "parcel_area_raw": "DZI_POW_EWID",  # m² or ha, see the module doc
     "parcel_price": "DZI_CENA_BRUTTO",
     "land_use": "DZI_SPOSOB_UZYT",
     "mpzp": "DZI_PRZEZN_WMPZP",
@@ -71,6 +80,10 @@ FORBIDDEN_COLUMNS = frozenset(
     {"DOK_TWORCA", "DOK_OZNACZENIE", "TRAN_OZNACZENIE_TRANS", "TRAN_SPRZEDAJACY", "TRAN_KUPUJACY"}
 )
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+M2_PER_HA = 10_000.0
+UNIT_TOLERANCE = 2.0  # a stated area may differ from the polygon area by up to this factor
+INCOMPLETE_TOLERANCE = 1.05  # a property this much larger than the parcels we hold has parcels elsewhere
+MIXED = "mieszane"
 
 
 class RcnConnector(Source):
@@ -174,23 +187,24 @@ def _record(feature: ET.Element) -> dict[str, Any] | None:
     date_el = feature.find("ms:DOK_DATA/gml:timePosition", _NS)
     version_el = feature.find("ms:TRAN_WERSJA_ID/gml:timePosition", _NS)
     tx_date = (date_el.text or "").strip() if date_el is not None else ""
-    centroid = _centroid(feature)
+    shape = _centroid(feature)
     tx = _text(feature, KEPT_FIELDS["tx"])
-    if not tx or centroid is None or not _DATE.match(tx_date):
+    if not tx or shape is None or not _DATE.match(tx_date):
         return None
     record: dict[str, Any] = {name: _text(feature, source) for name, source in KEPT_FIELDS.items()}
     record.update(
         powiat=_text(feature, "TERYT").zfill(4),
         tx_date=tx_date[:10],
         version=(version_el.text or "").strip() if version_el is not None else "",
-        x=centroid[0],
-        y=centroid[1],
+        x=shape[0],
+        y=shape[1],
+        parcel_geom_m2=shape[2],
     )
     return record
 
 
-def _centroid(feature: ET.Element) -> tuple[float, float] | None:
-    """Centroid in (easting, northing); `posList` is northing-first (module doc)."""
+def _centroid(feature: ET.Element) -> tuple[float, float, float] | None:
+    """(easting, northing, area in m²) of the parcel polygon; `posList` is northing-first (module doc)."""
     polygons = []
     for poly in feature.iterfind(".//gml:Polygon", _NS):
         rings = []
@@ -204,10 +218,10 @@ def _centroid(feature: ET.Element) -> tuple[float, float] | None:
     area = sum(p.area for p in polygons)
     if area <= 0:
         point = polygons[0].representative_point()
-        return (point.x, point.y)
+        return (point.x, point.y, 0.0)
     cx = sum(p.centroid.x * p.area for p in polygons) / area
     cy = sum(p.centroid.y * p.area for p in polygons) / area
-    return (cx, cy)
+    return (cx, cy, area)
 
 
 def _number(value: str) -> float:
@@ -217,13 +231,55 @@ def _number(value: str) -> float:
         return 0.0
 
 
+def unit_m2(value: float, geom_m2: float) -> float | None:
+    """Square metres per unit of a stated area: 1 (m²) or 10 000 (ha), whichever matches the polygon.
+
+    None when the area or the polygon is missing, or when neither reading is within UNIT_TOLERANCE of it.
+    """
+    if value <= 0 or geom_m2 <= 0:
+        return None
+    best = min((1.0, M2_PER_HA), key=lambda unit: abs(math.log(value * unit / geom_m2)))
+    ratio = value * best / geom_m2
+    return best if 1 / UNIT_TOLERANCE <= ratio <= UNIT_TOLERANCE else None
+
+
+def _one(values: set[str]) -> str:
+    """The single value, "" when none, MIXED when they differ."""
+    return values.pop() if len(values) == 1 else ("" if not values else MIXED)
+
+
+def _deal_area_m2(group: list[dict[str, Any]]) -> float:
+    """Land area of the deal in m², or 0 when a parcel's unit is unknown or parcels are missing."""
+    total = 0.0
+    largest_property = 0.0
+    for p in group:
+        raw = _number(p["parcel_area_raw"])
+        unit = unit_m2(raw, float(p.get("parcel_geom_m2") or 0.0))
+        if unit is None:
+            return 0.0
+        total += raw * unit
+        largest_property = max(largest_property, _number(p["nier_area_raw"]) * unit)
+    # A property larger than the parcels we hold has parcels in another powiat: the price covers unseen land.
+    return 0.0 if largest_property > total * INCOMPLETE_TOLERANCE else total
+
+
+def _deal_price(group: list[dict[str, Any]]) -> float:
+    """The whole transaction's price; else the parcels' prices summed, when every parcel has one."""
+    price = _number(group[0].get("tx_price", ""))
+    if price > 0:
+        return price
+    parcel_prices = [_number(p["parcel_price"]) for p in group]
+    return sum(parcel_prices) if all(v > 0 for v in parcel_prices) else 0.0
+
+
 def transactions_frame(records: list[dict[str, Any]]) -> gpd.GeoDataFrame:
     """One row per transaction from parcel records.
 
     A transaction on several parcels comes as several features. A repeated parcel keeps its newest version;
-    the point is the area-weighted mean of the parcel centroids. Price and area are the property's
-    (`NIER_*`); when the register leaves them empty the parcels' own figures are summed. A transaction whose
-    parcels differ in use gets `land_use = "mieszane"`.
+    the point is the area-weighted mean of the parcel centroids. Price is the transaction's; area is the sum
+    of its parcels, each in the unit its polygon confirms (module doc). Either is 0 when it cannot be trusted,
+    which keeps the row out of the comparables. Parcels that differ in use give `land_use = "mieszane"`;
+    properties that differ in kind or share give "mieszane" there too.
     """
     rows: list[dict[str, Any]] = []
     by_tx: dict[str, dict[str, dict[str, Any]]] = {}
@@ -235,23 +291,20 @@ def transactions_frame(records: list[dict[str, Any]]) -> gpd.GeoDataFrame:
     for tx, parcels in by_tx.items():
         group = list(parcels.values())
         first = group[0]
-        weights = [max(_number(p["parcel_area_ha"]), 1e-6) for p in group]
+        weights = [max(float(p.get("parcel_geom_m2") or 0.0), 1e-6) for p in group]
         total = sum(weights)
-        uses = {p["land_use"] for p in group}
-        price = _number(first["nier_price"]) or sum(_number(p["parcel_price"]) for p in group)
-        area = _number(first["nier_area_ha"]) or sum(_number(p["parcel_area_ha"]) for p in group)
         rows.append(
             {
                 "tx_id": tx,
                 "powiat": first["powiat"],
                 "tx_date": date.fromisoformat(first["tx_date"]),
-                "price_zl": price,
-                "area_ha": area,
-                "land_use": uses.pop() if len(uses) == 1 else "mieszane",
+                "price_zl": _deal_price(group),
+                "area_ha": _deal_area_m2(group) / M2_PER_HA,
+                "land_use": _one({p["land_use"] for p in group}),
                 "mpzp": ";".join(sorted({p["mpzp"] for p in group if p["mpzp"]})),
-                "nier_rodzaj": first["nier_rodzaj"],
+                "nier_rodzaj": _one({p["nier_rodzaj"] for p in group}),
                 "trans_type": first["trans_type"],
-                "share": first["share"],
+                "share": _one({p["share"] for p in group if p["share"]}),
                 "parcels": len(group),
                 "x": sum(p["x"] * w for p, w in zip(group, weights, strict=True)) / total,
                 "y": sum(p["y"] * w for p, w in zip(group, weights, strict=True)) / total,

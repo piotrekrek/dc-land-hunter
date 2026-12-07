@@ -7,6 +7,7 @@ import pytest
 from dclh_pipeline.comparables import (
     Transaction,
     asking_price_outlier,
+    check_agricultural_median,
     comparables,
     months_ago,
     percentile,
@@ -257,3 +258,31 @@ def test_rcn_block_in_scoring_yaml_has_the_agreed_values() -> None:
     cfg = load_scoring().rcn
     assert (cfg.min_area_ha_agricultural, cfg.min_area_ha_other) == (0.5, 0.1)
     assert (cfg.radius_km, cfg.months, cfg.min_count, cfg.outlier_factor) == (10, 36, 5, 10)
+    assert cfg.sanity_agri_median_zl_m2 == (0.5, 500)
+
+
+@pytest.mark.parametrize("zl_m2", [0.02, 900.0])
+def test_the_median_guard_fails_outside_the_bounds(zl_m2: float) -> None:
+    # 0,02 zł/m² is what powiat 0223 showed on 07.12.2026, with m² areas read as hectares.
+    sales = [tx(zl_m2) for _ in range(5)]
+    with pytest.raises(ValueError, match=r"powiat 0223: agricultural median .* outside 0.5–500"):
+        check_agricultural_median(sales, today=TODAY, label="powiat 0223")
+
+
+def test_the_median_guard_passes_a_plausible_median_and_skips_thin_data() -> None:
+    assert check_agricultural_median([tx(25.0) for _ in range(5)], today=TODAY, label="x") == pytest.approx(
+        25.0
+    )
+    assert (
+        check_agricultural_median([tx(0.02) for _ in range(4)], today=TODAY, label="x") is None
+    )  # < min_count
+
+
+def test_the_median_guard_looks_only_at_comparable_agricultural_sales() -> None:
+    # Building plots under 0,5 ha, other land and old sales do not count; the rest is plausible.
+    sales = [tx(25.0) for _ in range(5)] + [
+        tx(0.02, area_ha=0.1),
+        tx(0.02, use="gruntyZabudowaneIZurbanizowane"),
+        tx(0.02, when=date(2020, 1, 1)),
+    ] * 5
+    assert check_agricultural_median(sales, today=TODAY, label="x") == pytest.approx(25.0)

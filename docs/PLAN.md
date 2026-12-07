@@ -1536,3 +1536,100 @@ waiting for the owner's yes:
 - Nobody can see from public data how much capacity is promised in issued but unconnected conditions: keep the
   "proxy, not a promise" wording.
 - The full process cannot be automated; DC Hunter is the 15–30 minute desktop screen before the expert's case work.
+
+## Handoff 07.12.2026: RCN price units, OSM grid map link (plan of 07.12.2026)
+
+Two PRs: A (RCN prices, data bug, first) and B (grid map link). The OSM cadence is a report only.
+
+### A. RCN price comparables: diagnosis (done 07.12.2026, read-only)
+
+The card for `site-95bad491aa77` (Kąty Wrocławskie, powiat 0223) shows agricultural median 0,02 zł/m². Two bugs in
+`pipeline/dclh_pipeline/sources/rcn.py` (`transactions_frame`), checked against the 01.12.2026 snapshot of powiat 0223
+and a live WFS sample around the site:
+
+1. **Area unit (main cause, factor exactly 10 000).** `NIER_POW_GRUNTU` and `DZI_POW_EWID` are read as hectares
+   (`*_area_ha`), and `comparables.price_per_m2` multiplies by 10 000. The WFS sends no unit (`DescribeFeatureType`:
+   plain `double`, no `uom`), and the unit **differs by powiat**: over the latest snapshots of 269 powiats, 167 send
+   hectares (`0.1278`), 98 send square metres (`1092`), 6 mix both across years. Powiat 0223 is all m²
+   (199 052 integer values, 0 decimal). So m² powiats are 10 000 x too cheap; ha powiats are right today.
+   The same mistake disables the area filters there: `min_area_ha_agricultural: 0.5` compares against 895 "ha" that is
+   really 895 m², so building plots tagged `gruntyRolne` flood the agricultural group. That is why the median, once
+   multiplied back, would be about 200 zł/m² rather than a farmland price.
+2. **Multi-parcel and multi-property transactions take the first feature only.** Price and area come from
+   `first["nier_price"]` and `first["nier_area_ha"]`, but each feature carries the figures of its own property (or of
+   its own parcel), `NIER_CENA_BRUTTO` is often empty, and the whole-deal price sits in `TRAN_CENA_BRUTTO`, which we do
+   not read. `NIER_RODZAJ` and `NIER_UDZIAL` also come from the first feature only, so a deal of one built and one
+   unbuilt property can pass as undeveloped land. In the sampled snapshots 29 % of transactions have several parcels and
+   24 % of those differ in `NIER_*` between features.
+
+Worked examples (powiat 0223, within 10 km of the site, raw → ours → correct):
+
+| tx (prefix) | type | raw | ours | correct |
+|---|---|---|---|---|
+| `1db27114` 26.01.2024 | agricultural, 1 parcel | `NIER_CENA_BRUTTO` 840000, `NIER_POW_GRUNTU` 1622, `DZI_POW_EWID` 1622, share 1/1 | 840000 / (1622 x 10⁴) = 0,05 | 1622 m² → 517,88 zł/m² (a building plot: under 0,5 ha, so left out of the agricultural group once the unit is right) |
+| `fb6395da` 14.10.2024 | other, 1 parcel | 92250, 895, 895 | 0,0103 | 103,07 zł/m² |
+| `fe0d058f` 12.09.2024 | multi-parcel (2) | features: (`DZI_POW_EWID` 541, `DZI_CENA_BRUTTO` 10000, `NIER_*` 541/10000) and (1048, 490000) | 10000 / (541 x 10⁴) = 0,0018 (second parcel ignored) | 500000 zł / 1589 m² = 314,66 zł/m² (sum of both; live `TRAN_CENA_BRUTTO` is 500000) |
+
+Still to do: compare these three in the geoportal RCN viewer (manual, browser).
+
+Result of the new parser on live data around the site (07.12.2026, 12 km box, before deploy): agricultural 96 sales,
+p25 7,83 / median 58,43 / p75 223,99 zł/m², `verified`; other 17 sales, 378,67 / 419,30 / 702,49 zł/m². Of 34 023
+deals in the box, 215 (0,6 %) have an area matching neither unit and 44 no price.
+
+### A. Fix (PR A)
+
+- **Connector (`sources/rcn.py`).** Read `TRAN_CENA_BRUTTO` too (not personal data; add to `KEPT_FIELDS`). Keep each
+  parcel's polygon area in m² from the geometry already parsed in `_centroid` (`parcel_geom_m2`).
+- **Unit per parcel, from the geometry.** For `DZI_POW_EWID` pick the unit (m² or ha) whose value is closer, on a log
+  scale, to the polygon area, and require it within a factor of 2; otherwise the parcel's area is unknown and the
+  transaction is dropped. Apply the same unit to that feature's `NIER_POW_GRUNTU`. This handles the 6 mixed powiats and
+  needs no per-powiat table. Rename the parsed fields to `*_raw` so nothing calls them hectares before conversion.
+- **One figure per transaction.** Price = `TRAN_CENA_BRUTTO`; if empty, the parcels' `DZI_CENA_BRUTTO` summed when
+  every parcel has one; else drop. Area = sum of distinct parcels (after units). Comparable only when **every** feature
+  is `nieruchomoscGruntowaNiezabudowana`, free market, and share 1/1 on every feature that states one (empty everywhere
+  → drop, as today). Drop a transaction whose largest `NIER_POW_GRUNTU` exceeds the parcel sum by more than 5 %: some
+  of its parcels are outside the powiat, so the price covers land we cannot see.
+- **Import (`rcn_import.py`).** Delete the powiat's rows before the upsert, in the same transaction: an upsert alone
+  would keep today's wrong rows for transactions that the new rules drop.
+- **Sanity guard.** New `rcn.sanity_agri_median_zl_m2: [0.5, 500]` in `config/scoring.yaml` (`RcnParams`). Each
+  `import_rcn` job computes its powiat's agricultural median (≥ 0,5 ha, last `months`, at least `min_count`) and fails
+  loudly before writing (`RCN powiat 0223: agricultural median 0,02 zł/m² outside 0,5–500`). The unit differs per
+  powiat, so a per-powiat check catches what an AOI-wide median would average away. `dclh rcn-check` prints the
+  AOI-wide and per-powiat medians and exits non-zero on the same bounds, for after the full rebuild.
+- **Unchanged:** `source_id` `rcn`, `as_of` from the snapshot, confidence rules, no score impact.
+- **Tests** (unit, fixtures built like the live features): agricultural in m², agricultural in ha, other, multi-parcel
+  (sum of parcels, `TRAN_CENA_BRUTTO`), mixed built and unbuilt (dropped), parcel area that matches neither unit
+  (dropped), incomplete deal (dropped), guard fails on 0,02 and on 900, guard passes on 25. Existing comparables tests
+  keep their hectare inputs.
+- **Rebuild.** All snapshots must be fetched again (they hold no polygon area): `dclh enqueue import_rcn --payload
+  '{"all": true}'` after deploy, outside 01:00–05:00. The first full import took most of a day with GUGiK outages;
+  failed powiats are re-queued as before. No rescore.
+- **Check.** Card of `site-95bad491aa77`: medians in range and the three examples match the viewer. Type an asking
+  price on one site (e.g. 60 zł/m²) and confirm `asking_outlier` is false; then 2000 → true; then clear it.
+- **Docs.** `docs/SOURCES.md` `rcn` entry: fields used, units (none sent, inferred per parcel from the polygon), what
+  was wrong. `docs/STATUS.md` after deploy, with the new 0223 medians and the count of dropped transactions.
+
+### B. Grid map link (PR B)
+
+- `web/src/lib/gridMap.ts`: `gridMapUrl(lat, lon)` → `https://ebin.josm.pl/electricity/#13/{lat}/{lon}` with
+  `toFixed(4)`; `null` when either is missing, not finite, or ≤ 0 (the AOI is all positive). Unit test: rounding
+  (51.04244 → 51.0424, 16.88545 → 16.8855 or as `toFixed` rounds, pinned in the test), missing, NaN, negative.
+- Placement: the card has no separate grid note; the grid section is the "Sieć" group of `Protokol`. Add an optional
+  `gridFooter` slot to `Protokol`, filled only by `SiteCardPage`, rendered at the end of that group: link
+  "Zobacz sieć elektroenergetyczną na mapie (OSM)" (`target="_blank"`, `rel="noopener noreferrer"`), and under it in
+  small muted text: "Mapa społeczności OpenStreetMap. Te same dane co w ocenie sieci, mogą być nowsze niż nasza kopia
+  z {dd.mm.rrrr}." The date is the newest `as_of` among the card's items or features with `source_id` `osm_power`;
+  without one the sentence ends at "nasza kopia".
+- Plain outbound link: nothing fetched, no tiles, no embed. Component test: link and hint present with the date; no
+  link without coordinates.
+
+### Report: OSM refresh cadence (no change made)
+
+- `config/sources.yaml` says `osm_power: cadence: weekly`, but **nothing schedules it**: `infra/crontab` has no OSM
+  job, the nightly `plan_searches` only reads the saved snapshot, and the last fetch is 12.10.2026 (8 weeks old). The
+  refresh is manual (`dclh fetch osm_power`, `docs/RUNBOOK.md`).
+- Proposal: a weekly job `refresh_osm_power`, Sunday 06:00 Warsaw (after the search window, before the 10:00 plan
+  register job): check Geofabrik's `.md5` and stop if unchanged; otherwise fetch (~2 GB, a few minutes), parse (three
+  passes, peak memory on the 3 GB VPS to watch), reload the grid tables and layers, then rescore. Load: one 2 GB
+  download a week; the parse and rescore durations are not recorded yet and should be timed on one manual run before
+  the job is added. Owner's call.

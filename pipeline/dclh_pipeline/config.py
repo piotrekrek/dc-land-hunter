@@ -225,6 +225,8 @@ class RcnParams(_Model):
     months: int = Field(default=36, gt=0)
     min_count: int = Field(default=5, gt=0)
     outlier_factor: float = Field(default=10, gt=0)
+    # Plausible agricultural median (zł/m²) of a powiat or the AOI; outside it the RCN import fails.
+    sanity_agri_median_zl_m2: tuple[float, float] = (0.5, 500.0)
 
 
 class Rtb(_Model):

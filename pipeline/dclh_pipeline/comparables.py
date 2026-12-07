@@ -176,6 +176,36 @@ def comparables(
     )
 
 
+def check_agricultural_median(
+    transactions: Iterable[Transaction], *, today: date, label: str, cfg: RcnParams | None = None
+) -> float | None:
+    """Median zł/m² of comparable agricultural sales over the last `months`; raises when it is implausible.
+
+    A unit mistake moves every price by 10 000, so a median outside `sanity_agri_median_zl_m2` stops the build
+    instead of reaching the card. None (no check) when there are fewer than `min_count` such sales.
+    """
+    cfg = cfg or RcnParams()
+    since = months_ago(today, cfg.months)
+    prices = [
+        price_per_m2(t)
+        for t in transactions
+        if is_comparable(t)
+        and since <= t.tx_date <= today
+        and t.land_use == AGRICULTURAL
+        and t.area_ha >= cfg.min_area_ha_agricultural
+    ]
+    if len(prices) < cfg.min_count:
+        return None
+    median = statistics.median(prices)
+    low, high = cfg.sanity_agri_median_zl_m2
+    if not low <= median <= high:
+        raise ValueError(
+            f"RCN {label}: agricultural median {median:.4g} zł/m² over {len(prices)} sales is outside "
+            f"{low:g}–{high:g} (rcn.sanity_agri_median_zl_m2); check the price and area units"
+        )
+    return median
+
+
 def asking_price_outlier(
     asking_zl_m2: float | None, agricultural_median: float | None, factor: float = 10.0
 ) -> bool:

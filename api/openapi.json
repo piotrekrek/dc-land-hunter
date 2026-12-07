@@ -4178,6 +4178,24 @@
             "exclusiveMinimum": 0.0,
             "title": "Outlier Factor",
             "default": 10
+          },
+          "sanity_agri_median_zl_m2": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Sanity Agri Median Zl M2",
+            "default": [
+              0.5,
+              500.0
+            ]
           }
         },
         "additionalProperties": false,
@@ -4973,7 +4991,11 @@
               "radius_km": 10.0,
               "months": 36,
               "min_count": 5,
-              "outlier_factor": 10.0
+              "outlier_factor": 10.0,
+              "sanity_agri_median_zl_m2": [
+                0.5,
+                500.0
+              ]
             }
           },
           "connection_cost": {
