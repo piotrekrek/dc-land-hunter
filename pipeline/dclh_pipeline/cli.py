@@ -490,7 +490,7 @@ def rescore_all_cmd(
     n = max(st.sites, 1)
     console.print(
         f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
-        f"zmiana: {st.changed}\n"
+        f"zmiana wyniku: {st.changed}, do zapisu: {st.written}\n"
         f"średni wynik {st.score_before / n:.2f} → {st.score_after / n:.2f}\n"
         f"duży kampus {st.large_campus_before} → {st.large_campus_after}, "
         f"wykluczone {st.excluded_before} → {st.excluded_after}\n"
