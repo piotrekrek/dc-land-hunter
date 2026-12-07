@@ -318,12 +318,14 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
             "Opublikowana moc w pobliskim GPZ",
             headroom,
             g.published_gpz_headroom_bonus,
+            # Scaled to the project target (C4, owner's decision 07.12.2026): 16 MW of a 60 MW target earns 16/60 of
+            # the points. Before, any value above 0 MW earned all of them.
             lambda mw: (
                 (
-                    g.published_gpz_headroom_bonus,
+                    g.published_gpz_headroom_bonus * min(mw / cfg.target.target_mw, 1.0),
                     f"OSD publikuje {_n(mw)} MW dostępnej mocy odbiorczej (dla odbiorców, nie dla źródeł) w GPZ lub "
-                    "jego grupie. Operator podaje ją jako szacunek. To sygnał rezerwy, nie odpowiedź dla 60 MW."
-                    + enea_note,
+                    "jego grupie. Operator podaje ją jako szacunek. To sygnał rezerwy, nie odpowiedź dla "
+                    f"{_n(cfg.target.target_mw, 0)} MW. Punkty proporcjonalnie do celu projektu." + enea_note,
                 )
                 if mw > 0
                 else (0.0, "OSD publikuje brak wolnej mocy odbiorczej w pobliskim GPZ." + enea_note)

@@ -1697,6 +1697,8 @@ Items, in the order they can run. C1–C3 touch separate files and run in parall
 
 The expert's "a load rarely lacks capacity" supports the B1 proposal to scale the item as `2,25 × min(MW / 60, 1)`
 (or to lower it further). Changes rankings on production and needs a rescore: owner's call.
+- **Decided 07.12.2026 (owner): scale.** The item now earns `bonus × min(MW / target_mw, 1)` (target 60 MW). Production
+  rescore with `dclh rescore-all` after PR #207 (writes only changed rows).
 
 ### C5 (later, M–L): cable route difficulty proxy
 
