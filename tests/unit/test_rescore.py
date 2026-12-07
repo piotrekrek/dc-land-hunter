@@ -12,7 +12,14 @@ from dclh_pipeline.config import ScoringConfig, load_profiles, load_scoring
 from dclh_pipeline.model.features import GeomIndex, Layer, SiteLayers, build_site_features
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Site
-from dclh_pipeline.rescore import patch_site, with_telecom_thresholds
+from dclh_pipeline.profiles import features_from_detail
+from dclh_pipeline.rescore import (
+    RescoreStats,
+    needs_write,
+    patch_site,
+    rescored_row,
+    with_telecom_thresholds,
+)
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.run import to_jsonable
 from dclh_pipeline.sources.uke import DATA_AS_OF
@@ -112,3 +119,53 @@ def test_without_previous_a_threshold_change_is_not_applied() -> None:
         json.loads(on_old["features_json"]), json.loads(on_old["score_json"]), GEOM, NODE_5_KM, CFG, PROFILES
     )
     assert plain["score"] == pytest.approx(on_old["score"])
+
+
+# --- rescore-all --------------------------------------------------------------------------------------------
+
+
+def test_a_full_rescore_applies_todays_rules_to_every_item() -> None:
+    """The stale +3 on grid_node from older rules goes away; the result equals a fresh score of the features."""
+    features, score = _stored()
+    fresh = score_site(features_from_detail(features), CFG)
+    row = rescored_row(features, CFG)
+    assert row["score"] == pytest.approx(fresh.score) == pytest.approx(score["score"] - 3.0)
+    assert json.loads(row["score_json"])["items"][0]["points"] == pytest.approx(fresh.items[0].points)
+    assert row["large_campus"] is fresh.large_campus is False  # a 60 MW target is not a large campus
+
+
+def test_a_stale_large_campus_flag_is_counted_and_cleared() -> None:
+    features, score = _stored()
+    row = rescored_row(features, CFG)
+    stats = RescoreStats()
+    stats.add((score["score"], True, False), row)  # stored with the old "Duży kampus" flag
+    assert stats.changed == 1
+    assert (stats.large_campus_before, stats.large_campus_after) == (1, 0)
+
+
+def test_an_unchanged_site_is_not_counted_as_changed() -> None:
+    features, _ = _stored()
+    row = rescored_row(features, CFG)
+    stats = RescoreStats()
+    stats.add((row["score"], row["large_campus"], row["excluded"]), row)
+    assert stats.changed == 0 and stats.fell_below_60 == stats.rose_to_60 == 0
+
+
+def test_crossing_60_is_counted_both_ways() -> None:
+    features, _ = _stored()
+    row = rescored_row(features, CFG) | {"score": 59.0}
+    stats = RescoreStats()
+    stats.add((61.0, False, False), row)
+    stats.add((59.0, False, False), row | {"score": 60.0})
+    assert (stats.fell_below_60, stats.rose_to_60) == (1, 1)
+
+
+def test_only_sites_whose_score_detail_differs_are_written() -> None:
+    features, score = _stored()  # stored with older rules (+3 on grid_node)
+    row = rescored_row(features, CFG)
+    assert needs_write(score, row, (score["score"], False, False))
+    stored_now = json.loads(row["score_json"])  # as stored after the rescore
+    assert not needs_write(stored_now, row, (row["score"], row["large_campus"], row["excluded"]))
+    reworded = json.loads(row["score_json"])
+    reworded["items"][0]["explanation_pl"] = "stary opis"  # older wording, same points
+    assert needs_write(reworded, row, (row["score"], row["large_campus"], row["excluded"]))

@@ -886,6 +886,11 @@ export interface components {
              * @default 4000000
              */
             line_pln_per_km: number;
+            /**
+             * Cable Pln Per Km
+             * @default 6700000
+             */
+            cable_pln_per_km: number;
         };
         /** ConnectionList */
         ConnectionList: {
@@ -905,6 +910,27 @@ export interface components {
              * Format: date-time
              */
             connected_at: string;
+        };
+        /**
+         * ConnectionTiming
+         * @description Indicative connection timing (grid expert meeting, 07.12.2026): conditions in days, build in months.
+         */
+        ConnectionTiming: {
+            /**
+             * Conditions Days
+             * @default 150
+             */
+            conditions_days: number;
+            /**
+             * Build Months Min
+             * @default 6
+             */
+            build_months_min: number;
+            /**
+             * Build Months Max
+             * @default 12
+             */
+            build_months_max: number;
         };
         /** ConnectivityParams */
         ConnectivityParams: {
@@ -1908,6 +1934,14 @@ export interface components {
              */
             rcn: components["schemas"]["RcnParams"];
             connection_cost: components["schemas"]["ConnectionCost"];
+            /**
+             * @default {
+             *       "conditions_days": 150,
+             *       "build_months_min": 6,
+             *       "build_months_max": 12
+             *     }
+             */
+            connection_timing: components["schemas"]["ConnectionTiming"];
             /**
              * @default {
              *       "line110_acceptable_km": 3,
