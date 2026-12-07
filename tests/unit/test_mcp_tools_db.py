@@ -136,8 +136,11 @@ async def test_connection_costs_for_a_site_has_the_line_block(seeded: None, mcp:
     line = out["line_build"]
     if kms:
         assert line["km"] == min(kms) and line["pln"] == round(min(kms) * 4_000_000, 2)
+        assert line["pln_cable"] == round(min(kms) * 6_700_000, 2)
     else:
-        assert line["pln"] is None and line["confidence"] == "missing"
+        assert line["pln"] is None and line["pln_cable"] is None and line["confidence"] == "missing"
+    assert out["timing"]["conditions_days"] == 150
+    assert (out["timing"]["build_months_min"], out["timing"]["build_months_max"]) == (6, 12)
     with_mw = await call(mcp, "connection_costs", mw=80, site_id=site_id)
     assert with_mw["mw"] == 80 and with_mw["line_build"] == line and "mw_source" not in with_mw
 

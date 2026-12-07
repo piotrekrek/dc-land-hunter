@@ -12,7 +12,7 @@ from pydantic import Field
 from sqlalchemy import text
 
 from dclh_api.mcp.context import run_db
-from dclh_pipeline.config import ConnectionCost, load_scoring
+from dclh_pipeline.config import ConnectionCost, ConnectionTiming, load_scoring
 
 READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
@@ -47,10 +47,37 @@ LINE_NOTE = (
     "ok. 80 mln zł, z drugim GPZ ok. 100 mln zł; transformator 400/110 kV 380 MVA kosztował 24 mln zł, "
     "czas dostawy 1,5–2 roku."
 )
+# Grid expert meeting of 07.12.2026 (docs/PLAN.md, backlog C1): cable rate and connection timing.
+EXPERT_MEETING_SOURCE_ID = "grid_expert_meeting_2026_12_07"
+EXPERT_MEETING_AS_OF = "2026-12-07"
+CABLE_NOTE = (
+    "Kabel jest formalnie łatwiejszy niż linia napowietrzna: to inwestycja celu publicznego bez decyzji "
+    "środowiskowej (słupy jej wymagają). Górna granica to kabel aluminiowy 800 mm²; miedziany ok. 4× droższy."
+)
+TIMING_NOTE = (
+    "Najdłużej trwają zwykle pozwolenia i planowanie; dłuższa trasa linii lub kabla dodaje kilka miesięcy. "
+    "To nie jest termin przyłączenia."
+)
+TIMING_LABEL = "orientacyjnie, wymaga weryfikacji"
+
+
+def timing(rules: ConnectionTiming) -> dict[str, Any]:
+    """Indicative timing: conditions in days, build in months. Same as the card's "Harmonogram" block."""
+    return {
+        "conditions_days": rules.conditions_days,
+        "build_months_min": rules.build_months_min,
+        "build_months_max": rules.build_months_max,
+        "label": TIMING_LABEL,
+        "note": TIMING_NOTE,
+        "source_id": EXPERT_MEETING_SOURCE_ID,
+        "as_of": EXPERT_MEETING_AS_OF,
+        "confidence": "estimated",
+    }
 
 
 def line_build(rules: ConnectionCost, features: dict[str, Any]) -> dict[str, Any]:
-    """Indicative cost of building a 110 kV line to the nearer of the 110 kV line and the operator GPZ.
+    """Indicative cost of building a 110 kV connection to the nearer of the 110 kV line and the operator GPZ,
+    as a range from overhead line (`pln`) to aluminium cable (`pln_cable`).
     `features` is a site's `detail.features` ({key: {value, source_id, as_of, confidence}}).
     Same arithmetic as `lineBuild` in web/src/lib/connectionCost.ts (a test keeps them equal)."""
     best: tuple[float, str] | None = None
@@ -63,12 +90,14 @@ def line_build(rules: ConnectionCost, features: dict[str, Any]) -> dict[str, Any
             best = (float(value), key)
     base = {
         "rate_pln_per_km": rules.line_pln_per_km,
+        "cable_rate_pln_per_km": rules.cable_pln_per_km,
         "note": LINE_NOTE,
+        "cable_note": CABLE_NOTE,
         "source_id": LINE_SOURCE_ID,
         "as_of": LINE_AS_OF,
     }
     if best is None:
-        return {**base, "km": None, "target": None, "pln": None, "confidence": "missing"}
+        return {**base, "km": None, "target": None, "pln": None, "pln_cable": None, "confidence": "missing"}
     km, key = best
     fact = features[key]
     return {
@@ -76,6 +105,7 @@ def line_build(rules: ConnectionCost, features: dict[str, Any]) -> dict[str, Any
         "km": km,
         "target": LINE_TARGETS[key],
         "pln": _pln(km * rules.line_pln_per_km),
+        "pln_cable": _pln(km * rules.cable_pln_per_km),
         "confidence": "estimated",
         "distance": {k: fact.get(k) for k in ("source_id", "as_of", "confidence")},
     }
@@ -155,7 +185,9 @@ def register(mcp: FastMCP) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """What securing a grid connection of `mw` MW ties up: application fee, advance and security, with the
-        caps, how long conditions stay valid and the legal caveats. Same figures as the site card.
+        caps, how long conditions stay valid and the legal caveats, plus indicative `timing` (conditions in
+        days, build in months). With a `site_id` also `line_build`: overhead line (`pln`) to aluminium
+        cable (`pln_cable`) over the straight-line distance. Same figures as the site card.
         These are legal interpretations that need verification, not legal advice."""
         if mw is None and site_id is None:
             raise ToolError("Podaj moc w MW (mw) albo identyfikator lokalizacji (site_id).")
@@ -179,8 +211,10 @@ def register(mcp: FastMCP) -> None:
         assert mw is not None  # given, or taken from the site above
         if not math.isfinite(mw) or mw <= 0 or mw > MAX_MW:
             raise ToolError(f"Moc musi być większa od 0 i nie większa niż {MAX_MW} MW (podano {mw}).")
-        rules = load_scoring().connection_cost
+        scoring = load_scoring()
+        rules = scoring.connection_cost
         out = compute(rules, mw)
+        out["timing"] = timing(scoring.connection_timing)
         if site_id is not None and features is not None:
             out["site_id"] = site_id
             out["line_build"] = line_build(rules, features)

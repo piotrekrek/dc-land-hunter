@@ -1123,6 +1123,7 @@ Polish IP.
 
 Cost block at `project_mw` (needs task 3) and a timing note from `planning_path` (needs task 4). The security value
 (30 zł/kW) needs a lawyer or the operator tariff; code cannot verify it.
+Closed by C1 (07.12.2026): the timing is the expert's general figures, not derived from `planning_path`.
 
 ### Task 8 (not now, L): cable route and easements (spec 8)
 
@@ -1666,6 +1667,10 @@ Items, in the order they can run. C1–C3 touch separate files and run in parall
   No date promises: "orientacyjnie", "wymaga weryfikacji".
 - Same figures in web, API (`/api/config/scoring`) and MCP `connection_costs`; parity test extended.
 - Done when: the card and `connection_costs(site_id=…)` show the same range and timing; tests cover both.
+- Shipped (07.12.2026): `connection_cost.cable_pln_per_km` and a `connection_timing` block in `scoring.yaml`
+  (served by `/api/config/scoring`). The card's "Budowa linii" shows "ok. X–Y zł" (line → Al cable) and a cable note;
+  a new "Harmonogram" block shows 150 dni / 6–12 mies. `connection_costs` returns `line_build.pln_cable` and `timing`
+  (with or without a `site_id`); `test_mcp_costs.py` checks both against the web constants. Not in the RTB annex.
 
 ### C2 (high, M): search near PSE stations
 

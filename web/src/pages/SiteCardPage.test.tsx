@@ -253,6 +253,12 @@ describe("SiteCardPage", () => {
     const line = within(calc).getByTestId("line-build");
     expect(within(line).getByText("orientacyjnie")).toBeInTheDocument();
     expect(within(line).getByText(/Brak danych o odległości/)).toBeInTheDocument();
+    const timing = within(calc).getByTestId("timing");
+    expect(within(timing).getByText("orientacyjnie, wymaga weryfikacji")).toBeInTheDocument();
+    expect(within(timing).getByTestId("timing-conditions")).toHaveTextContent(/ok\. 150 dni/);
+    expect(within(timing).getByTestId("timing-build")).toHaveTextContent("6–12 mies.");
+    expect(timing).toHaveTextContent(/pozwolenia i planowanie/);
+    expect(timing).toHaveTextContent(/nie\s+jest termin/);
   });
 
   it("estimates the line build from the nearer of the 110 kV line and the operator GPZ", async () => {
@@ -265,8 +271,10 @@ describe("SiteCardPage", () => {
     });
     renderCard("/lokalizacje/site-a");
     const line = await screen.findByTestId("line-build");
-    expect(line).toHaveTextContent(/2,5.km do najbliższej linii 110 kV × 4.000.000 zł\/km/);
-    expect(within(line).getByTestId("line-build-pln")).toHaveTextContent(/ok\. 10.000.000 zł/);
+    expect(line).toHaveTextContent(/2,5.km do najbliższej linii 110 kV × 4.000.000 zł\/km \(linia napowietrzna\)/);
+    expect(line).toHaveTextContent(/do 6.700.000 zł\/km \(kabel aluminiowy\)/);
+    expect(within(line).getByTestId("line-build-pln")).toHaveTextContent(/ok\. 10.000.000–16.750.000 zł/);
+    expect(within(line).getByTestId("cable-note")).toHaveTextContent(/bez decyzji\s+środowiskowej/);
     expect(line).toHaveTextContent(/linii prostej/);
     expect(line).toHaveTextContent(/1,5–2 roku/);
   });
