@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import osmium
+import pytest
 from osmium.osm.mutable import Node
 from shapely.geometry import box
 
@@ -113,8 +114,7 @@ def test_owner_workflow_end_to_end(tmp_path: Path) -> None:
     by_key = {item.key: item for item in score.items}
     headroom = by_key["grid_headroom"]
     assert headroom.points > 0
-    assert (
-        headroom.points == headroom.max_points
-    )  # full credit; points are scaled to the grid category weight
+    # 12,5 MW of the 60 MW target earns 12,5/60 of the item (C4); points are scaled to the grid category weight
+    assert headroom.points == pytest.approx(headroom.max_points * 12.5 / 60)
     assert headroom.source_id == "enea"
     assert by_key["grid_closed"].points < 0  # the closed switchyard costs points

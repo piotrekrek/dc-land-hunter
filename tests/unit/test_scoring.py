@@ -210,6 +210,15 @@ def test_headroom_text_says_loads_and_estimate() -> None:
     assert "Enea" not in why
 
 
+@pytest.mark.parametrize(("mw", "share"), [(0.0, 0.0), (16.0, 16 / 60), (60.0, 1.0), (200.0, 1.0)])
+def test_headroom_points_scale_to_target(mw: float, share: float) -> None:
+    """C4: the item earns MW / target_mw of its points, capped at full credit."""
+    headroom = item(
+        score_site(full_features(published_gpz_headroom_mw=F(mw, "tauron")), CFG), "grid_headroom"
+    )
+    assert headroom.points == pytest.approx(headroom.max_points * share)
+
+
 @pytest.mark.parametrize("mw", [16.0, 0.0])
 def test_headroom_text_enea_is_mv_lv_only(mw: float) -> None:
     """Enea's map covers MV/LV customers only, so the item must not read as 110 kV capacity."""
