@@ -1633,3 +1633,73 @@ deals in the box, 215 (0,6 %) have an area matching neither unit and 44 no price
   passes, peak memory on the 3 GB VPS to watch), reload the grid tables and layers, then rescore. Load: one 2 GB
   download a week; the parse and rescore durations are not recorded yet and should be timed on one manual run before
   the job is added. Owner's call.
+
+## Backlog from the grid expert meeting (07.12.2026, plan of 07.12.2026)
+
+Source: the team's notes of a meeting with a grid-connection expert about the Bielany (Warszawa) and Sieroszowice
+(Polkowice) connections. What the expert said that matters for the app:
+
+- Lack of capacity **for a load** is rare; at most something has to be built. (The expert also said the published
+  tables are for generation; B1 already checked that all three DSO tables we read are load tables, so no rewording.)
+- A cable is formally easier than an overhead line (public-purpose investment, no environmental decision; pylons need
+  one, plus probably WZ) and only somewhat dearer. Reference: 1,5 km of 800 mm aluminium cable cost about 10 mln zł
+  (about 6,7 mln zł/km); copper about four times that.
+- High-voltage connection conditions take **150 days** (PSE or DSO alike). Building takes 6–12 months; permits and
+  planning are the real delay; cable length moves the date by a few months. Power by 2029 is unlikely for new sites.
+- For data centres from about 200 MW: search within **10–15 km of large PSE stations**, excluding Natura 2000.
+  Rate the connection point by: two-sided supply of the PSE station (full backup from a separate bay), room for a new
+  bay on PSE land, and how hard the cable route out is (built-up land, Natura 2000, environmental limits).
+- A station where many **generation** conditions were issued (Polkowice: 200 and 180 MW sources) welcomes a large load.
+- Being next to a power plant (Pątnów, Adamów, Konin) is not a merit on its own.
+- GPZ backup shows in its layout (H4, H6: a bus coupler switches to the other section).
+- Process: desktop screen of 10–50 sites, then about 5 for manual expert work. Matches `top_picks`.
+
+Items, in the order they can run. C1–C3 touch separate files and run in parallel sessions; C4 and C5 wait.
+
+### C1 (high, S): calculator: cable cost and connection timing (also closes Task 7)
+
+- `connection_cost.cable_pln_per_km` (default 6 700 000, under `verified: false`). The "Budowa linii" block shows a
+  range: overhead line (`line_pln_per_km`) to aluminium cable (`cable_pln_per_km`), with one sentence that a cable is
+  formally easier (no environmental decision). Copper is mentioned in text only.
+- New "Harmonogram" block: conditions 150 days (`connection_timing.conditions_days`), build 6–12 months
+  (`build_months_min/max`), plus a note that permits and planning usually take longest and route length adds months.
+  No date promises: "orientacyjnie", "wymaga weryfikacji".
+- Same figures in web, API (`/api/config/scoring`) and MCP `connection_costs`; parity test extended.
+- Done when: the card and `connection_costs(site_id=…)` show the same range and timing; tests cover both.
+
+### C2 (high, M): search near PSE stations
+
+- New filter "max distance to a 220/400 kV node" (`max_node_km`) on the site list (API + web filter, Polish label
+  "Węzeł 220/400 kV PSE do X km") and on MCP `search_sites`, `top_picks`, `sites_near`, `verdict_counts`. Uses the
+  existing `dist_node_220_400_km` fact; sites without the fact are left out when the filter is set. Natura 2000 is
+  already a hard filter / deal killer, so nothing new there.
+- MCP tool description: suggests 10–15 km for 200 MW+ projects.
+- Done when: API, web and MCP give the same counts for the same filter (test), and the filter is off by default.
+
+### C3 (medium, M): RTB power workstream: expert checklist, PV farm fact, power-plant audit
+
+- Power workstream of the RTB card/annex gets fixed "do weryfikacji" lines (no points): two-sided supply of the
+  nearest PSE station and a separate bay; room for a new bay on the station plot; cable route out of the station
+  (built-up land, Natura 2000); GPZ layout (H4/H6, bus coupler).
+- Build B5.1: fact `dist_pv_farm_50mw_km` (OSM `power=plant` relations too), informational, with the farm's name and
+  MW, and the expert's note that a station with many generation connections welcomes a large load.
+- Audit: confirm no score item rewards proximity to a conventional power plant as such; report, change nothing
+  without the owner.
+- Done when: the RTB card and annex show the checklist and the PV fact with `source_id`, `as_of`, `confidence`; unit
+  tests cover a site with and without a PV farm in range. No production rescore without the owner's yes.
+
+### C4 (decision): weight of "Opublikowana moc"
+
+The expert's "a load rarely lacks capacity" supports the B1 proposal to scale the item as `2,25 × min(MW / 60, 1)`
+(or to lower it further). Changes rankings on production and needs a rescore: owner's call.
+
+### C5 (later, M–L): cable route difficulty proxy
+
+After C3 (same feature files): share of built-up / residential land and Natura 2000 in a corridor (for example 200 m)
+along the straight line from the nearest operator GPZ or PSE node to the site, as an informational fact first. A
+cheaper step towards Task 8. Data: OSM landuse and buildings or BDOT10k, to be checked.
+
+### Manual (no code)
+
+- The expert shared a map of the grid at all voltages (said to be about 99% reliable). Find out what it is and its
+  terms of use before considering it as a source.
