@@ -1579,6 +1579,17 @@ export interface components {
              * @default 10
              */
             outlier_factor: number;
+            /**
+             * Sanity Agri Median Zl M2
+             * @default [
+             *       0.5,
+             *       500
+             *     ]
+             */
+            sanity_agri_median_zl_m2: [
+                number,
+                number
+            ];
         };
         /** ResolveIn */
         ResolveIn: {
@@ -1888,7 +1899,11 @@ export interface components {
              *       "radius_km": 10,
              *       "months": 36,
              *       "min_count": 5,
-             *       "outlier_factor": 10
+             *       "outlier_factor": 10,
+             *       "sanity_agri_median_zl_m2": [
+             *         0.5,
+             *         500
+             *       ]
              *     }
              */
             rcn: components["schemas"]["RcnParams"];

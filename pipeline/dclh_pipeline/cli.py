@@ -721,6 +721,58 @@ def import_rcn_cmd(
     console.print(f"imported {summary['land_rows']} land transactions of powiat {summary['powiat']}")
 
 
+@app.command("rcn-check")
+def rcn_check_cmd() -> None:
+    """Check the stored RCN prices: agricultural median per powiat and AOI-wide within the sanity bounds.
+
+    Prints each powiat's median and exits 1 when any of them, or the AOI-wide one, is outside the bounds.
+    """
+    from collections import defaultdict
+    from datetime import UTC, datetime
+
+    from sqlalchemy import text
+
+    from dclh_pipeline import comparables as cmp
+    from dclh_pipeline.db import session_scope
+    from dclh_pipeline.rcn_import import transactions
+
+    cfg = load_scoring().rcn
+    today = datetime.now(UTC).date()
+    with session_scope() as session:
+        rows = [
+            dict(r)
+            for r in session.execute(
+                text(
+                    """
+                    SELECT tx_date, price_zl, area_ha, land_use, nier_rodzaj, trans_type, share, powiat,
+                           ST_X(geom) AS x, ST_Y(geom) AS y
+                    FROM land_transactions WHERE tx_date >= :since
+                    """
+                ),
+                {"since": cmp.months_ago(today, cfg.months)},
+            ).mappings()
+        ]
+    all_tx = transactions(rows)
+    by_powiat: dict[str, list[cmp.Transaction]] = defaultdict(list)
+    for t in all_tx:
+        by_powiat[t.powiat].append(t)
+    failures: list[str] = []
+    table = Table("powiat", "agricultural median zł/m²")
+    for label, items in [*sorted(by_powiat.items()), ("AOI", all_tx)]:
+        try:
+            median = cmp.check_agricultural_median(items, today=today, label=f"powiat {label}", cfg=cfg)
+        except ValueError as exc:
+            failures.append(str(exc))
+            table.add_row(label, "[red]outside bounds[/red]")
+            continue
+        table.add_row(label, "too few" if median is None else f"{median:.2f}")
+    console.print(table)
+    for failure in failures:
+        console.print(f"[red]{failure}[/red]")
+    if failures:
+        raise typer.Exit(1)
+
+
 @app.command("enqueue")
 def enqueue_cmd(
     kind: str,
