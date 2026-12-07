@@ -4,8 +4,9 @@ The scorer gives `bonus.res_cluster_pts` when an OZE cluster lies within `bonus.
 (`config/scoring.yaml`). It does not say what a cluster is, so this module does (22.10.2026):
 
 - An OZE object is `power=generator` with `generator:source` wind or solar, or `power=plant` with
-  `plant:source` wind or solar, mapped as a node or a closed way. Relations are skipped (the generators of a
-  plant relation are mapped on their own). Other renewables (biogas, hydro) are small in Poland and left out.
+  `plant:source` wind or solar, mapped as a node, a closed way or (plants only) a multipolygon relation. Most
+  large PV farms in Poland are multipolygons, so skipping them (as before 07.12.2026) lost their capacity.
+  Other renewables (biogas, hydro) are small in Poland and left out.
 - Its capacity is `generator:output:electricity` / `plant:output:electricity` when tagged with a number
   ("2 MW", "750 kWp"). Otherwise a wind turbine counts `WIND_TURBINE_MW` and a solar outline counts its area
   times `SOLAR_MW_PER_HA`. An untagged solar node (usually a rooftop) counts nothing.
@@ -15,6 +16,9 @@ The scorer gives `bonus.res_cluster_pts` when an OZE cluster lies within `bonus.
 
 The distance is from the site to the nearest member of a cluster. OSM maps only part of the installed
 capacity, so the fact is `estimated` and "no cluster" means "none in OSM".
+
+The same objects give the large PV farms of `dist_pv_farm_50mw_km` (B5.1): solar plants of at least
+`PV_FARM_MIN_MW`, tagged or estimated from their outline. Informational only: never a score item.
 """
 
 from __future__ import annotations
@@ -31,8 +35,10 @@ import osmium
 import pandas as pd
 from shapely import unary_union
 from shapely.geometry import Point, Polygon
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import polygonize
 
-from dclh_pipeline.model.features import GeomIndex, Layer
+from dclh_pipeline.model.features import GeomIndex, Layer, PvFarmLayer
 from dclh_pipeline.model.grid import WAY_ID_OFFSET
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import _components
@@ -41,7 +47,7 @@ from dclh_pipeline.sources.prg import EPSG
 
 log = logging.getLogger(__name__)
 
-RES_FILTER = ("nw/power=generator,plant",)
+RES_FILTER = ("nw/power=generator,plant", "r/power=plant")  # osmium adds a relation's member ways
 SOURCE_ID = "osm_power"  # the same snapshot the grid comes from
 WIND, SOLAR = "wind", "solar"
 
@@ -50,6 +56,10 @@ SOLAR_MW_PER_HA = 0.8  # ground-mounted PV: about 1.25 ha per MWp
 MIN_OBJECT_MW = 0.1  # below this an object is rooftop PV, not part of a cluster
 LINK_M = 2_000.0  # objects this close belong to the same cluster
 MIN_CLUSTER_MW = 20.0
+PV_FARM_MIN_MW = 50.0  # a "large PV farm" (B5.1)
+# Relation ids are their own OSM id space; a relation gets this offset (a way gets WAY_ID_OFFSET).
+RELATION_ID_OFFSET = 2 * WAY_ID_OFFSET
+_COLUMNS = ["power", "source", "osm_id", "name", "tagged_mw"]
 
 _OUTPUT = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*([kmg]?)wp?\s*$", re.IGNORECASE)
 _UNIT_MW = {"K": 0.001, "": 0.000001, "M": 1.0, "G": 1000.0}
@@ -76,9 +86,12 @@ def _classify(tags: osmium.osm.TagList) -> tuple[str, str, float | None] | None:
 
 
 def read_res(snapshot_path: Path) -> gpd.GeoDataFrame:
-    """Wind and solar objects in EPSG:2180: columns `power`, `source`, `osm_id`, `mw` (estimated if untagged).
+    """Wind and solar objects in EPSG:2180: columns `power`, `source`, `osm_id`, `name`, `mw` (estimated if
+    untagged).
 
-    Nodes are points and closed ways polygons; open ways (rare) are skipped.
+    Nodes are points, closed ways polygons and plant multipolygon relations (multi)polygons: outer rings minus
+    inner rings, assembled from the member ways. Open ways (rare) are skipped, and so is a relation whose
+    rings do not close or whose members are cut off at the border.
     """
     path = str(_power_source(snapshot_path, RES_FILTER, "res"))
     started = time.monotonic()
@@ -86,31 +99,48 @@ def read_res(snapshot_path: Path) -> gpd.GeoDataFrame:
     geoms: list[object] = []
     way_rows: list[dict[str, object]] = []
     refs: list[np.ndarray] = []
-    for obj in osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY).with_filter(
+    relations: list[tuple[dict[str, object], list[tuple[int, str]]]] = []
+    for obj in osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION).with_filter(
         osmium.filter.KeyFilter("power")
     ):
         kind = _classify(obj.tags)
         if kind is None:
             continue
         power, source, mw = kind
+        row: dict[str, object] = {
+            "power": power, "source": source, "osm_id": obj.id, "name": obj.tags.get("name"), "tagged_mw": mw
+        }  # fmt: skip
         if isinstance(obj, osmium.osm.Node) and obj.location.valid():
-            rows.append({"power": power, "source": source, "osm_id": obj.id, "tagged_mw": mw})
+            rows.append(row)
             geoms.append(Point(obj.location.lon, obj.location.lat))
         elif isinstance(obj, osmium.osm.Way):
             nodes = np.fromiter((n.ref for n in obj.nodes), dtype=np.int64)
             if len(nodes) >= 4 and nodes[0] == nodes[-1]:
-                way_rows.append(
-                    {"power": power, "source": source, "osm_id": obj.id + WAY_ID_OFFSET, "tagged_mw": mw}
-                )
+                way_rows.append({**row, "osm_id": obj.id + WAY_ID_OFFSET})
                 refs.append(nodes)
-    locations = _NodeLocations.read(path, np.concatenate(refs) if refs else None)
+        elif (
+            isinstance(obj, osmium.osm.Relation)
+            and power == "plant"
+            and obj.tags.get("type") == "multipolygon"
+        ):
+            members = [(m.ref, m.role) for m in obj.members if m.type == "w"]
+            if members:
+                relations.append(({**row, "osm_id": obj.id + RELATION_ID_OFFSET}, members))
+    member_refs = _member_way_refs(path, {ref for _, members in relations for ref, _ in members})
+    wanted = [*refs, *member_refs.values()]
+    locations = _NodeLocations.read(path, np.concatenate(wanted) if wanted else None)
     for row, r in zip(way_rows, refs, strict=True):
         outline = locations.way_geometry(r, "line")
         if outline is not None:  # None: a member node is cut off at the border
             rows.append(row)
             geoms.append(Polygon(outline.coords))
+    for row, members in relations:
+        area = _multipolygon(members, member_refs, locations)
+        if area is not None:
+            rows.append(row)
+            geoms.append(area)
     table = gpd.GeoDataFrame(
-        pd.DataFrame(rows, columns=["power", "source", "osm_id", "tagged_mw"]),
+        pd.DataFrame(rows, columns=_COLUMNS),
         geometry=geoms,
         crs="EPSG:4326",
     ).to_crs(f"EPSG:{EPSG}")
@@ -125,8 +155,38 @@ def read_res(snapshot_path: Path) -> gpd.GeoDataFrame:
     return table.drop(columns="tagged_mw")
 
 
+def _member_way_refs(path: str, way_ids: set[int]) -> dict[int, np.ndarray]:
+    """Node ids of the member ways of the plant relations (pass 2; the member ways carry no power tag)."""
+    if not way_ids:
+        return {}
+    found: dict[int, np.ndarray] = {}
+    for obj in osmium.FileProcessor(path, osmium.osm.WAY).with_filter(osmium.filter.IdFilter(way_ids)):
+        if isinstance(obj, osmium.osm.Way):
+            found[obj.id] = np.fromiter((n.ref for n in obj.nodes), dtype=np.int64)
+    return found
+
+
+def _multipolygon(
+    members: list[tuple[int, str]], way_refs: dict[int, np.ndarray], locations: _NodeLocations
+) -> BaseGeometry | None:
+    """Outer rings minus inner rings of a multipolygon relation; None when a member is missing or no ring
+    closes. A ring may be split over several member ways: `polygonize` joins them at shared end nodes."""
+    rings: dict[bool, list[BaseGeometry]] = {True: [], False: []}
+    for ref, role in members:
+        nodes = way_refs.get(ref)
+        line = None if nodes is None or len(nodes) < 2 else locations.way_geometry(nodes, "line")
+        if line is None:
+            return None
+        rings[role != "inner"].append(line)
+    outer = unary_union(list(polygonize(rings[True])))
+    if outer.is_empty:
+        return None
+    inner = list(polygonize(rings[False]))
+    return outer.difference(unary_union(inner)) if inner else outer
+
+
 def _estimated_mw(table: gpd.GeoDataFrame) -> np.ndarray:
-    area_ha = np.where(table.geom_type == "Polygon", table.area / 10_000, 0.0)
+    area_ha = np.where(table.geom_type.isin(["Polygon", "MultiPolygon"]), table.area / 10_000, 0.0)
     untagged = np.where(
         (table["source"] == WIND) & (table["power"] == "generator"),
         WIND_TURBINE_MW,
@@ -173,4 +233,21 @@ def res_cluster_layer(objects: gpd.GeoDataFrame, as_of: datetime | None) -> Laye
         index=GeomIndex(clusters.geometry),
         as_of=as_of,
         confidence=Confidence.ESTIMATED,
+    )
+
+
+def pv_farm_layer(objects: gpd.GeoDataFrame, as_of: datetime | None) -> PvFarmLayer:
+    """Solar plants of at least `PV_FARM_MIN_MW` (tagged output, else outline area × `SOLAR_MW_PER_HA`), for
+    `dist_pv_farm_50mw_km`. A `power=generator` panel field is not a plant, so it is left out."""
+    farms = objects[
+        (objects["source"] == SOLAR) & (objects["power"] == "plant") & (objects["mw"] >= PV_FARM_MIN_MW)
+    ].reset_index(drop=True)
+    log.info("OSM OZE: %d solar plants of at least %.0f MW", len(farms), PV_FARM_MIN_MW)
+    return PvFarmLayer(
+        source_id=SOURCE_ID,
+        as_of=as_of,
+        confidence=Confidence.ESTIMATED,
+        index=GeomIndex(farms.geometry),
+        names=tuple(str(n) if isinstance(n, str) else "" for n in farms["name"]),
+        mw=tuple(float(m) for m in farms["mw"]),
     )

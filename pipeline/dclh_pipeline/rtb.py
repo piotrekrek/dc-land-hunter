@@ -9,6 +9,9 @@ Rules that hold whatever the data says:
 - power is never better than yellow below `conditions_issued` (rumour, informal opinion, application filed);
 - planning is green only with an MPZP in force that allows production;
 - concept and commercial are the team's judgement: yellow unless data clearly rules the site out.
+
+The power workstream also lists the grid expert's checks (meeting 07.12.2026) as fixed "do weryfikacji"
+lines and names a large PV farm nearby. Neither changes the status: public data cannot answer them.
 """
 
 from __future__ import annotations
@@ -39,6 +42,18 @@ EVIDENCE_LABEL_PL: dict[str, str] = {
 # From this level up the operator has put the power in writing, so power may be green.
 _DOCUMENTED_FROM = EVIDENCE_LEVELS.index("conditions_issued")
 POWER_EVIDENCE_SOURCE = "power_evidence"
+
+# The grid expert's checks of a connection point (07.12.2026): no public data answers them, so no status.
+POWER_CHECKLIST_PL: tuple[str, ...] = (
+    "Do weryfikacji: czy najbliższa stacja PSE ma zasilanie dwustronne i czy da się dostać osobne pole "
+    "(pełna rezerwa).",
+    "Do weryfikacji: czy na terenie stacji jest miejsce na nowe pole.",
+    "Do weryfikacji: trasa kabla ze stacji do terenu (zabudowa, Natura 2000, ograniczenia środowiskowe).",
+    "Do weryfikacji: układ GPZ (H4/H6, sprzęgło sekcji), czyli czy GPZ ma rezerwę zasilania.",
+)
+
+# A PV farm of 50 MW or more this close is named in the power notes; a farther one gets only its distance.
+PV_FARM_NOTE_KM = 20.0
 
 _RANK = {"green": 0, "yellow": 1, "red": 2}
 TEAM_JUDGEMENT_PL = "do oceny przez zespół"
@@ -225,10 +240,34 @@ def _grid_distances(f: _Builder, cfg: ScoringConfig) -> None:
         f.say_from("yellow", "Odległość do sieci 110 kV nieznana: brak danych.", "osm_power", when)
 
 
+def _pv_farm(f: _Builder) -> None:
+    """The nearest PV farm of 50 MW or more (B5.1): a note only, never a status."""
+    km = f.number("dist_pv_farm_50mw_km")
+    if km is None:
+        f.say_from(None, "Farma PV ≥ 50 MW: brak danych w OSM.", "osm_power")
+        return
+    limit = PV_FARM_NOTE_KM
+    if km > limit:
+        text = f"Najbliższa farma PV ≥ 50 MW: {_n(km)} km (dalej niż {_n(limit, 0)} km); szacunek z OSM."
+        f.say(None, text, "dist_pv_farm_50mw_km")
+        return
+    name = f.value("pv_farm_50mw_name")
+    mw = f.number("pv_farm_50mw_mw")
+    what = f"Farma PV „{name}”" if name else "Farma PV"
+    size = f" ({_n(mw, 0)} MW)" if mw is not None else ""
+    f.say(
+        None,
+        f"{what}{size} w odległości {_n(km)} km; szacunek z OSM. Stacja z wieloma przyłączonymi źródłami "
+        "zwykle chętnie przyjmie duży odbiór: zapytaj operatora. PV nie zastąpi zasilania z sieci.",
+        "dist_pv_farm_50mw_km",
+    )
+
+
 def _power(
     f: _Builder, cfg: ScoringConfig, evidence: PowerEvidence, project_mw: float | None, today: date
 ) -> Workstream:
     _grid_distances(f, cfg)
+    _pv_farm(f)
     label = EVIDENCE_LABEL_PL.get(evidence.level, evidence.level)
     when = evidence.document_date.isoformat() if evidence.document_date else None
     f.say_from(None, f"Dowód mocy: {label}.", POWER_EVIDENCE_SOURCE, when)
@@ -244,6 +283,8 @@ def _power(
             km = _n(cfg.rtb.node_220_400_km, 0)
             text = f"Projekt {_n(project_mw, 0)} MW wymaga węzła 220/400 kV w promieniu {km} km."
             f.say_from("yellow", text, "osm_power", f.as_of("dist_node_220_400_km"))
+    for line in POWER_CHECKLIST_PL:
+        f.say_from(None, line, None)
     f.say_from(
         None, "Odległości do sieci to wskaźnik zastępczy, nie potwierdzona dostępność mocy.", "osm_power"
     )

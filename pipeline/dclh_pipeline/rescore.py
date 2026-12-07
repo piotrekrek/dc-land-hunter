@@ -251,10 +251,11 @@ def needs_write(stored_score: Any, new: dict[str, Any], old: tuple[float, bool, 
     )
 
 
-def rescore_all(*, dry_run: bool) -> RescoreStats:
+def rescore_all(*, dry_run: bool, limit: int | None = None) -> RescoreStats:
     """Rescore every stored site by today's rules from its stored features.
 
-    `dry_run`: count what would change, write nothing.
+    `dry_run`: count what would change, write nothing. `limit`: stop after the page where this many sites were
+    written, so a large rewrite can run in batches with a vacuum between them (a rerun skips written sites).
     """
     cfg = load_scoring()
     small_cfg = small_site_config(cfg)
@@ -278,7 +279,7 @@ def rescore_all(*, dry_run: bool) -> RescoreStats:
                     updates.append({"site_id": site_id} | new)
             if updates and not dry_run:
                 session.execute(_FULL_UPDATE, updates)
-        if not rows:
+        if not rows or (limit is not None and stats.written >= limit):
             break
         last = rows[-1][0]
     return stats
