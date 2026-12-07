@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
-KEEP="${KEEP:-3}"  # ~0,7 GB each on a 59 GB disk (owner, 07.12.2026)
+KEEP="${KEEP:-3}"  # ~0.7 GB each on a 59 GB disk (owner, 07.12.2026)
 COMPOSE=(docker compose -f "$REPO_ROOT/infra/docker-compose.yml")
 
 mkdir -p "$BACKUP_DIR"
