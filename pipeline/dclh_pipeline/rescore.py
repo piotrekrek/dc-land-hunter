@@ -21,7 +21,7 @@ bury the weekly "what changed" feed.
 from __future__ import annotations
 
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from shapely import wkb
@@ -170,3 +170,101 @@ def rescore_telecom(previous: tuple[float, float] | None = None) -> int:
             break
         done, last = done + len(rows), rows[-1][0]
     return done
+
+
+# --- Full rescore: today's rules on every stored site -------------------------------------------------------
+#
+# `rescore-telecom` above deliberately keeps older rules' points. A full rescore is the owner's explicit
+# choice to bring every stored score up to today's rules from the stored features, without a new search
+# (owner decision 07.12.2026: stale "Duży kampus" flags from before 12.11, the grid_node drift, B1's
+# wording). Features, profile verdicts (which `dclh reprofile` may have refreshed beyond the stored
+# features) and `scored_at` are kept; only the score columns and `detail.score` change. Nothing goes to
+# `site_history`, for the reason given above.
+
+_FULL_UPDATE = text(
+    """
+    UPDATE sites SET
+        score = :score, upside_score = :upside_score, completeness = :completeness, excluded = :excluded,
+        grid_badge = :grid_badge, large_campus = :large_campus, split_suggested = :split_suggested,
+        flags = :flags, estimated_mw = COALESCE(:estimated_mw, estimated_mw),
+        detail = jsonb_set(detail, '{score}', CAST(:score_json AS jsonb))
+    WHERE site_id = :site_id
+    """
+)
+
+MOVED = 0.005  # a score change below this is float noise, not a change
+
+
+@dataclass
+class RescoreStats:
+    sites: int = 0
+    changed: int = 0
+    score_before: float = 0.0  # sums; divide by `sites` for the mean
+    score_after: float = 0.0
+    large_campus_before: int = 0
+    large_campus_after: int = 0
+    excluded_before: int = 0
+    excluded_after: int = 0
+    fell_below_60: int = 0
+    rose_to_60: int = 0
+
+    def add(self, old: tuple[float, bool, bool], new: dict[str, Any]) -> None:
+        score, large, excluded = old
+        self.sites += 1
+        self.score_before += score
+        self.score_after += new["score"]
+        self.large_campus_before += large
+        self.large_campus_after += new["large_campus"]
+        self.excluded_before += excluded
+        self.excluded_after += new["excluded"]
+        if abs(new["score"] - score) >= MOVED or large != new["large_campus"] or excluded != new["excluded"]:
+            self.changed += 1
+        self.fell_below_60 += score >= 60 > new["score"]
+        self.rose_to_60 += new["score"] >= 60 > score
+
+
+def rescored_row(stored_features: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
+    """The score columns of one stored site, recomputed by `cfg` from its stored features."""
+    sc = score_site(features_from_detail(stored_features), cfg)
+    return {
+        "score": sc.score,
+        "upside_score": sc.upside_score,
+        "completeness": sc.completeness,
+        "excluded": sc.excluded,
+        "grid_badge": sc.grid_badge.value,
+        "large_campus": sc.large_campus,
+        "split_suggested": sc.split_suggested,
+        "flags": sc.flags_pl,
+        "estimated_mw": sc.estimated_mw,
+        "score_json": json.dumps(to_jsonable(sc), ensure_ascii=False),
+    }
+
+
+def rescore_all(*, dry_run: bool) -> RescoreStats:
+    """Rescore every stored site by today's rules from its stored features.
+
+    `dry_run`: count what would change, write nothing.
+    """
+    cfg = load_scoring()
+    small_cfg = small_site_config(cfg)
+    stats, last = RescoreStats(), ""
+    while True:
+        with session_scope() as session:
+            rows = session.execute(
+                text(
+                    "SELECT site_id, kind, detail -> 'features', score, large_campus, excluded "
+                    "FROM sites WHERE site_id > :last ORDER BY site_id LIMIT :n"
+                ),
+                {"last": last, "n": PAGE},
+            ).all()
+            updates = []
+            for site_id, kind, features, score, large, excluded in rows:
+                new = rescored_row(features, small_cfg if kind == "small" else cfg)
+                stats.add((score, large, excluded), new)
+                updates.append({"site_id": site_id} | new)
+            if updates and not dry_run:
+                session.execute(_FULL_UPDATE, updates)
+        if not rows:
+            break
+        last = rows[-1][0]
+    return stats
