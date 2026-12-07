@@ -224,6 +224,19 @@ docker exec dclh-api-1 dclh rescore-telecom --was-full 2 --was-zero 15
 
 Running it twice is safe: a site whose telecom item already has the new points is left alone.
 
+## Full rescore (`rescore-all`)
+
+Brings every stored score up to today's `config/scoring.yaml` from the stored features, without a new search. Only
+with the owner's yes: it moves every score at once. Outside the nightly window and with no job running:
+
+```bash
+docker exec dclh-api-1 dclh rescore-all            # dry run: how many scores move, mean before/after
+scripts/backup_db.sh
+docker exec dclh-api-1 dclh rescore-all --write    # about 6 min for 225k sites
+```
+
+Then vacuum `sites` (see above). Features, profile verdicts and `scored_at` stay; nothing goes to `site_history`.
+
 ## Site snapshots (regression check around scoring changes)
 
 Two read-only commands; they never write to the database. Snapshot before and after a rescore, then diff:
