@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dump the production database and keep the newest few dumps. Meant for the VPS, from cron or by hand.
 #
-#   scripts/backup_db.sh                       # dump to ~/backups, keep the newest 7 nightly dumps
+#   scripts/backup_db.sh                       # dump to ~/backups, keep the newest 3 nightly dumps
 #   BACKUP_DIR=/mnt/other KEEP=14 scripts/backup_db.sh
 #
 # The dump is pg_dump's custom format (compressed; restore with pg_restore, see docs/RUNBOOK.md). It is written
@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
-KEEP="${KEEP:-7}"
+KEEP="${KEEP:-3}"  # ~0,7 GB each on a 59 GB disk (owner, 07.12.2026)
 COMPOSE=(docker compose -f "$REPO_ROOT/infra/docker-compose.yml")
 
 mkdir -p "$BACKUP_DIR"
