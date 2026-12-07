@@ -1693,6 +1693,39 @@ Items, in the order they can run. C1–C3 touch separate files and run in parall
 - Done when: the RTB card and annex show the checklist and the PV fact with `source_id`, `as_of`, `confidence`; unit
   tests cover a site with and without a PV farm in range. No production rescore without the owner's yes.
 
+**Built 07.12.2026 (C3 PR):**
+
+- `rtb.py` `_power`: four fixed "Do weryfikacji: …" lines (`POWER_CHECKLIST_PL`) after the evidence lines; no source,
+  no status. `_pv_farm`: the nearest PV farm of 50 MW or more is named with its MW and distance when within
+  `PV_FARM_NOTE_KM` (20 km), with the expert's note ("Stacja z wieloma przyłączonymi źródłami zwykle chętnie przyjmie
+  duży odbiór") and "PV nie zastąpi zasilania z sieci"; farther away only its distance; no status either way.
+- `osm_res.read_res` reads `power=plant` multipolygon relations (outer minus inner rings, a ring may span several
+  ways); the cut filter adds `r/power=plant`, so the first load after deploy builds a new `res-*` cut. Facts
+  `dist_pv_farm_50mw_km`, `pv_farm_50mw_name`, `pv_farm_50mw_mw` (`osm_power`, `estimated`, `as_of` = extract
+  date), three rows in the RTB facts table. Not a score item.
+- Side effect, as planned: the OZE cluster (`bonus_res`) now sees multipolygon farms, so a site near one can gain
+  `bonus.res_cluster_pts` at its next search. Stored scores do not move until then.
+
+**Audit: does any score item reward a conventional power plant as such? (07.12.2026, read-only, nothing changed)**
+
+No item detects or names a conventional power plant. Three items can still pay out near one, indirectly:
+
+1. `grid_brownfield` (`powered_brownfield_bonus`, 15 points): an OSM industrial area within 200 m of the site
+   with a 110 kV substation whose named operator is not a DSO, PSE or rail. Generation companies (ZE PAK, Enea
+   Wytwarzanie, PGE GiEK) are deliberately "foreign" (`model/grid.py`), so the site of a **working** plant
+   (Pątnów, Adamów, Konin) qualifies the same as a closed one. The brief means closed or underused sites; the code
+   cannot tell. This is the one place where "next to a power plant" earns points. Options for the owner: leave it
+   (the RTB checklist and the expert's view are on the card), or exclude operators of working plants by name
+   (a short hand list), or require a closed/disused tag. Rescore needed for any of them.
+2. `grid_node` (10 points, 20 for a large campus): any substation with 220 kV or more counts as a node, whoever
+   owns it. A plant's own 220/400 kV switchyard therefore counts as a PSE node. Next to the big plants there is
+   usually a PSE station as well, so the effect is small, but the item rewards the voltage, not PSE ownership.
+3. `grid_proximity`: generator-class stations (`substation=generation`, names with "elektrownia", "GPO", "PV")
+   earn nothing, but a plant switchyard with no tags is `unknown` and earns `unknown_station_weight` of the points.
+
+Items that do not reward a plant: `grid_other_station` (0 points, context only), `bonus_res` (wind and solar only),
+`grid_n1` (counts 110 kV lines, which do run out of plants, but that is a real second feed).
+
 ### C4 (decision): weight of "Opublikowana moc"
 
 The expert's "a load rarely lacks capacity" supports the B1 proposal to scale the item as `2,25 × min(MW / 60, 1)`

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from dclh_pipeline.config import load_scoring
-from dclh_pipeline.rtb import PowerEvidence, Workstream, propose_rag
+from dclh_pipeline.rtb import POWER_CHECKLIST_PL, PowerEvidence, Workstream, propose_rag
 
 TODAY = date(2026, 11, 12)
 CFG = load_scoring()
@@ -214,7 +214,8 @@ def test_close_housing_excluded_makes_concept_red() -> None:
 def test_every_reason_with_a_number_has_a_source() -> None:
     for w in streams(clean_detail(), "conditions_issued").values():
         for r in w.reasons:
-            if any(c.isdigit() for c in r.text_pl):
+            # The expert's checklist names things to check ("Natura 2000", "H4/H6"), not data, so no source.
+            if any(c.isdigit() for c in r.text_pl) and r.text_pl not in POWER_CHECKLIST_PL:
                 assert r.source_id, r.text_pl
 
 

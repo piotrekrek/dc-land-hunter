@@ -152,6 +152,7 @@ def static_stub() -> StaticLayers:
         plan_register=None,
         big_cities=layer,
         res_clusters=layer,
+        pv_farms=None,
         capacity=SimpleNamespace(capacity="cap", pse_closed=None, pse_odb=None, pse_planned=None),
     )
 
