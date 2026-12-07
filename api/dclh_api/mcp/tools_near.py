@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from dclh_api.mcp import areas, search
 from dclh_api.mcp.context import GRID_NOTE, run_db
 from dclh_api.mcp.search import Near, Verdict
-from dclh_api.mcp.tools_read import READ_ONLY, Detail, _clamp
+from dclh_api.mcp.tools_read import READ_ONLY, Detail, MaxNodeKm, _clamp
 
 DEFAULT_RADIUS_KM = 20.0
 MAX_RADIUS_KM = 100.0
@@ -138,6 +138,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
         max_per_gmina: Annotated[
             int | None, Field(ge=1, le=50, description="At most this many sites per gmina (best first)")
         ] = None,
+        max_node_km: MaxNodeKm = None,
         sort: Annotated[
             Literal["distance", "score"], Field(description="distance: nearest first; score: best first")
         ] = "distance",
@@ -149,7 +150,8 @@ def register(mcp: FastMCP, public_url: str) -> None:
         Kutno, what is within 20 km?". The place is a gmina or powiat by name or TERYT code, or a point
         (`lat`, `lon`); villages that are not a gmina can only be given as a point. Each site has
         `distance_km` from the place's border (0 = inside it) and the same fields as `search_sites`, including
-        `verdict_counts` for all sites in the radius. Nearest first by default."""
+        `verdict_counts` for all sites in the radius. Nearest first by default. `max_node_km` keeps sites
+        near a PSE 220/400 kV node (10-15 km for 200 MW+ projects)."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             near, described = _near(session, place, lat, lon, radius_km)
@@ -169,6 +171,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
                 max_per_gmina=max_per_gmina,
                 full=detail == "full",
                 near=near,
+                max_node_km=max_node_km,
             )
             return {"near": described, **result}
 

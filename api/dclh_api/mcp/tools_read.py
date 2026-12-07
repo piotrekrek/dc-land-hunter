@@ -47,6 +47,16 @@ MinDistance = Annotated[
         "removes clusters that cross gmina borders",
     ),
 ]
+MaxNodeKm = Annotated[
+    float | None,
+    Field(
+        gt=0,
+        le=200,
+        description="Keep only sites with a PSE 220/400 kV node within this many km (OSM-based distance; "
+        "sites without the value are left out). For projects of about 200 MW or more, 10-15 km around a "
+        "large PSE station is the expert's search radius; Natura 2000 is already excluded",
+    ),
+]
 Detail = Annotated[
     Literal["short", "full"],
     Field(description="short: top 3 things to check per site; full: everything, and all parcel ids"),
@@ -93,6 +103,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
             ),
         ] = None,
         min_distance_km: MinDistance = None,
+        max_node_km: MaxNodeKm = None,
         sort: Literal["score", "upside", "area", "mw"] = "score",
         limit: Annotated[int, Field(description="Sites per page; capped at 50")] = 20,
         cursor: Annotated[str | None, Field(description="`next_cursor` of the previous page")] = None,
@@ -102,7 +113,8 @@ def register(mcp: FastMCP, public_url: str) -> None:
         check, per profile), the nearest GPZ 110 kV (name, distance, confidence), parcel ids (for
         `check_parcel`) and how many facts are verified, estimated or missing. `verdict_counts` gives the
         sites per verdict under the other filters, so "how many are green" needs no paging. `powiat` and
-        `voivodeship` take a name or a TERYT code. Use `cursor` for the next page."""
+        `voivodeship` take a name or a TERYT code. Use `cursor` for the next page. For a 200 MW+ project
+        set `max_node_km` to 10-15 (near large PSE 220/400 kV stations)."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             powiat_code, voivodeship_code = _areas(session, powiat, voivodeship)
@@ -122,6 +134,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
                 max_per_gmina=max_per_gmina,
                 min_distance_km=min_distance_km,
                 full=detail == "full",
+                max_node_km=max_node_km,
             )
 
         return {**await run_db(query), "grid_note": GRID_NOTE}
@@ -140,12 +153,13 @@ def register(mcp: FastMCP, public_url: str) -> None:
             float, Field(gt=0, le=200, description="Minimum km between picks; 10 keeps one per cluster")
         ] = 10,
         min_mw: Annotated[float, Field(ge=0)] = 60,
+        max_node_km: MaxNodeKm = None,
         limit: Annotated[int, Field(description="Sites in total; capped at 50")] = 10,
         detail: Detail = "short",
     ) -> dict[str, Any]:
         """The best sites from different places in one call: per voivodeship the top `per_region` by score,
         never two in one gmina and never two closer than `min_distance_km`. A thin layer on `search_sites`
-        (same data, same reasons per site)."""
+        (same data, same reasons per site). For a 200 MW+ project set `max_node_km` to 10-15."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             _, voivodeship_code = _areas(session, None, voivodeship)
@@ -166,6 +180,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
                 max_per_voivodeship=per_region,
                 min_distance_km=min_distance_km,
                 full=detail == "full",
+                max_node_km=max_node_km,
             )
 
         return {**await run_db(query), "grid_note": GRID_NOTE}

@@ -164,6 +164,7 @@ async def test_search_defaults_keep_the_old_behaviour(mcp: FastMCP, monkeypatch:
         "max_per_gmina": None,
         "min_distance_km": None,
         "full": False,
+        "max_node_km": None,
     }
 
 

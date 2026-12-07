@@ -94,13 +94,13 @@ _INSERT = text(
     INSERT INTO sites (
         site_id, powiat, zone_id, parcel_ids, area_ha, compactness, estimated_mw, score, upside_score,
         completeness, excluded, grid_badge, large_campus, split_suggested, flags, detail, scored_at, geom,
-        profiles, verdict_built, verdict_container, kind, grid60
+        profiles, verdict_built, verdict_container, kind, grid60, dist_node_km
     ) VALUES (
         :site_id, :powiat, :zone_id, :parcel_ids, :area_ha, :compactness, :estimated_mw, :score,
         :upside_score, :completeness, :excluded, :grid_badge, :large_campus, :split_suggested, :flags,
         CAST(:detail AS jsonb),
         :scored_at, ST_SetSRID(ST_GeomFromWKB(:wkb), 2180),
-        CAST(:profiles AS jsonb), :verdict_built, :verdict_container, :kind, :grid60
+        CAST(:profiles AS jsonb), :verdict_built, :verdict_container, :kind, :grid60, :dist_node_km
     )
     """
 )
@@ -110,6 +110,7 @@ def _row(item: ScoredSite, scored_at: datetime, powiat: str, profiles: ProfilesC
     s, sc = item.site, item.score
     verdicts = profile_verdicts(item.features, profiles)
     detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features)}
+    node = item.features.dist_node_220_400_km
     if item.grid60 is not None:
         detail["grid60"] = to_jsonable(item.grid60)
     return {
@@ -136,6 +137,8 @@ def _row(item: ScoredSite, scored_at: datetime, powiat: str, profiles: ProfilesC
         "verdict_container": verdicts["container"].category.value,
         "kind": item.kind,
         "grid60": item.grid60.value.value if item.grid60 else None,
+        # A column copy of the fact for the `max_node_km` list filter (migration 0022): the JSON is too slow.
+        "dist_node_km": None if node is None else node.value,
     }
 
 
