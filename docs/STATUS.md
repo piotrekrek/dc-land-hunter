@@ -1,5 +1,26 @@
 # Status
 
+## RCN price units and multi-parcel deals (07.12.2026; PR #201; deployed 07.12.2026)
+
+- **Bug:** the site card's RCN prices were 10 000 x too low in powiats that send areas in m² (Kąty Wrocławskie
+  `site-95bad491aa77`: agricultural median 0,02 zł/m²). The WFS sends `DZI_POW_EWID` / `NIER_POW_GRUNTU` without a
+  unit; 167 powiats send ha, 98 m², 6 mix both, and we read everything as ha. Multi-parcel deals also used only the
+  first feature's price and area. Details and the field list in `docs/SOURCES.md` (`rcn`).
+- **Fix:** unit per parcel from its polygon area; deal price `TRAN_CENA_BRUTTO`, area summed over parcels; deals that
+  mix built and unbuilt property, mix shares or have parcels outside the powiat are not comparable. An import replaces
+  the powiat's rows and fails when the powiat's agricultural median is outside `rcn.sanity_agri_median_zl_m2`
+  (0,5–500 zł/m², `config/scoring.yaml`). `dclh rcn-check` checks stored data per powiat and AOI-wide.
+- **Done:** powiat 0223 re-imported 07.12.2026 (15 min; 89 880 deals, 11 597 comparable, powiat agricultural median
+  11,30 zł/m²). Card of `site-95bad491aa77` after it: agricultural 124 sales, median 100,67 zł/m² (p25 8,46, p75
+  269,95); other 44, median 403,71.
+- **Known issue until the full re-import:** every other powiat still holds rows parsed the old way, and a 10 km circle
+  that crosses into one mixes them in (the card above: "other" p25 0,79 comes from Wrocław city 0264). The full
+  re-import is queued by a one-off entry in `piotr`'s crontab on the VPS for **08.12.2026 10:00**
+  (`dclh enqueue import_rcn --payload '{"all": true}'`, log `~/rcn_reimport_20261208.log`; remove the entry after it
+  ran). Old snapshots cannot be re-parsed: they hold no polygon area.
+- **After the re-import:** `dclh rcn-check`; card of `site-95bad491aa77` again; the three worked examples in the
+  geoportal RCN viewer (docs/PLAN.md, "Handoff 07.12.2026"); `asking_outlier` on one site with a typed asking price.
+
 ## Fibre nodes for `conn_telecom` (UKE SIIS archive, 20.11.2026)
 
 - **Why:** partner request (19.11.2026): say whether fibre is near a site. `conn_telecom` (2.5 of the 5 connectivity
