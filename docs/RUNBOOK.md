@@ -388,9 +388,10 @@ is always safe (searches download again); `data/raw` holds the evidence behind s
 
 ## Database backups
 
-`scripts/backup_db.sh` dumps the database (pg_dump custom format, about 380 MB in November 2026) to
-`~/backups/dclh-nightly-<date>-<time>.dump`, checks that `pg_restore` can read the dump, and keeps the newest 7
-nightly dumps (`KEEP=14` keeps more, `BACKUP_DIR=...` writes elsewhere). Dumps with other names, such as the ones
+`scripts/backup_db.sh` dumps the database (pg_dump custom format, about 710 MB in December 2026) to
+`~/backups/dclh-nightly-<date>-<time>.dump`, checks that `pg_restore` can read the dump, and keeps the newest 3
+nightly dumps (`KEEP=7` keeps more, `BACKUP_DIR=...` writes elsewhere). Three, not seven, because the dumps share
+the 59 GB disk with the database (owner's decision 07.12.2026); they do not protect against losing the disk. Dumps with other names, such as the ones
 made by hand before a risky deploy, are never deleted. Nightly host cron, after the search window and the 04:30
 OAuth purge (the VPS runs on Warsaw time):
 
