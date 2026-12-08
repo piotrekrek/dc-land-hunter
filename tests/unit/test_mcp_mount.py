@@ -86,3 +86,13 @@ def test_the_public_url_is_cleaned(given: str, stored: str | None) -> None:
 def test_a_public_url_without_a_scheme_is_refused() -> None:
     with pytest.raises(ValidationError, match="DCLH_PUBLIC_URL must start with https://"):
         Settings(public_url="dclh.example")
+
+
+def test_registration_is_limited_per_address(connector: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Security audit 08.12.2026, S6. A malformed body is refused before the database, but still counts.
+    from dclh_api.mcp import throttle
+    from dclh_api.security import LoginThrottle
+
+    monkeypatch.setitem(throttle.THROTTLES, "/register", LoginThrottle(max_failures=2))
+    assert [connector.post("/register", json={}).status_code for _ in range(2)] == [400, 400]
+    assert connector.post("/register", json={}).status_code == 429
