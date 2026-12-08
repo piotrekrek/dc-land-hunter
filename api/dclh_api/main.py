@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from dclh_api.mcp.oauth import DclhOAuthProvider
 from dclh_api.mcp.server import build_mcp
+from dclh_api.mcp.throttle import OAuthThrottleMiddleware
 from dclh_api.routers import (
     auth,
     checks,
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
     if mcp is not None:
         # After the /api routers, so they win. The rest (/mcp, /authorize, /token, ...) belongs to the SDK.
         app.mount("/", mcp_app)
+        app.add_middleware(OAuthThrottleMiddleware)
     return app
 
 

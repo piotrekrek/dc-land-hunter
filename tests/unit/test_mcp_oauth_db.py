@@ -176,6 +176,30 @@ async def test_register_stops_at_the_client_cap(monkeypatch: pytest.MonkeyPatch)
     assert err.value.error == "invalid_client_metadata"
 
 
+async def test_at_the_cap_an_old_client_without_a_token_makes_room(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(oauth, "MAX_CLIENTS", 3)
+    for client_id in ("stale", "connected", "fresh"):
+        await provider().register_client(client_info(client_id))
+    user_id = make_user()
+    with session_scope() as session:
+        session.execute(
+            text(
+                "UPDATE oauth_clients SET created_at = now() - interval '2 hours' WHERE client_id <> 'fresh'"
+            )
+        )
+        session.execute(
+            text(
+                "INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, scopes, expires_at) "
+                "VALUES (:h, 'refresh', 'connected', :u, ARRAY['dclh.read'], now() + interval '1 day')"
+            ),
+            {"h": "x" * 64, "u": user_id},
+        )
+    await provider().register_client(client_info("new"))
+    with session_scope() as session:
+        kept = set(session.execute(text("SELECT client_id FROM oauth_clients")).scalars())
+    assert kept == {"connected", "fresh", "new"}
+
+
 async def test_a_code_is_single_use() -> None:
     user_id = make_user()
     req = await start_request()

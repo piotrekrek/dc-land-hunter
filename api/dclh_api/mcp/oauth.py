@@ -42,6 +42,7 @@ CODE_TTL = timedelta(minutes=5)
 ACCESS_TTL = timedelta(hours=1)
 REFRESH_TTL = timedelta(days=30)
 MAX_CLIENTS = 200  # anyone can register a client; this keeps the table small (a client alone grants nothing)
+STALE_CLIENT_AGE = timedelta(hours=1)  # at the cap, a client this old without a token makes room
 
 # Claude's own callback (Anthropic: it may move from claude.ai to claude.com, so both are allowed) and the
 # loopback addresses that Claude Code and the MCP Inspector use, on any port.
@@ -93,12 +94,26 @@ def redirect_uri_allowed(uri: str) -> bool:
     return parts.scheme == "http" and host in LOOPBACK_HOSTS
 
 
+def _client_count(session: Session) -> int:
+    return int(session.execute(text("SELECT count(*) FROM oauth_clients")).scalar_one())
+
+
 def register_client(session: Session, info: OAuthClientInformationFull) -> None:
     for uri in info.redirect_uris or []:
         if not redirect_uri_allowed(str(uri)):
             raise RegistrationError("invalid_redirect_uri", "This redirect URI is not allowed")
-    if session.execute(text("SELECT count(*) FROM oauth_clients")).scalar_one() >= MAX_CLIENTS:
-        raise RegistrationError("invalid_client_metadata", "Too many registered clients")
+    if _client_count(session) >= MAX_CLIENTS:
+        # Make room from clients that never got a token: the daily purge would keep them for a week, and a
+        # flood of registrations must not lock real connections out that long (security audit 08.12.2026, S6).
+        session.execute(
+            text(
+                "DELETE FROM oauth_clients c WHERE c.created_at <= :old "
+                "AND NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.client_id = c.client_id)"
+            ),
+            {"old": datetime.now(UTC) - STALE_CLIENT_AGE},
+        )
+        if _client_count(session) >= MAX_CLIENTS:
+            raise RegistrationError("invalid_client_metadata", "Too many registered clients")
     session.execute(
         text("INSERT INTO oauth_clients (client_id, info) VALUES (:id, CAST(:info AS jsonb))"),
         {"id": info.client_id, "info": json.dumps(info.model_dump(mode="json"))},
