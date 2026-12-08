@@ -1,0 +1,51 @@
+name: Dependency audit
+
+# Known advisories in the locked dependencies (security audit 08.12.2026, S5: maplibre-gl and react-router had
+# published fixes that nobody noticed). Runs when a lock file changes and weekly, since a new advisory can land on
+# an unchanged lock. A failed weekly run shows on the Actions tab and mails the repository owner.
+on:
+  pull_request:
+    paths:
+      - "uv.lock"
+      - "**/pyproject.toml"
+      - "web/package.json"
+      - "web/pnpm-lock.yaml"
+      - ".github/workflows/audit.yml"
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC, after the nightly search window
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: pip-audit (uv.lock, runtime dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"
+      # Only what the images install (--no-dev); the workspace packages themselves are not on PyPI.
+      - run: uv export --frozen --no-dev --no-emit-workspace --no-hashes -o requirements-audit.txt
+      - run: uvx pip-audit==2.10.1 -r requirements-audit.txt --disable-pip --no-deps
+
+  web:
+    name: pnpm audit (production dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Reads the lock file only; nothing is installed. High and critical fail the run.
+      - run: pnpm audit --prod --audit-level high

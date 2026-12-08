@@ -552,3 +552,19 @@ compose defaults apply to anything unset):
   (`"${HTTP_PORT:-8080}:80"`), and Docker-published ports bypass UFW, so `ufw deny 8080` does not close it. Check
   from outside (for example `curl -m 5 http://<vps-ip>:8080/` from another machine), then set
   `HTTP_PORT=127.0.0.1:8080` in `infra/.env` if it answers, and recreate the web container.
+
+## Dependency audit
+
+`.github/workflows/audit.yml` runs `pip-audit` on the runtime part of `uv.lock` and `pnpm audit --prod
+--audit-level high` on `web/pnpm-lock.yaml`: on every PR that changes a lock file or a manifest, every Monday
+06:00 UTC, and by hand (Actions tab, "Run workflow"). A failure names the package and the fixed version. Fix with a
+patch bump on a branch (`uv lock --upgrade-package <name>`; `pnpm add <name>@<version>` in `web/`), then deploy.
+The same checks locally:
+
+```bash
+uv export --frozen --no-dev --no-emit-workspace --no-hashes -o /tmp/req.txt && uvx pip-audit==2.10.1 -r /tmp/req.txt --disable-pip --no-deps
+```
+
+```bash
+cd web && pnpm audit --prod --audit-level high
+```
