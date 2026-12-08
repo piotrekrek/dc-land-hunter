@@ -1,8 +1,29 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as playwrightBase, type Page } from "@playwright/test";
 
 const EMAIL = process.env.E2E_EMAIL ?? "e2e-admin@example.org";
 const PASSWORD = process.env.E2E_PASSWORD ?? "e2e-password-123";
+
+/**
+ * Content-Security-Policy (report-only for now, infra/Caddyfile): every test fails if the page reports a violation.
+ * The event fires for a report-only policy too, so this proves the policy fits before it is enforced.
+ */
+const base = playwrightBase.extend({
+  page: async ({ page }, use) => {
+    // Collected on the Node side, so the list survives every navigation inside the test.
+    const violations: string[] = [];
+    await page.exposeFunction("__reportCsp", (line: string) => violations.push(line));
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (e) =>
+        (window as unknown as { __reportCsp: (line: string) => void }).__reportCsp(
+          `${e.violatedDirective} ${e.blockedURI || "(inline)"} on ${location.pathname}`,
+        ),
+      );
+    });
+    await use(page);
+    expect(violations, "Content-Security-Policy violations").toEqual([]);
+  },
+});
 
 /** Every test except the login tests starts signed in (through the real login form). */
 const test = base.extend({
