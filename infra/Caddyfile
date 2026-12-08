@@ -6,6 +6,8 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
+		# HTTPS only for a year. Locally (SITE_ADDRESS ":80", plain http) browsers ignore it.
+		Strict-Transport-Security "max-age=31536000"
 		# Private tool: keep it out of search engines.
 		X-Robots-Tag "noindex, nofollow"
 		-Server
@@ -38,8 +40,15 @@
 		forward_auth api:8000 {
 			uri /api/auth/me
 		}
+		# A third party: Caddy would pass on the browser's headers, our session cookie and the user's IP
+		# included (seen 08.12.2026). Send it only what a tile request needs.
 		reverse_proxy https://tiles.openfreemap.org {
 			header_up Host tiles.openfreemap.org
+			header_up -Cookie
+			header_up -Authorization
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+			header_up -X-Forwarded-Proto
 		}
 	}
 
