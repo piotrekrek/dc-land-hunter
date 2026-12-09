@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from dclh_api.mcp.context import site_url
+from dclh_api.mcp.context import public_text, site_url
 from dclh_api.routers.sites import (
     _PLACE_COLUMNS,
     _PLACE_JOINS,
@@ -194,7 +194,7 @@ def _nearest_gpz(row: dict[str, Any]) -> dict[str, Any]:
     else:
         prefix, station_class = None, None
     if prefix is not None:
-        name, source = row[f"{prefix}_name"], row[f"{prefix}_class_source"]
+        name, source = public_text(row[f"{prefix}_name"]), row[f"{prefix}_class_source"]
         distance: float | None = round(float(row[f"{prefix}_dist_m"]) / 1000, 2)
     else:
         name, source = None, None
@@ -220,7 +220,7 @@ def _nearest_other_station(row: dict[str, Any]) -> dict[str, Any] | None:
     if row["other_dist_m"] is None:
         return None
     return {
-        "name": row["other_name"],
+        "name": public_text(row["other_name"]),
         "distance_km": round(float(row["other_dist_m"]) / 1000, 2),
         "station_class": row["other_class"],
         "note": "stacja wytwórcy lub odbiorcy, nie OSD: bez punktów",

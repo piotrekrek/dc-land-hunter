@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
@@ -22,6 +23,29 @@ GRID_NOTE = (
 
 
 WRITE_SCOPE = "dclh.write"
+
+# Longer than any station name in the data (68 characters, 09.12.2026).
+PUBLIC_TEXT_MAX = 80
+
+
+def public_text(value: str | None, limit: int = PUBLIC_TEXT_MAX) -> str | None:
+    """Free text from a public source that anyone can edit (an OSM name), as one short line for Claude.
+
+    Format characters (zero-width, bidi overrides) are dropped, control characters and runs of whitespace
+    become one space, and the line is capped. This only limits what such text can carry; the server
+    instructions tell Claude that it is data.
+    """
+    if value is None:
+        return None
+    kept: list[str] = []
+    for c in value:
+        category = unicodedata.category(c)
+        if category == "Cc":
+            kept.append(" ")
+        elif not category.startswith("C"):
+            kept.append(c)
+    line = " ".join("".join(kept).split())
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
 def require_write_scope() -> None:
