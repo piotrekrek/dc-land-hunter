@@ -1,7 +1,8 @@
 import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useOpsJobs } from "@/lib/ops";
@@ -53,6 +54,7 @@ export function AppShell() {
   const { theme, toggle } = useTheme();
   const { user, logout, logoutError } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
   const isAdmin = user?.role === "admin";
   const { data: ops } = useOpsJobs(isAdmin);
   const items = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
@@ -141,7 +143,10 @@ export function AppShell() {
         </nav>
       )}
       <main className="min-h-0 flex-1">
-        <Outlet />
+        {/* Inside the shell, so the navigation stays usable when a screen fails. */}
+        <ErrorBoundary resetKey={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </div>
   );

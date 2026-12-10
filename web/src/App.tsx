@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 
 import { shouldRetry } from "@/api/client";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppShell } from "@/components/layout/AppShell";
 import { pageTitle } from "@/components/layout/nav";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -31,8 +32,9 @@ function TitleSync() {
 }
 
 export function AppRoutes() {
+  const { pathname } = useLocation();
   return (
-    <>
+    <ErrorBoundary resetKey={pathname}>
     <TitleSync />
     <Routes>
       <Route path="logowanie" element={<LoginPage />} />
@@ -98,7 +100,7 @@ export function AppRoutes() {
       </Route>
       </Route>
     </Routes>
-    </>
+    </ErrorBoundary>
   );
 }
 
