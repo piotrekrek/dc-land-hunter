@@ -31,10 +31,11 @@
 	}
 
 	# Tiles and basemap need a login. Each request asks the API whether the session cookie is valid
-	# (GET /api/auth/me); a non-2xx answer is returned to the client as is.
+	# (GET /api/auth/check, which keeps valid sessions in memory for a minute so a panned map does not use
+	# up the database connections); a non-2xx answer is returned to the client as is.
 	handle /tiles/* {
 		forward_auth api:8000 {
-			uri /api/auth/me
+			uri /api/auth/check
 		}
 		reverse_proxy martin:3000
 	}
@@ -42,7 +43,7 @@
 	# Basemap (OpenFreeMap) via our own origin: the web app rewrites tiles.openfreemap.org URLs to /basemap/*.
 	handle_path /basemap/* {
 		forward_auth api:8000 {
-			uri /api/auth/me
+			uri /api/auth/check
 		}
 		# A third party: Caddy would pass on the browser's headers, our session cookie and the user's IP
 		# included (seen 08.12.2026). Send it only what a tile request needs.

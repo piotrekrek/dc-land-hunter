@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from collections import deque
 from collections.abc import Callable
@@ -77,6 +78,46 @@ class LoginThrottle:
     def reset(self, key: str) -> None:
         self._failures.pop(key, None)
 
+
+class SessionCheckCache:
+    """Session tokens that passed the check recently, so map tiles do not each ask the database.
+
+    Caddy checks the session for every tile (`forward_auth`), and panning the map sends a hundred tiles a
+    minute; each check held one of the API's 15 database connections, which ran out (10.12.2026). Only valid
+    tokens are kept, as SHA-256 hashes, for `ttl_s`. Logout drops its token at once; a session ended
+    elsewhere (expiry, password change from the CLI) still opens tiles for up to `ttl_s`. In memory: fine
+    for one API process.
+    """
+
+    def __init__(
+        self, ttl_s: float = 60.0, max_size: int = 1024, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.ttl_s = ttl_s
+        self.max_size = max_size
+        self._clock = clock
+        self._valid_until: dict[str, float] = {}
+
+    @staticmethod
+    def _key(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def hit(self, token: str) -> bool:
+        until = self._valid_until.get(self._key(token))
+        return until is not None and self._clock() < until
+
+    def add(self, token: str) -> None:
+        now = self._clock()
+        if len(self._valid_until) >= self.max_size:
+            self._valid_until = {k: t for k, t in self._valid_until.items() if t > now}
+            if len(self._valid_until) >= self.max_size:
+                self._valid_until.clear()
+        self._valid_until[self._key(token)] = now + self.ttl_s
+
+    def discard(self, token: str) -> None:
+        self._valid_until.pop(self._key(token), None)
+
+
+tile_session_cache = SessionCheckCache()
 
 # Per (email, client) block: 5 wrong passwords for one account stop further tries for 15 minutes.
 login_throttle = LoginThrottle()
