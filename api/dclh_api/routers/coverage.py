@@ -2,13 +2,22 @@
 
 A site belongs to the area holding its representative point (`ST_PointOnSurface`), the same point the search
 uses to keep a parcel. Areas with no kept site are left out: there is nothing to cover.
+
+The queries scan every kept site (1-2 minutes on production, 10.12.2026), and every map page load asks for
+two levels to fill its area filters. So the raw rows are kept in memory for `CACHE_TTL_S` per level, and
+concurrent requests for the same level wait for one query instead of each starting their own (a few reloads
+used to pile up a dozen full scans and starve the database). Sites change only with a search, so a few
+minutes' lag is fine.
 """
 
 from __future__ import annotations
 
 import json
+import threading
+import time
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -46,6 +55,8 @@ RCN_MIN_TRANSACTIONS = 20
 PLAN_ITEM = "plan_ogolny"
 # Metres in EPSG:2180: invisible at gmina scale, and it keeps the response small.
 SIMPLIFY_M = 20
+# How long the rows of one level stay in memory (one uvicorn process, see infra/docker-compose.yml).
+CACHE_TTL_S = 15 * 60
 
 _SITE_COUNTS = text(
     """
@@ -199,6 +210,67 @@ def build_areas(
     return areas
 
 
+@dataclass(frozen=True)
+class CoverageRows:
+    """What the database gives for one level. `item` only changes the assembly, so it is not in the key."""
+
+    site_rows: list[dict[str, Any]]
+    item_rows: list[dict[str, Any]]
+    station_rows: list[dict[str, Any]]
+    plan_rows: list[dict[str, Any]]
+    rcn_rows: list[dict[str, Any]]
+    geometries: dict[str, dict[str, Any]] | None
+
+
+CacheKey = tuple[str, bool]  # (admin_units.level, include_geometry)
+_cache: dict[CacheKey, tuple[float, CoverageRows]] = {}
+_locks: dict[CacheKey, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+
+def clear_cache() -> None:
+    """Forget every cached level (tests, and nothing else, need this)."""
+    _cache.clear()
+
+
+def cached_rows(
+    key: CacheKey, load: Callable[[], CoverageRows], *, now: Callable[[], float] = time.monotonic
+) -> CoverageRows:
+    """The rows for `key` from memory while fresh; otherwise one caller loads them and the others wait for it.
+
+    A failed load is not cached: the exception goes to the caller, and the next request tries again.
+    """
+    hit = _cache.get(key)
+    if hit is not None and now() - hit[0] < CACHE_TTL_S:
+        return hit[1]
+    with _locks_guard:
+        lock = _locks.setdefault(key, threading.Lock())
+    with lock:
+        hit = _cache.get(key)  # loaded by the request this one waited for
+        if hit is not None and now() - hit[0] < CACHE_TTL_S:
+            return hit[1]
+        rows = load()
+        _cache[key] = (now(), rows)
+        return rows
+
+
+def _load_rows(session: Session, db_level: str, include_geometry: bool) -> CoverageRows:
+    params: dict[str, Any] = {"level": db_level}
+    site_rows = [dict(r) for r in session.execute(_SITE_COUNTS, params).mappings()]
+    item_rows = [dict(r) for r in session.execute(_ITEM_COUNTS, params).mappings()]
+    station_rows = [dict(r) for r in session.execute(_STATION_CLASSES).mappings()]
+    plan_rows = [dict(r) for r in session.execute(_PLAN_COUNTS, params).mappings()]
+    rcn_rows = [dict(r) for r in session.execute(_RCN_COUNTS, params).mappings()]
+    geometries: dict[str, dict[str, Any]] | None = None
+    if include_geometry and site_rows:
+        shapes = session.execute(
+            _GEOMETRY,
+            {**params, "tolerance": SIMPLIFY_M, "teryts": [r["teryt"] for r in site_rows]},
+        ).mappings()
+        geometries = {r["teryt"]: json.loads(r["geojson"]) for r in shapes}
+    return CoverageRows(site_rows, item_rows, station_rows, plan_rows, rcn_rows, geometries)
+
+
 @router.get("/coverage", response_model=CoverageOut)
 def get_coverage(
     session: Annotated[Session, Depends(db_session)],
@@ -207,25 +279,17 @@ def get_coverage(
     include_geometry: bool = False,
 ) -> CoverageOut:
     db_level = LEVELS[level]
-    params: dict[str, Any] = {"level": db_level}
     try:
-        site_rows = [dict(r) for r in session.execute(_SITE_COUNTS, params).mappings()]
-        item_rows = [dict(r) for r in session.execute(_ITEM_COUNTS, params).mappings()]
-        station_rows = [dict(r) for r in session.execute(_STATION_CLASSES).mappings()]
-        plan_rows = [dict(r) for r in session.execute(_PLAN_COUNTS, params).mappings()]
-        rcn_rows = [dict(r) for r in session.execute(_RCN_COUNTS, params).mappings()]
-        geometries: dict[str, dict[str, Any]] | None = None
-        if include_geometry and site_rows:
-            shapes = session.execute(
-                _GEOMETRY,
-                {**params, "tolerance": SIMPLIFY_M, "teryts": [r["teryt"] for r in site_rows]},
-            ).mappings()
-            geometries = {r["teryt"]: json.loads(r["geojson"]) for r in shapes}
+        rows = cached_rows(
+            (db_level, include_geometry), lambda: _load_rows(session, db_level, include_geometry)
+        )
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
     return CoverageOut(
         level=level,
         item=item,
-        areas=build_areas(site_rows, item_rows, item, geometries, plan_rows, rcn_rows),
-        station_classes=build_station_classes(station_rows),
+        areas=build_areas(
+            rows.site_rows, rows.item_rows, item, rows.geometries, rows.plan_rows, rows.rcn_rows
+        ),
+        station_classes=build_station_classes(rows.station_rows),
     )

@@ -113,6 +113,14 @@ def opt_in_database_url() -> str:
     return url
 
 
+@pytest.fixture(autouse=True)
+def _fresh_coverage_cache() -> None:
+    """The coverage endpoint keeps rows in process memory; each test seeds its own data, so it starts empty."""
+    from dclh_api.routers.coverage import clear_cache
+
+    clear_cache()
+
+
 @pytest.fixture(scope="module")
 def migrated_db() -> Iterator[None]:
     """A freshly migrated, empty schema in the opt-in test database, once per test module."""
