@@ -1746,3 +1746,131 @@ cheaper step towards Task 8. Data: OSM landuse and buildings or BDOT10k, to be c
 
 - The expert shared a map of the grid at all voltages (said to be about 99% reliable). Find out what it is and its
   terms of use before considering it as a source.
+
+## Backlog from the grid expert meeting (10.12.2026, plan of 10.12.2026)
+
+Source: the Wispr Flow recording of the team's meeting with a grid-connection expert (half a career issuing
+connection conditions, half on the applicant side) on 10.12.2026. Next meeting: Tuesday 15.12.2026, 13:30.
+Classified by a product council (product manager, investment project manager, land hunter, CPO) on impact, effort
+and feasibility, with data coverage measured on production the same day (read-only).
+
+What the expert said that matters for the app:
+
+- **Time is the deciding factor.** Most investors buy at RTB4 (MPZP, power, environmental decision) or with a
+  building permit. The team's success: show this year a site where building can start in 2027 or 2028.
+- **Lead times are the same for 110 kV (DSO) and 220/400 kV (PSE).** Design and permits about 1 year; an MPZP change
+  up to 3 years; cable 1,5 years, power transformer 2 years, switchgear 1,5 years. Two years from conditions is "very
+  little"; faster only with Chinese substitutes, which an investor may not accept. Physical building is a few months.
+- **From about 100 MW go to PSE.** Outside Warsaw the team now targets 200–300 MW (search range about 50–500 MW).
+  A DSO first phase plus a PSE second phase means two separate stations, each with full backup; tens to hundreds of
+  mln zł more, and no time saved. An 80 MW connection cannot be grown to 300 MW (current transformers work within
+  about ±20% of rating); it is a rebuild. For a 200–300 MW plan the expert would go to PSE from day one.
+- **Zero published capacity is an economic limit, not a technical one**; an investment can fix it within a few years.
+- **PSE shares bays**: two to four customers can connect to one outgoing bay, so a station without a free bay is not
+  a dead end. PSE's "available capacity" document lists only planned stations, not real headroom.
+- **Picking a PSE station:** about 110 of them; prefer recently modernised ones and regions with much wind (and PV),
+  where a large load improves power flows. Krajnik (400/220 kV) can give backup from different sections; 20 km of
+  line is a small cost against the whole investment.
+- **Tier backup:** a data-centre investor may want backup from a completely different source, not a second circuit
+  of the same GPZ.
+- DSO networks with large capacity are still worth keeping (around Kozienice, Płock, Słupsk, Szczecinek).
+
+### Data coverage on production (10.12.2026, 37 923 active standard sites)
+
+| Fact | Coverage |
+|---|---|
+| `zoning` | `unknown` 29 801 (79%), `other` 6 654, `procedure_in_progress` 1 025, `plan_ogolny_SG` 427, `mpzp_production` 16 |
+| `power_evidence` rows | 0 |
+| `closed_switchyard_nearby` true | 142 (2 with score ≥ 60) |
+| `dist_second_gpz_km` present | 581 (the rest get it at the next search of their powiat) |
+| PSE operator nodes (`NODE_220_400`, `operator_gpz`) | 113 |
+| Sites ≥ 35 ha (fit 200 MW at 6 MW/ha) | 20 887; within 15 km of a 220/400 kV node 6 003; of those with any zoning signal 352 |
+| `lines` 110 kV+ | 16 105, none with `operator` or `circuits` stored |
+
+### Classification
+
+Scale 1–5 (effort: 1 = little work; feasibility: 5 = data fully available).
+
+| # | Item | Impact | Effort | Feasibility | Class |
+|---|---|---|---|---|---|
+| D1 | Realistic connection timing | 4 | 1 | 5 | Must have |
+| D2 | Grid path by project size (DSO vs PSE), 200–300 MW profile | 5 | 3 | 4 | Must have |
+| D3 | Time to power, v1 (year range per scenario) | 5 | 3 | 2 | Must have (v1 only) |
+| D4 | Closed PSE switchyard: shared bays | 1 | 1 | 5 | Nice to have (ship with D1) |
+| D5 | Tier backup: second independent station | 3 | 1 | 3 | Nice to have |
+| D6 | PSE station attractiveness | 3 | 2–3 | 2 | Nice to have (RES and hand table) / Future (bays) |
+| D7 | Line description in the map popup | 1 | 2 | 1 | Future |
+
+Order: D1 with D4 in one small PR, then D2, then D3. D3 waits for the expert's thresholds (Tuesday 15.12).
+
+### D1 (must, S): realistic connection timing
+
+Today the card's "Harmonogram" (`connection_timing`: conditions 150 days, build 6–12 months, from C1) understates
+the path: the build months are only physical work.
+
+- Add to `connection_timing` (all `verified: false`): `design_permits_months` 12, `mpzp_change_months_max` 36,
+  `transformer_lead_months` 24, `cable_lead_months` 18, `switchgear_lead_months` 18.
+- "Harmonogram" text: conditions → design and permits (parallel to equipment orders) → build; critical path is
+  usually the transformer; an MPZP change adds up to 3 years; the same for DSO and PSE; "orientacyjnie, wymaga
+  weryfikacji". Same figures in web, `/api/config/scoring`, MCP `connection_costs` and the RTB annex.
+- Done when: the parity test covers the new keys and the card no longer suggests power within about 1,5 years.
+
+### D2 (must, M): grid path by project size
+
+- Owner decision on B4 option (a), backed by this meeting: `large_campus_mw` 150 → 100.
+- A third investor profile (next to DC budowane and DC kontenerowe), working name "Kampus PSE 200–300 MW":
+  `target_mw` 250 (configurable), minimum land from `target_mw / mw_per_ha`, a 220/400 kV node within 15 km
+  (configurable) as the grid requirement, its own verdict. List filter, MCP `profile` argument and `top_picks`.
+- Card text: the spare land (`spare_ha`) is land for a second phase, not grid; a second phase above the DSO limit
+  needs its own PSE connection and station. For a 200 MW+ plan: "wniosek od razu do PSE".
+- Done when: the profile verdict is computed for all stored sites by `rescore-all` (owner's yes before the
+  production run) and API, web and MCP give the same counts (test). Expected pool: about 6 000 sites, about 350 with
+  a zoning signal.
+
+### D3 (must, M; v1 only): time to power
+
+Goal: "najwcześniej zasilanie: ok. 2029–2030" on the card and a list filter/sort "start budowy do 2028".
+
+- v1 is a lookup, not a model: scenario = zoning state (`mpzp_production` / `plan_ogolny_SG` /
+  `procedure_in_progress` / unknown or other) × grid path (existing GPZ or node within threshold / new line or
+  station needed) × power evidence level. Each cell gives a year range from D1's lead times. Thresholds confirmed by
+  the expert before build.
+- Unknown inputs give a wider range and say why ("plan nieznany: +0–3 lata"); never a single date. Fact
+  `time_to_power_years` with `source_id` `dclh_model`, `as_of` = scoring date, `confidence` `estimated` (or `missing`
+  when the zoning is unknown).
+- Expect most sites to read "nieznane" today (79% unknown zoning, no power evidence). That is the honest answer and
+  a reason to fill power evidence for the shortlist.
+- Success measure (CPO): in Q1 2027, three sites with a "start budowy do 2028" estimate confirmed by the expert.
+
+### D4 (nice, S; with D1): closed PSE switchyard
+
+- `closed_switchyard_penalty` 15: lower it or turn the item into "Do weryfikacji: współdzielenie pola w stacji
+  PSE" (owner's call; 142 sites, 2 with score ≥ 60, so rankings barely move). Card text names bay sharing.
+- `pse_avail` wording: "planowane stacje PSE, nie dostępna moc".
+
+### D5 (nice, S): tier backup
+
+- RTB power line: distance to a second independent station (the second PSE node, or the second operator GPZ from
+  B2's `dist_second_gpz_km`), "do weryfikacji: rezerwa z innego źródła (tier)". Informational, no points.
+- Coverage grows as powiats are searched again; no backfill command needed for v1.
+
+### D6 (nice / future, M): PSE station attractiveness
+
+- Nice: per PSE node, wind and PV MW within X km from the existing OSM RES layer (`osm_res`), shown on the node
+  popup and in the RTB power workstream.
+- Nice, manual: a hand table of the 113 PSE stations (`data/manual/pse_stations_notes.csv`: recent modernisation,
+  sections, expert's note, date, source), filled with the expert; imported with `dclh import-manual`.
+- Future: free bays and bay sharing per station; no public source known.
+
+### D7 (future): line description in the map popup
+
+The `lines` table keeps only the voltage (no name, operator or circuits), so a richer popup needs a new OSM load of
+those tags first. Low value for the effort; revisit with the OSM refresh.
+
+### Outside the app
+
+- The expert's own 400/110 kV station (energised, permits and transformers in place, 20 km of 110 kV line and a
+  second GPO to build, about 8 500 ha of land) is a deal lead; it goes to the team's own pipeline, not the app.
+- Check whether Płock and Kozienice lie inside the AOI before suggesting DSO sites there.
+- Questions for 15.12: the D3 thresholds; going through the 113 PSE stations (D6); whether "nieznane" is an
+  acceptable time-to-power answer for the team.
