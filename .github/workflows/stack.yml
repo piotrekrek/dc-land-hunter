@@ -45,6 +45,12 @@ jobs:
           echo "stack did not become healthy" && exit 1
       - name: Tiles refuse anonymous requests
         run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/tiles/health)" = "401"
+      - name: The HTML shell is revalidated, hashed assets are cached for a year
+        run: |
+          curl -sI http://localhost:8080/ | grep -i '^cache-control: no-cache'
+          curl -sI http://localhost:8080/kolejka | grep -i '^cache-control: no-cache'
+          asset=$(curl -s http://localhost:8080/ | grep -o 'assets/index-[^"]*\.js' | head -1)
+          curl -sI "http://localhost:8080/$asset" | grep -i '^cache-control: public, max-age=31536000, immutable'
       - name: API docs are off by default
         run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/docs)" = "404"
       - name: Seed an admin user for the smoke test
