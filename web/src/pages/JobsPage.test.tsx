@@ -65,6 +65,8 @@ describe("JobsPage", () => {
     const failing = await screen.findByTestId("failing-powiat");
     expect(within(failing).getByText(/powiat dzierżoniowski/)).toBeInTheDocument();
     expect(within(failing).getByText("IntegrityError: duplicate key")).toBeInTheDocument();
+    expect(within(failing).getByText(/Błąd w programie/)).toBeInTheDocument();
+    expect(within(failing).getByText("Szczegóły")).toBeInTheDocument();
     const rows = screen.getAllByTestId("job-row");
     expect(rows).toHaveLength(3);
     expect(within(rows[0]!).getByText("Błąd")).toBeInTheDocument();

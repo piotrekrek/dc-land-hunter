@@ -7,6 +7,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
+import { describeJobError } from "@/lib/jobErrors";
 import { useOpsJobs } from "@/lib/ops";
 
 const STATUS: Record<string, { label: string; variant: BadgeProps["variant"] }> = {
@@ -45,6 +46,19 @@ function Counts({ counts }: { counts: OpsJobs["counts"] }) {
   );
 }
 
+/** The Polish cause first; the raw worker message (English, often a URL) only under "Szczegóły". */
+function JobError({ error }: { error: string }) {
+  return (
+    <div className="mt-1 text-xs">
+      <p className="text-bad">{describeJobError(error)}</p>
+      <details className="mt-0.5 text-muted-foreground">
+        <summary className="cursor-pointer select-none">Szczegóły</summary>
+        <p className="mt-1 break-words font-mono">{error}</p>
+      </details>
+    </div>
+  );
+}
+
 function FailingPowiats({ rows }: { rows: OpsJobs["failing_powiats"] }) {
   if (rows.length === 0) {
     return (
@@ -69,7 +83,7 @@ function FailingPowiats({ rows }: { rows: OpsJobs["failing_powiats"] }) {
                 </span>
                 <span className="text-xs text-muted-foreground">{formatDateTime(p.failed_at)}</span>
               </div>
-              {p.error && <p className="mt-1 break-words font-mono text-xs text-bad">{p.error}</p>}
+              {p.error && <JobError error={p.error} />}
             </Card>
           </li>
         ))}
@@ -116,7 +130,7 @@ function RecentJobs({ jobs }: { jobs: JobItem[] }) {
                       #{j.id}
                       {j.requested_by && ` · ${j.requested_by}`}
                     </div>
-                    {j.error && <p className="mt-1 break-words font-mono text-xs text-bad">{j.error}</p>}
+                    {j.error && <JobError error={j.error} />}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{formatDateTime(j.created_at)}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{formatDateTime(j.finished_at)}</td>

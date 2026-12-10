@@ -370,3 +370,58 @@ def test_a_cached_response_does_not_query_again(unreachable_client: TestClient) 
     # The database is unreachable, yet the cached level answers 200 and an uncached one still gives the 503.
     assert unreachable_client.get("/api/coverage?level=powiat").status_code == 200
     assert unreachable_client.get("/api/coverage?level=wojewodztwo").status_code == 503
+
+
+def test_stale_rows_are_served_while_one_background_refresh_reloads_them() -> None:
+    clock, spawned = _Clock(), []
+    key = ("powiat", False)
+    cached_rows(key, lambda: _rows("old"), now=clock)
+    clock.now += CACHE_TTL_S + 1
+
+    def must_not_block() -> CoverageRows:
+        raise AssertionError("a stale level must not make the caller wait")
+
+    refresh_calls: list[int] = []
+
+    def refresh() -> CoverageRows:
+        refresh_calls.append(1)
+        return _rows("new")
+
+    for _ in range(3):
+        got = cached_rows(key, must_not_block, refresh=refresh, now=clock, spawn=spawned.append)
+        assert got.site_rows == [{"tag": "old"}]
+    assert len(spawned) == 1  # one refresh, however many requests see the stale rows
+    spawned[0]()
+    assert refresh_calls == [1]
+    assert cached_rows(key, must_not_block, refresh=refresh, now=clock).site_rows == [{"tag": "new"}]
+
+
+def test_a_failed_refresh_keeps_the_stale_rows_and_allows_the_next_one() -> None:
+    clock, spawned = _Clock(), []
+    key = ("powiat", False)
+    cached_rows(key, lambda: _rows("old"), now=clock)
+    clock.now += CACHE_TTL_S + 1
+
+    def broken() -> CoverageRows:
+        raise OperationalError("SELECT 1", {}, Exception("db down"))
+
+    cached_rows(key, broken, refresh=broken, now=clock, spawn=spawned.append)
+    spawned[0]()  # logs, does not raise
+    got = cached_rows(key, broken, refresh=broken, now=clock, spawn=spawned.append)
+    assert got.site_rows == [{"tag": "old"}]
+    assert len(spawned) == 2  # the failed refresh freed the key
+
+
+def test_warm_cache_loads_both_filter_levels(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dclh_api.routers import coverage
+
+    loaded: list[tuple[str, bool]] = []
+
+    def fake(db_level: str, include_geometry: bool) -> CoverageRows:
+        loaded.append((db_level, include_geometry))
+        return _rows(db_level)
+
+    monkeypatch.setattr(coverage, "_load_rows_own_session", fake)
+    coverage.warm_cache()
+    assert loaded == [("voivodeship", False), ("powiat", False)]
+    assert cached_rows(("powiat", False), lambda: _rows("x")).site_rows == [{"tag": "powiat"}]

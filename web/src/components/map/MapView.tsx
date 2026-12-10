@@ -39,8 +39,12 @@ const AOI_BOUNDS: [[number, number], [number, number]] = [
 ];
 
 const BASEMAP_TIMEOUT_MS = 8000;
+// How long the "part of the basemap did not load" note stays after the last basemap error.
+const BASEMAP_ISSUE_MS = 10_000;
 /** A candidate site is 10 to 80 ha (about 0.3 to 1 km across); this zoom shows it with its surroundings. */
 const FOCUS_ZOOM = 15;
+// Framing a picked area's results never zooms in further than this (a whole powiat stays in view).
+const FRAME_MAX_ZOOM = 10;
 
 /** Clickable layers, in priority order: a station wins over a line passing through it. */
 const CLICKABLE: string[] = [...STATION_LAYER_IDS, ...LINE_LAYER_IDS, SITE_FILL_ID];
@@ -85,6 +89,7 @@ export function MapView({
   onSiteClick,
   onSiteHover,
   onViewChange,
+  frame = null,
 }: {
   focus?: MapFocus | null;
   /** The site under the pointer in the list: outlined on the map. */
@@ -95,6 +100,8 @@ export function MapView({
   onSiteHover?: (hover: MapFocus | null) => void;
   /** The visible box after every move, as "west,south,east,north". */
   onViewChange?: (bbox: string) => void;
+  /** Points to frame (a picked voivodeship's or powiat's results); a new array moves the map again. */
+  frame?: { lon: number; lat: number }[] | null;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const onSiteClickRef = useRef(onSiteClick);
@@ -105,7 +112,7 @@ export function MapView({
   onViewChangeRef.current = onViewChange;
   const selectedSiteRef = useRef<string | null>(null);
   const [basemapFailed, setBasemapFailed] = useState(false);
-  const [basemapIssue, setBasemapIssue] = useState<string | null>(null);
+  const [basemapIssue, setBasemapIssue] = useState(false);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const theme = useActiveTheme();
   const themeRef = useRef(theme);
@@ -220,6 +227,7 @@ export function MapView({
     let settled = false;
     let usingFallback = false;
     let timer = 0;
+    let issueTimer = 0;
     const armTimer = () => {
       settled = false;
       window.clearTimeout(timer);
@@ -259,8 +267,13 @@ export function MapView({
       }
       // After the style loaded, errors of our own (still empty) Martin sources are expected; anything else is the
       // basemap's tiles, glyphs or sprites failing (blocked host, ad blocker): surface it instead of a silent blank map.
+      // The raw message (often a full tile URL) goes to the console; the banner says it in Polish and goes away
+      // BASEMAP_ISSUE_MS after the last error, since one failed tile (a passing 500) must not stay on screen.
       if (!e.sourceId || !OWN_SOURCES.has(e.sourceId)) {
-        setBasemapIssue((prev) => prev ?? (e.error?.message || "nieznany błąd"));
+        console.warn("basemap:", e.error?.message);
+        setBasemapIssue(true);
+        window.clearTimeout(issueTimer);
+        issueTimer = window.setTimeout(() => setBasemapIssue(false), BASEMAP_ISSUE_MS);
       }
     });
     // The container is `hidden` (0x0) on phones until "Mapa" is selected: resize when it gets a real size.
@@ -269,6 +282,7 @@ export function MapView({
     return () => {
       resizer?.disconnect();
       window.clearTimeout(timer);
+      window.clearTimeout(issueTimer);
       applyThemeRef.current = null;
       mapRef.current = null;
       map.remove();
@@ -317,6 +331,16 @@ export function MapView({
     };
   }, [focus]);
 
+  // Frame the results of a picked area. One point (or many close ones) stops at FRAME_MAX_ZOOM, not at a parcel.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !frame || frame.length === 0) return;
+    map.resize();
+    const bounds = new maplibregl.LngLatBounds();
+    for (const p of frame) bounds.extend([p.lon, p.lat]);
+    map.fitBounds(bounds, { padding: 60, maxZoom: FRAME_MAX_ZOOM });
+  }, [frame]);
+
   // Outline the site hovered in the list, and ring its position so it shows from far out, where sites are bubbles.
   useEffect(() => {
     const map = mapRef.current;
@@ -347,7 +371,7 @@ export function MapView({
       )}
       {!basemapFailed && basemapIssue && (
         <div className="absolute bottom-8 left-3 max-w-sm rounded-md border bg-surface px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
-          Podkład mapowy ładuje się z błędami: {basemapIssue}
+          Część podkładu mapowego nie wczytała się. Przesuń lub przybliż mapę, aby spróbować ponownie.
         </div>
       )}
       {basemapFailed && (

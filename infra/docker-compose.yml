@@ -66,6 +66,8 @@ services:
       DCLH_API_DOCS: ${DCLH_API_DOCS:-0}
       # Switches on the Claude connector (MCP server + OAuth). Empty: off. See docs/RUNBOOK.md.
       DCLH_PUBLIC_URL: ${DCLH_PUBLIC_URL:-}
+      # Loads the coverage rows behind the map's area filters at start-up (api/dclh_api/routers/coverage.py).
+      DCLH_COVERAGE_WARM: "1"
     # Only Caddy (the web container, fixed address below) may set X-Forwarded-For. Trusting "*" let any client
     # pick its own IP, which defeats the login throttles (api/dclh_api/security.py).
     command:
