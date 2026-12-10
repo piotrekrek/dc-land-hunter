@@ -16,6 +16,7 @@ const h = vi.hoisted(() => {
     features: [] as unknown[],
     flyTo: undefined as unknown as ReturnType<typeof vi.fn>,
     easeTo: undefined as unknown as ReturnType<typeof vi.fn>,
+    fitBounds: undefined as unknown as ReturnType<typeof vi.fn>,
     zoom: 5.5,
     markers: [] as Array<{ lngLat: unknown; removed: boolean }>,
     filters: [] as Array<{ layer: string; filter: unknown }>,
@@ -82,6 +83,9 @@ vi.mock("maplibre-gl", () => {
     easeTo(options: unknown) {
       h.easeTo(options);
     }
+    fitBounds(bounds: unknown, options: unknown) {
+      h.fitBounds(bounds, options);
+    }
     getZoom() {
       return h.zoom;
     }
@@ -132,6 +136,13 @@ vi.mock("maplibre-gl", () => {
       Popup: FakePopup,
       Marker: FakeMarker,
       NavigationControl: class {},
+      LngLatBounds: class {
+        points: unknown[] = [];
+        extend(p: unknown) {
+          this.points.push(p);
+          return this;
+        }
+      },
       ScaleControl: class {},
     },
   };
@@ -168,8 +179,26 @@ describe("MapView basemap fallback", () => {
         sourceId: "openmaptiles",
       }),
     );
-    expect(screen.getByText(/ładuje się z błędami: Failed to fetch/)).toBeInTheDocument();
+    expect(screen.getByText(/Część podkładu mapowego nie wczytała się/)).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
     expect(h.setStyle).not.toHaveBeenCalled();
+  });
+
+  it("hides the basemap note 10 s after the last basemap error", () => {
+    vi.useFakeTimers();
+    try {
+      render(<MapView />);
+      act(() => emit("style.load"));
+      act(() => emit("error", { error: new Error("500"), sourceId: "openmaptiles" }));
+      act(() => vi.advanceTimersByTime(6000));
+      act(() => emit("error", { error: new Error("500"), sourceId: "openmaptiles" }));
+      act(() => vi.advanceTimersByTime(6000));
+      expect(screen.getByText(/Część podkładu mapowego/)).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(4001));
+      expect(screen.queryByText(/Część podkładu mapowego/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("falls back when the basemap style fails to load", () => {
@@ -402,6 +431,35 @@ describe("MapView focus", () => {
   it("does nothing without a focus", () => {
     render(<MapView />);
     expect(h.flyTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("MapView frame", () => {
+  beforeEach(() => {
+    h.setStyle = vi.fn();
+    h.resize = vi.fn();
+    h.fitBounds = vi.fn();
+  });
+
+  it("fits the map to the framed points, never closer than a powiat", () => {
+    const points = [
+      { lon: 16.9, lat: 51.0 },
+      { lon: 15.5, lat: 50.8 },
+    ];
+    render(<MapView frame={points} />);
+    expect(h.fitBounds).toHaveBeenCalledTimes(1);
+    const [bounds, options] = h.fitBounds.mock.calls[0]!;
+    expect((bounds as { points: unknown[] }).points).toEqual([
+      [16.9, 51.0],
+      [15.5, 50.8],
+    ]);
+    expect(options).toEqual({ padding: 60, maxZoom: 10 });
+  });
+
+  it("does nothing without points", () => {
+    const { rerender } = render(<MapView frame={null} />);
+    rerender(<MapView frame={[]} />);
+    expect(h.fitBounds).not.toHaveBeenCalled();
   });
 });
 

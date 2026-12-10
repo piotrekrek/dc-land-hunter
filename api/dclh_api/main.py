@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -44,6 +45,8 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if os.environ.get("DCLH_COVERAGE_WARM", "").strip() == "1":
+            threading.Thread(target=coverage.warm_cache, name="coverage-warm", daemon=True).start()
         if mcp is None:
             yield
         else:

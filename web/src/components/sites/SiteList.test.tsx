@@ -42,6 +42,30 @@ const site = (over: Partial<SiteSummary>): SiteSummary => ({
 afterEach(() => vi.restoreAllMocks());
 
 describe("SiteList", () => {
+  it("reports the first page's points once when a voivodeship is picked, and not without one", async () => {
+    mockFetch({
+      "/api/sites": { total: 2, offset: 0, limit: 50, items: [site({}), site({ site_id: "site-b", lon: 16.9, lat: 51.0 })] },
+      "/api/coverage": { level: "wojewodztwo", item: "all", areas: [], station_classes: [] },
+    });
+    const onAreaResults = vi.fn();
+    renderWithProviders(<SiteList onSelect={() => {}} onAreaResults={onAreaResults} />, { route: "/?woj=02" });
+    await waitFor(() => expect(onAreaResults).toHaveBeenCalledTimes(1));
+    expect(onAreaResults).toHaveBeenCalledWith([
+      { lon: 19.9, lat: 52.1 },
+      { lon: 16.9, lat: 51.0 },
+    ]);
+    await screen.findAllByTestId("site-row");
+    expect(onAreaResults).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not frame the map when no area is picked", async () => {
+    mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
+    const onAreaResults = vi.fn();
+    renderWithProviders(<SiteList onSelect={() => {}} onAreaResults={onAreaResults} />);
+    await screen.findAllByTestId("site-row");
+    expect(onAreaResults).not.toHaveBeenCalled();
+  });
+
   it("shows the ranked sites with Polish units and the grid badge", async () => {
     mockFetch({
       "/api/sites": {

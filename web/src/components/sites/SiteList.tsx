@@ -140,6 +140,7 @@ export function SiteList({
   viewSearch,
   onSelect,
   onHover = () => {},
+  onAreaResults,
 }: {
   selectedId?: string | null;
   /** The site under the pointer on the map. */
@@ -148,6 +149,8 @@ export function SiteList({
   onSelect: (site: SiteSummary) => void;
   /** The pointer entered a row (the site) or left it (null). */
   onHover?: (site: SiteSummary | null) => void;
+  /** A voivodeship or powiat was picked: the first page's points, once per pick, so the map can frame them. */
+  onAreaResults?: (points: { lon: number; lat: number }[]) => void;
 }) {
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => parseFilters(params), [params]);
@@ -218,6 +221,18 @@ export function SiteList({
       ),
     select: (page) => page.total,
   });
+
+  // Frame the map on the picked area once its first page arrives. Not while "Szukaj w tym obszarze" is on: the
+  // map's box is then the filter, and moving it would refetch the list in a loop.
+  const areaKey = filters.powiat || filters.voivodeship;
+  const framedFor = useRef("");
+  const firstPage = sites.data?.pages[0];
+  useEffect(() => {
+    if (!areaKey) framedFor.current = "";
+    if (!onAreaResults || searchInView || !areaKey || !firstPage || framedFor.current === areaKey) return;
+    framedFor.current = areaKey;
+    onAreaResults(firstPage.items.map((s) => ({ lon: s.lon, lat: s.lat })));
+  }, [areaKey, firstPage, searchInView, onAreaResults]);
 
   const items = uniqueBySiteId(sites.data?.pages.flatMap((p) => p.items) ?? []);
   const total = sites.data?.pages[0]?.total ?? 0;

@@ -6,13 +6,16 @@ uses to keep a parcel. Areas with no kept site are left out: there is nothing to
 The queries scan every kept site (1-2 minutes on production, 10.12.2026), and every map page load asks for
 two levels to fill its area filters. So the raw rows are kept in memory for `CACHE_TTL_S` per level, and
 concurrent requests for the same level wait for one query instead of each starting their own (a few reloads
-used to pile up a dozen full scans and starve the database). Sites change only with a search, so a few
-minutes' lag is fine.
+used to pile up a dozen full scans and starve the database). Once loaded, a level is never waited for again:
+stale rows are served while one background refresh reloads them, and `warm_cache` loads the two filter levels
+at start-up. Sites change only with a search, so a few minutes' lag is fine.
 """
 
 from __future__ import annotations
 
+import functools
 import json
+import logging
 import threading
 import time
 from collections import defaultdict
@@ -23,11 +26,12 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from dclh_api.deps import db_session
 from dclh_api.schemas import CoverageArea, CoverageOut, StationClassShare
 from dclh_api.security import current_user
+from dclh_pipeline.db import get_engine
 
 router = APIRouter(tags=["coverage"], dependencies=[Depends(current_user)])
 
@@ -226,6 +230,8 @@ CacheKey = tuple[str, bool]  # (admin_units.level, include_geometry)
 _cache: dict[CacheKey, tuple[float, CoverageRows]] = {}
 _locks: dict[CacheKey, threading.Lock] = {}
 _locks_guard = threading.Lock()
+_refreshing: set[CacheKey] = set()
+log = logging.getLogger(__name__)
 
 
 def clear_cache() -> None:
@@ -233,25 +239,80 @@ def clear_cache() -> None:
     _cache.clear()
 
 
-def cached_rows(
-    key: CacheKey, load: Callable[[], CoverageRows], *, now: Callable[[], float] = time.monotonic
-) -> CoverageRows:
-    """The rows for `key` from memory while fresh; otherwise one caller loads them and the others wait for it.
+def _lock_for(key: CacheKey) -> threading.Lock:
+    with _locks_guard:
+        return _locks.setdefault(key, threading.Lock())
 
-    A failed load is not cached: the exception goes to the caller, and the next request tries again.
+
+def _start_thread(fn: Callable[[], None]) -> None:
+    threading.Thread(target=fn, name="coverage-refresh", daemon=True).start()
+
+
+def cached_rows(
+    key: CacheKey,
+    load: Callable[[], CoverageRows],
+    *,
+    refresh: Callable[[], CoverageRows] | None = None,
+    now: Callable[[], float] = time.monotonic,
+    spawn: Callable[[Callable[[], None]], None] = _start_thread,
+) -> CoverageRows:
+    """The rows for `key` from memory; only a level never loaded makes the caller wait.
+
+    Fresh rows are returned as they are. Stale rows are returned too, and `refresh` (which opens its own
+    session: the request's closes when it answers) reloads them in the background, one refresh per key at a
+    time. Without cached rows one caller runs `load` and concurrent callers wait for it. A failed load is not
+    cached: the exception goes to the caller (or the log, for a refresh) and the next request tries again.
     """
     hit = _cache.get(key)
     if hit is not None and now() - hit[0] < CACHE_TTL_S:
         return hit[1]
-    with _locks_guard:
-        lock = _locks.setdefault(key, threading.Lock())
-    with lock:
+    if hit is not None and refresh is not None:
+        with _locks_guard:
+            start = key not in _refreshing
+            _refreshing.add(key)
+        if start:
+            spawn(lambda: _refresh(key, refresh, now))
+        return hit[1]
+    with _lock_for(key):
         hit = _cache.get(key)  # loaded by the request this one waited for
         if hit is not None and now() - hit[0] < CACHE_TTL_S:
             return hit[1]
         rows = load()
         _cache[key] = (now(), rows)
         return rows
+
+
+def _refresh(key: CacheKey, load: Callable[[], CoverageRows], now: Callable[[], float]) -> None:
+    try:
+        with _lock_for(key):
+            rows = load()
+            _cache[key] = (now(), rows)
+    except Exception:  # a background thread: nobody else would see it
+        log.exception("coverage refresh failed for %s; the stale rows stay", key)
+    finally:
+        with _locks_guard:
+            _refreshing.discard(key)
+
+
+def _load_rows_own_session(db_level: str, include_geometry: bool) -> CoverageRows:
+    session = sessionmaker(bind=get_engine(), expire_on_commit=False)()
+    try:
+        return _load_rows(session, db_level, include_geometry)
+    finally:
+        session.close()
+
+
+def warm_cache() -> None:
+    """Load the two levels every map page asks for (its area filters), so the first visitor does not wait.
+
+    Runs in a background thread at API start-up when `DCLH_COVERAGE_WARM=1` (set in infra/docker-compose.yml;
+    tests leave it off, since they seed their own data after the app starts).
+    """
+    for db_level in ("voivodeship", "powiat"):
+        try:
+            cached_rows((db_level, False), functools.partial(_load_rows_own_session, db_level, False))
+        except Exception:
+            log.exception("coverage warm-up failed for %s", db_level)
 
 
 def _load_rows(session: Session, db_level: str, include_geometry: bool) -> CoverageRows:
@@ -281,7 +342,9 @@ def get_coverage(
     db_level = LEVELS[level]
     try:
         rows = cached_rows(
-            (db_level, include_geometry), lambda: _load_rows(session, db_level, include_geometry)
+            (db_level, include_geometry),
+            lambda: _load_rows(session, db_level, include_geometry),
+            refresh=lambda: _load_rows_own_session(db_level, include_geometry),
         )
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
