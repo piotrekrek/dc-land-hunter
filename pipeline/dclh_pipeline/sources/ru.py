@@ -239,11 +239,14 @@ class _RuWfs(Source):
         if missing:
             raise ValueError(f"RU {self.layer}: fields {missing} not found; available: {sorted(raw.columns)}")
         raw = raw[raw.geometry.notna() & ~raw.geometry.is_empty]
+        # Every column is text and a missing value is "". A field that only some features of the page carry
+        # (e.g. an act without `dokumentUchwalajacy`) is missing in the others, and pandas 3 keeps a missing
+        # value a float NaN through `astype(str)`, hence the `fillna`.
         out = gpd.GeoDataFrame(
             {
                 "gml_id": raw["gml_id"].astype(str),
                 **{
-                    c: (raw[f].astype(str) if f in raw.columns else pd.Series("", index=raw.index))
+                    c: (raw[f].astype(str).fillna("") if f in raw.columns else pd.Series("", index=raw.index))
                     for c, f in self.columns.items()
                 },
             },
