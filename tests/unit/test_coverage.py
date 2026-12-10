@@ -3,17 +3,27 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Iterator
 from typing import Any, get_args
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from dclh_api.deps import db_session
 from dclh_api.main import create_app
-from dclh_api.routers.coverage import TRACKED_ITEMS, ItemKey, build_areas
+from dclh_api.routers.coverage import (
+    CACHE_TTL_S,
+    TRACKED_ITEMS,
+    CoverageRows,
+    ItemKey,
+    build_areas,
+    cached_rows,
+    clear_cache,
+)
 from dclh_api.security import current_user
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.db.models import UserRow
@@ -280,3 +290,83 @@ def test_voivodeship_level_and_geometry_on_request(db_client: TestClient) -> Non
 def test_geometry_is_left_out_unless_asked_for(db_client: TestClient) -> None:
     areas = db_client.get("/api/coverage?level=gmina").json()["areas"]
     assert areas and all(a["geometry"] is None for a in areas)
+
+
+# --- In-memory cache of the coverage rows (no database) ----------------------------------------------------
+
+
+def _rows(tag: str) -> CoverageRows:
+    return CoverageRows([{"tag": tag}], [], [], [], [], None)
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_cache_serves_fresh_rows_and_reloads_after_the_ttl() -> None:
+    clock, loads = _Clock(), []
+
+    def load() -> CoverageRows:
+        loads.append(1)
+        return _rows(str(len(loads)))
+
+    key = ("powiat", False)
+    assert cached_rows(key, load, now=clock).site_rows == [{"tag": "1"}]
+    clock.now += CACHE_TTL_S - 1
+    assert cached_rows(key, load, now=clock).site_rows == [{"tag": "1"}]
+    clock.now += 2
+    assert cached_rows(key, load, now=clock).site_rows == [{"tag": "2"}]
+    assert len(loads) == 2
+
+
+def test_cache_keeps_levels_and_geometry_apart() -> None:
+    seen: list[str] = []
+    for key in [("powiat", False), ("voivodeship", False), ("powiat", True), ("powiat", False)]:
+        cached_rows(key, lambda k=key: (seen.append(f"{k}"), _rows(f"{k}"))[1])
+    assert len(seen) == 3
+
+
+def test_a_failed_load_is_not_cached() -> None:
+    def boom() -> CoverageRows:
+        raise OperationalError("SELECT 1", {}, Exception("db down"))
+
+    with pytest.raises(OperationalError):
+        cached_rows(("powiat", False), boom)
+    assert cached_rows(("powiat", False), lambda: _rows("ok")).site_rows == [{"tag": "ok"}]
+
+
+def test_concurrent_requests_wait_for_one_load() -> None:
+    started, release, loads = threading.Event(), threading.Event(), []
+
+    def slow_load() -> CoverageRows:
+        loads.append(1)
+        started.set()
+        release.wait(5)
+        return _rows("slow")
+
+    results: list[CoverageRows] = []
+    threads = [
+        threading.Thread(target=lambda: results.append(cached_rows(("powiat", False), slow_load)))
+        for _ in range(5)
+    ]
+    threads[0].start()
+    assert started.wait(5)
+    for t in threads[1:]:
+        t.start()
+    release.set()
+    for t in threads:
+        t.join(5)
+    assert len(loads) == 1
+    assert [r.site_rows for r in results] == [[{"tag": "slow"}]] * 5
+
+
+def test_a_cached_response_does_not_query_again(unreachable_client: TestClient) -> None:
+    clear_cache()
+    cached_rows(("powiat", False), lambda: CoverageRows([], [], [], [], [], None))
+    # The database is unreachable, yet the cached level answers 200 and an uncached one still gives the 503.
+    assert unreachable_client.get("/api/coverage?level=powiat").status_code == 200
+    assert unreachable_client.get("/api/coverage?level=wojewodztwo").status_code == 503
