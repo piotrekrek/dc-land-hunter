@@ -90,6 +90,28 @@ def test_ouz_and_plan_act_parse_from_live_samples(tmp_path: Path, make_client: C
     assert resolution_number(act["resolution_href"]) == "XXXIV/224/2026"
 
 
+def test_a_plan_act_without_a_resolution_next_to_one_with_it_parses_to_text(
+    tmp_path: Path, make_client: ClientFactory
+) -> None:
+    """Jobs 1559 and 1564 (powiats 1214, 1403): one act in the page had no `dokumentUchwalajacy`. GDAL
+    leaves that cell missing, pandas 3 keeps it a float NaN through `astype(str)`, and
+    `resolution_number` failed on `.rstrip`. The parsed table holds text only; missing is ""."""
+    body = (LIVE / "ru_pog_act.gml").read_text()
+    member = re.search(r"<wfs:member>.*?</wfs:member>", body, re.S)
+    assert member is not None
+    bare = re.sub(r"<app-pog:dokumentUchwalajacy[^>]*/>", "", member.group(0)).replace(
+        "_1POG_20260828T080110", "_2POG_20260828T080110"
+    )
+    (tmp_path / "two.gml").write_text(body.replace(member.group(0), member.group(0) + bare))
+    acts = fetch_table(RuPlanActConnector, tmp_path / "two.gml", tmp_path, make_client)
+    assert len(acts) == 2
+    assert all(isinstance(v, str) for col in acts.columns.drop("geometry") for v in acts[col])
+    assert {resolution_number(h) for h in acts["resolution_href"]} == {"XXXIV/224/2026", None}
+    empty = gpd.GeoDataFrame({"status_href": []}, geometry=[], crs="EPSG:2180")
+    layer = build_plan_layer(empty, empty, acts, empty, None)
+    assert {a.number for a in layer.acts} == {"XXXIV/224/2026", None}
+
+
 def test_resolution_number() -> None:
     assert resolution_number(RESOLUTION) == "XXXIV/224/2026"
     assert resolution_number("https://x/doc/whatever") is None
