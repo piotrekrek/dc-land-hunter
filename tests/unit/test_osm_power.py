@@ -357,3 +357,49 @@ def test_node_batches_split_at_the_real_span() -> None:
         [1, span, span + 1, 3 * span]
     )  # first and last id of a batch are less than `span` apart
     assert _id_batches(wanted) == [[1, span], [span + 1], [3 * span]]
+
+
+def test_a_second_parse_reads_the_kept_table_without_the_memory(
+    pbf: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _connector().parse(_snapshot(pbf))
+    # Night of 09.12.2026: other processes left under 800 MB, so every search stopped at the guard.
+    monkeypatch.setattr("dclh_pipeline.sources.osm_power.available_memory_mb", lambda: 300)
+    monkeypatch.setattr("dclh_pipeline.sources.osm_power.MEMORY_WAIT_S", 0.0)
+
+    def _no_read(*_args: object) -> None:
+        raise AssertionError("the extract was read again")
+
+    monkeypatch.setattr("dclh_pipeline.sources.osm_power._power_objects", _no_read)
+    second = _connector(min_available_mb=800).parse(_snapshot(pbf))
+    pd.testing.assert_frame_equal(pd.DataFrame(first), pd.DataFrame(second))
+    assert second.crs.to_epsg() == 2180
+    assert to_grid(second) == to_grid(first)
+
+
+def test_a_new_parse_version_never_reuses_an_old_table(pbf: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dclh_pipeline.sources import osm_power
+
+    _connector().parse(_snapshot(pbf))
+    monkeypatch.setattr("dclh_pipeline.sources.osm_power.PARSE_CACHE_VERSION", 2)
+    calls: list[str] = []
+    real = osm_power._power_objects
+
+    def _counting(path: str):  # type: ignore[no-untyped-def]
+        calls.append(path)
+        return real(path)
+
+    monkeypatch.setattr("dclh_pipeline.sources.osm_power._power_objects", _counting)
+    _connector().parse(_snapshot(pbf))
+    assert len(calls) == 1
+    assert len(list(pbf.parent.glob("*.parsed-v*.pkl.gz"))) == 2  # one table per version
+
+
+def test_each_snapshot_keeps_its_own_table(tmp_path: Path) -> None:
+    a = _write_pbf(tmp_path / "a.osm.pbf")
+    b = _write_pbf(tmp_path / "b.osm.pbf")
+    _connector().parse(_snapshot(a))
+    _connector().parse(_snapshot(b))
+    names = sorted(p.name.split(".")[0] for p in tmp_path.glob("*.parsed-v*.pkl.gz"))
+    assert names == ["a", "b"]
+    assert not list(tmp_path.glob("*.tmp"))  # written whole, then renamed
