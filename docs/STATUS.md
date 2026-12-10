@@ -1,5 +1,19 @@
 # Status
 
+## Nightly search stalled 27.11–10.12.2026: OSM parse kept on disk (10.12.2026)
+
+- **What happened:** from 27.11 to 10.12 the nightly planner ran 120 powiat searches and 109 failed: 96 at the disk
+  guard (5,6–8,9 GB free, a search wants 10 GB), 6 at the OSM memory guard (574–777 MB available, the parse wants
+  800 MB), 4 at the `rstrip` bug (fixed in #219), 1 at a source answering 400. New facts (second GPZ, PV farm,
+  node distance column) only reach a site when its powiat is searched again, so they stopped spreading too.
+- **Memory:** every search parsed the OSM power cut again. On the 3,9 GB VPS, open Claude Code sessions hold about
+  1,7 GB and push the rest to swap, so the guard refused. `OsmPowerConnector.parse` now keeps its table next to the
+  snapshot (`<snapshot>.power-<filter>.parsed-v1.pkl.gz`, `PARSE_CACHE_VERSION` bumps it); only the first parse
+  of a new extract needs the memory. Tests in `test_osm_power.py`.
+- **Disk:** 16 GB free on 10.12 at 21:00 (8,9 GB at 01:00 the same night); the cause of the swing was not found.
+  The 10 GB guard is unchanged. Watch the next nights in Zadania.
+- **Known gap:** nothing tells the team when the nightly search fails night after night; it showed only in Zadania.
+
 ## Full rescore of stored sites: `dclh rescore-all` (07.12.2026; PRs #204, #207, #210)
 
 - **What:** every stored site rescored by today's `config/scoring.yaml` from its stored features (no new search).

@@ -111,7 +111,23 @@ class OsmPowerConnector(Source):
         One pass with a location index for every node in Poland (over 200 million) needs several GB and was
         killed by the out-of-memory killer on a 2 GB VPS. Here only the nodes that power ways use are kept
         (a few million), plus the power-tagged nodes.
+
+        The result is kept next to the snapshot (`_parsed_cache_path`), so only the first parse of an extract
+        needs the memory: every nightly search parsed it again, and with other processes on the VPS the
+        guard stopped most searches from 27.11.2026 on.
         """
+        cache = _parsed_cache_path(snapshot.path)
+        if cache.exists():
+            log.info("OSM power: using the parsed table %s", cache.name)
+            table: gpd.GeoDataFrame = pd.read_pickle(cache, compression="gzip")
+            return table
+        table = self._parse(snapshot)
+        tmp = cache.with_name(cache.name + ".tmp")
+        table.to_pickle(tmp, compression="gzip")
+        tmp.replace(cache)
+        return table
+
+    def _parse(self, snapshot: Snapshot) -> gpd.GeoDataFrame:
         require_free_memory(self.min_available_mb, wait_s=MEMORY_WAIT_S)
         path = str(_power_source(snapshot.path))
         started = time.monotonic()
@@ -219,6 +235,16 @@ def prefilter_power(source: Path, target: Path, filters: tuple[str, ...] | None 
     tmp.replace(target)
     log.info("OSM power: osmium cut %s to %s in %.0f s", source.name, target.name, time.monotonic() - started)
     return target
+
+
+# Bump when `_parse()` changes what it returns, so no search reuses a table parsed by the old code.
+PARSE_CACHE_VERSION = 1
+
+
+def _parsed_cache_path(snapshot_path: Path) -> Path:
+    """Where the parsed power table of a snapshot is kept: next to it, named by the filter and the version."""
+    stem = snapshot_path.name.removesuffix(".osm.pbf")
+    return snapshot_path.with_name(f"{stem}.power-{_filter_key()}.parsed-v{PARSE_CACHE_VERSION}.pkl.gz")
 
 
 def _power_source(snapshot_path: Path, filters: tuple[str, ...] | None = None, label: str = "power") -> Path:
