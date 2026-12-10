@@ -56,12 +56,17 @@ vi.mock("maplibre-gl", () => {
     getSource(id: string) {
       return id === "coverage" ? { setData: (data: unknown) => h.coverage.push(data) } : undefined;
     }
+    // Like MapLibre: after remove() the style is gone, and style calls throw.
+    removed = false;
     getLayer() {
+      if (this.removed) throw new TypeError("Cannot read properties of undefined (reading 'getLayer')");
       return {};
     }
     addSource() {}
     addLayer() {}
-    remove() {}
+    remove() {
+      this.removed = true;
+    }
     setLayoutProperty(...args: unknown[]) {
       h.layout.push(args);
     }
@@ -573,6 +578,13 @@ describe("MapView and the list", () => {
     expect(h.markers.at(-1)).toMatchObject({ lngLat: [20.9, 52.1], removed: false });
     rerender(<MapView hover={null} />);
     expect(h.filters.at(-1)).toEqual({ layer: "sites-hover", filter: ["==", ["get", "site_id"], ""] });
+  });
+
+  it("unmounts cleanly while a list row is hovered (clicking 'Więcej informacji' left a blank page)", () => {
+    // The map is removed in the first effect's cleanup; the hover cleanup runs after it and must not touch the map.
+    const { unmount } = render(<MapView hover={{ siteId: "site-a", lon: 20.9, lat: 52.1 }} focus={{ siteId: "site-a", lon: 20.9, lat: 52.1 }} />);
+    expect(() => unmount()).not.toThrow();
+    expect(h.markers.every((m) => m.removed)).toBe(true);
     expect(h.markers.at(-1)?.removed).toBe(true);
   });
 

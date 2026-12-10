@@ -352,7 +352,10 @@ export function MapView({
     const marker = new maplibregl.Marker({ element: ring }).setLngLat([hover.lon, hover.lat]).addTo(map);
     return () => {
       marker.remove();
-      setSiteHover(map, null);
+      // On unmount the map effect's cleanup (declared first) has already removed the map, and MapLibre throws on
+      // style calls after remove(). A throw in a cleanup unmounted the whole app: leaving the list through
+      // "Więcej informacji" with the pointer on a row showed a blank page (10.12.2026).
+      if (mapRef.current === map) setSiteHover(map, null);
     };
   }, [hover]);
 
