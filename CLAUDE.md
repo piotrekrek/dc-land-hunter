@@ -136,3 +136,13 @@ Out of scope by design: dense urban sites under 10 ha (for example Warsaw coloca
 - **"Powered brownfields"** are gold. These are closed or underused large industrial sites (steel, chemicals, paper, cement, glass, former power plants and mines) that already have their own 110 kV substation, so an existing connection may be reusable. Detect them explicitly.
 - **Investment value drivers:** grid conditions > zoning > size and shape > few owners > access and fibre > environmental decision. **Deal killers:** flood zone, Natura 2000, forest, top soil classes, mining area, housing too close, too many owners.
 
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues (`piotrekrek/dc-land-hunter`), used through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
