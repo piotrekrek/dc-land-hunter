@@ -1,5 +1,23 @@
 # Status
 
+## Realistic connection timing and closed-switchyard wording: backlog D1 + D4 (11.12.2026)
+
+- **D1:** `connection_timing` in `config/scoring.yaml` gained `design_permits_months` 12, `mpzp_change_months_max` 36,
+  `transformer_lead_months` 24, `cable_lead_months` 18, `switchgear_lead_months` 18 (all unverified, from the
+  grid expert meeting of 10.12.2026; same for 110 kV and 220/400 kV). The card's "Harmonogram" now lists conditions,
+  design and permits (parallel to equipment orders), the three deliveries, an MPZP change, and the build; the note
+  names the transformer as the usual critical path ("ponad 2 lata od warunków do zasilania"). MCP `connection_costs`
+  `timing` returns the same keys; `/api/config/scoring`, `openapi.json` and `schema.d.ts` regenerated; the parity
+  test covers the new keys. The RTB annex has no timing block (C1 kept it out), so nothing to change there.
+- **D4 (owner's call, to confirm):** `closed_switchyard_penalty` lowered 15 → 5, not removed. The score line says the
+  PSE list is not a dead end because PSE shares bays; the "do sprawdzenia" hint asks PSE about sharing. The
+  "strong" to "possible" tier downgrade for small plots is unchanged. `sources.yaml` `pse_avail` `used_for` now reads
+  "Planowane stacje PSE, nie dostępna moc".
+- **Rescore needed:** the penalty change moves the stored score of the 142 sites with a closed switchyard nearby (2
+  with score 60+). It reaches them only through `dclh rescore-all` (RUNBOOK, dry run first, backup, owner's yes) or
+  their next powiat search. Nothing was run. The timing change needs no rescore.
+- **Tests:** web needed no DB; the DB-backed tests (incl. `test_mcp_mount`) skip or fail locally without Postgres.
+
 ## Nightly search stalled 27.11–10.12.2026: OSM parse kept on disk (10.12.2026)
 
 - **What happened:** from 27.11 to 10.12 the nightly planner ran 120 powiat searches and 109 failed: 96 at the disk

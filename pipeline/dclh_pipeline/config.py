@@ -217,11 +217,17 @@ class ConnectionCost(_Model):
 
 
 class ConnectionTiming(_Model):
-    """Indicative connection timing (grid expert meeting, 07.12.2026): conditions in days, build in months."""
+    """Indicative connection timing (expert meetings 07.12 and 10.12.2026): conditions in days, the rest
+    in months. Lead times are the same for 110 kV (DSO) and 220/400 kV (PSE)."""
 
     conditions_days: int = Field(default=150, gt=0)
     build_months_min: int = Field(default=6, gt=0)
     build_months_max: int = Field(default=12, gt=0)
+    design_permits_months: int = Field(default=12, gt=0)
+    mpzp_change_months_max: int = Field(default=36, gt=0)
+    transformer_lead_months: int = Field(default=24, gt=0)
+    cable_lead_months: int = Field(default=18, gt=0)
+    switchgear_lead_months: int = Field(default=18, gt=0)
 
     @model_validator(mode="after")
     def _min_not_above_max(self) -> ConnectionTiming:

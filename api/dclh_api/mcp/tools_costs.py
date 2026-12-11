@@ -55,8 +55,9 @@ CABLE_NOTE = (
     "środowiskowej (słupy jej wymagają). Górna granica to kabel aluminiowy 800 mm²; miedziany ok. 4× droższy."
 )
 TIMING_NOTE = (
-    "Najdłużej trwają zwykle pozwolenia i planowanie; dłuższa trasa linii lub kabla dodaje kilka miesięcy. "
-    "To nie jest termin przyłączenia."
+    "Projekt i pozwolenia idą równolegle z zamówieniem sprzętu; ścieżką krytyczną jest zwykle transformator. "
+    "Zmiana MPZP dodaje do 3 lat. Terminy są takie same dla sieci 110 kV (OSD) i 220/400 kV (PSE); "
+    "dłuższa trasa dodaje kilka miesięcy. To nie jest termin przyłączenia."
 )
 TIMING_LABEL = "orientacyjnie, wymaga weryfikacji"
 
@@ -67,6 +68,11 @@ def timing(rules: ConnectionTiming) -> dict[str, Any]:
         "conditions_days": rules.conditions_days,
         "build_months_min": rules.build_months_min,
         "build_months_max": rules.build_months_max,
+        "design_permits_months": rules.design_permits_months,
+        "mpzp_change_months_max": rules.mpzp_change_months_max,
+        "transformer_lead_months": rules.transformer_lead_months,
+        "cable_lead_months": rules.cable_lead_months,
+        "switchgear_lead_months": rules.switchgear_lead_months,
         "label": TIMING_LABEL,
         "note": TIMING_NOTE,
         "source_id": EXPERT_MEETING_SOURCE_ID,

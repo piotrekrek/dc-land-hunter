@@ -15,7 +15,7 @@ export const WHO_TO_ASK: Readonly<Record<string, string>> = {
   grid_odb: "Operator sieci: sprawdź w wykazie wydanych warunków przyłączenia (ODB), czy w pobliżu są duże przyłączenia.",
   grid_brownfield:
     "Gmina i właściciel terenu: zapytaj, czy na terenie jest własna stacja 110 kV i czy przyłącze może być użyte ponownie.",
-  grid_closed: "Operator sieci (OSD): zapytaj o status stacji i pól 110 kV w pobliżu (wykaz rozdzielni zamkniętych).",
+  grid_closed: "Operator sieci (OSD): zapytaj o status stacji i pól 110 kV w pobliżu (wykaz rozdzielni zamkniętych). PSE: czy pole w stacji można współdzielić (do kilku odbiorców na jednym polu).",
   land_size: "Starostwo powiatowe (wydział geodezji): sprawdź powierzchnie działek w ewidencji gruntów.",
   land_compactness: "Starostwo powiatowe: pobierz wypis z mapy ewidencyjnej, żeby ocenić kształt terenu.",
   land_parcels: "Starostwo powiatowe: sprawdź w ewidencji gruntów, ile działek i ilu właścicieli obejmuje teren.",

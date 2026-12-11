@@ -379,13 +379,14 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
         _scored(
             "grid_closed",
             "grid",
-            "Zamknięta rozdzielnia PSE w pobliżu",
+            "Zamknięta rozdzielnia PSE w pobliżu (współdzielenie pól)",
             f.closed_switchyard_nearby,
             0.0,
             lambda yes: (
                 (
                     -g.closed_switchyard_penalty,
-                    "W pobliżu jest rozdzielnia PSE bez możliwości przyłączeń (lista zamkniętych).",
+                    "W pobliżu jest rozdzielnia PSE z listy zamkniętych. To nie jest ślepy zaułek: PSE współdzieli pola "
+                    "(kilku odbiorców na jednym polu), więc do weryfikacji w PSE.",
                 )
                 if yes
                 else (0.0, "Brak zamkniętych rozdzielni PSE w pobliżu.")

@@ -200,7 +200,7 @@ sources:
 
   - id: pse_avail
     name: PSE – raport o dostępnych mocach przyłączeniowych
-    used_for: Planowane stacje odbiorcze (bonus)
+    used_for: Planowane stacje PSE, nie dostępna moc (bonus)
     plan: mvp
     cadence: monthly
     core: false
