@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # Set it in .env; it is deliberately not hard-coded because the repository is public.
     contact_email: str = "unset@example.invalid"
     user_agent_product: str = "DCLandHunter/0.1"
+    # How long one powiat's search may keep asking the Rejestr Urbanistyczny, and how many requests in a row
+    # may fail (5xx, timeout) before it stops. Zoning then stays "unknown" for that run (`sources/ru.py`).
+    ru_budget_s: float = Field(default=35 * 60, gt=0)
+    ru_max_consecutive_failures: int = Field(default=15, ge=1)
     # Where users reach the app, e.g. https://dclh.example (no trailing slash). Setting it switches on the
     # Claude connector (MCP server and OAuth endpoints, PLAN.md "Claude connector"); empty leaves it off.
     public_url: str | None = None
