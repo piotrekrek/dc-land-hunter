@@ -913,7 +913,8 @@ export interface components {
         };
         /**
          * ConnectionTiming
-         * @description Indicative connection timing (grid expert meeting, 07.12.2026): conditions in days, build in months.
+         * @description Indicative connection timing (expert meetings 07.12 and 10.12.2026): conditions in days, the rest
+         *     in months. Lead times are the same for 110 kV (DSO) and 220/400 kV (PSE).
          */
         ConnectionTiming: {
             /**
@@ -931,6 +932,31 @@ export interface components {
              * @default 12
              */
             build_months_max: number;
+            /**
+             * Design Permits Months
+             * @default 12
+             */
+            design_permits_months: number;
+            /**
+             * Mpzp Change Months Max
+             * @default 36
+             */
+            mpzp_change_months_max: number;
+            /**
+             * Transformer Lead Months
+             * @default 24
+             */
+            transformer_lead_months: number;
+            /**
+             * Cable Lead Months
+             * @default 18
+             */
+            cable_lead_months: number;
+            /**
+             * Switchgear Lead Months
+             * @default 18
+             */
+            switchgear_lead_months: number;
         };
         /** ConnectivityParams */
         ConnectivityParams: {
@@ -1938,7 +1964,12 @@ export interface components {
              * @default {
              *       "conditions_days": 150,
              *       "build_months_min": 6,
-             *       "build_months_max": 12
+             *       "build_months_max": 12,
+             *       "design_permits_months": 12,
+             *       "mpzp_change_months_max": 36,
+             *       "transformer_lead_months": 24,
+             *       "cable_lead_months": 18,
+             *       "switchgear_lead_months": 18
              *     }
              */
             connection_timing: components["schemas"]["ConnectionTiming"];

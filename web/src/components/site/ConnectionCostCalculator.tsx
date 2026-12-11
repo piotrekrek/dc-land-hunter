@@ -96,14 +96,36 @@ export function ConnectionCostCalculator({
           <dd className="text-right" data-testid="timing-conditions">
             ok. {formatNumber(timing.conditionsDays, 0)} dni
           </dd>
+          <dt>Projekt i pozwolenia (równolegle ze sprzętem)</dt>
+          <dd className="text-right" data-testid="timing-design">
+            ok. {formatNumber(timing.designPermitsMonths, 0)} mies.
+          </dd>
+          <dt>Dostawa: transformator</dt>
+          <dd className="text-right" data-testid="timing-transformer">
+            ok. {formatNumber(timing.transformerLeadMonths, 0)} mies.
+          </dd>
+          <dt>Dostawa: kabel</dt>
+          <dd className="text-right" data-testid="timing-cable">
+            ok. {formatNumber(timing.cableLeadMonths, 0)} mies.
+          </dd>
+          <dt>Dostawa: rozdzielnica</dt>
+          <dd className="text-right" data-testid="timing-switchgear">
+            ok. {formatNumber(timing.switchgearLeadMonths, 0)} mies.
+          </dd>
+          <dt>Zmiana MPZP (jeśli potrzebna)</dt>
+          <dd className="text-right" data-testid="timing-mpzp">
+            do {formatNumber(timing.mpzpChangeMonthsMax, 0)} mies.
+          </dd>
           <dt>Budowa przyłącza</dt>
           <dd className="text-right" data-testid="timing-build">
             {formatNumber(timing.buildMonthsMin, 0)}–{formatNumber(timing.buildMonthsMax, 0)} mies.
           </dd>
         </dl>
         <p className="mt-2 text-xs text-muted-foreground">
-          Najdłużej trwają zwykle pozwolenia i planowanie; dłuższa trasa linii lub kabla dodaje kilka miesięcy. To nie
-          jest termin przyłączenia.
+          Projekt i pozwolenia idą równolegle z zamówieniem sprzętu; ścieżką krytyczną jest zwykle transformator (ok.{" "}
+          {formatNumber(timing.transformerLeadMonths, 0)} mies.), więc od warunków do zasilania mija zwykle ponad 2 lata.
+          Zmiana MPZP dodaje do 3 lat. Terminy są takie same dla sieci 110 kV (OSD) i 220/400 kV (PSE); dłuższa trasa
+          dodaje kilka miesięcy. To nie jest termin przyłączenia.
         </p>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">

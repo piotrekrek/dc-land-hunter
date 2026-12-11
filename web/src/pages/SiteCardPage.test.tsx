@@ -257,7 +257,13 @@ describe("SiteCardPage", () => {
     expect(within(timing).getByText("orientacyjnie, wymaga weryfikacji")).toBeInTheDocument();
     expect(within(timing).getByTestId("timing-conditions")).toHaveTextContent(/ok\. 150 dni/);
     expect(within(timing).getByTestId("timing-build")).toHaveTextContent("6–12 mies.");
-    expect(timing).toHaveTextContent(/pozwolenia i planowanie/);
+    expect(within(timing).getByTestId("timing-design")).toHaveTextContent("ok. 12 mies.");
+    expect(within(timing).getByTestId("timing-transformer")).toHaveTextContent("ok. 24 mies.");
+    expect(within(timing).getByTestId("timing-cable")).toHaveTextContent("ok. 18 mies.");
+    expect(within(timing).getByTestId("timing-switchgear")).toHaveTextContent("ok. 18 mies.");
+    expect(within(timing).getByTestId("timing-mpzp")).toHaveTextContent("do 36 mies.");
+    expect(timing).toHaveTextContent(/ścieżką krytyczną jest zwykle transformator/);
+    expect(timing).toHaveTextContent(/110 kV \(OSD\) i 220\/400 kV \(PSE\)/);
     expect(timing).toHaveTextContent(/nie\s+jest termin/);
   });
 

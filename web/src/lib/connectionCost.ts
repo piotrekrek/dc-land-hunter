@@ -30,17 +30,27 @@ export const DEFAULT_CONNECTION_RULES: ConnectionRules = {
   cablePlnPerKm: 6_700_000,
 };
 
-/** Indicative connection timing (grid expert meeting, 07.12.2026). Same as `connection_timing` in scoring.yaml. */
+/** Indicative connection timing (grid expert meetings 07.12 and 10.12.2026). Same as `connection_timing` in scoring.yaml. */
 export interface ConnectionTiming {
   conditionsDays: number;
   buildMonthsMin: number;
   buildMonthsMax: number;
+  designPermitsMonths: number;
+  mpzpChangeMonthsMax: number;
+  transformerLeadMonths: number;
+  cableLeadMonths: number;
+  switchgearLeadMonths: number;
 }
 
 export const DEFAULT_CONNECTION_TIMING: ConnectionTiming = {
   conditionsDays: 150,
   buildMonthsMin: 6,
   buildMonthsMax: 12,
+  designPermitsMonths: 12,
+  mpzpChangeMonthsMax: 36,
+  transformerLeadMonths: 24,
+  cableLeadMonths: 18,
+  switchgearLeadMonths: 18,
 };
 
 export interface ConnectionCost {

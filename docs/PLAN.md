@@ -1793,17 +1793,17 @@ Scale 1–5 (effort: 1 = little work; feasibility: 5 = data fully available).
 
 | # | Item | Impact | Effort | Feasibility | Class |
 |---|---|---|---|---|---|
-| D1 | Realistic connection timing | 4 | 1 | 5 | Must have |
+| D1 | Realistic connection timing (done 11.12.2026) | 4 | 1 | 5 | Must have |
 | D2 | Grid path by project size (DSO vs PSE), 200–300 MW profile | 5 | 3 | 4 | Must have |
 | D3 | Time to power, v1 (year range per scenario) | 5 | 3 | 2 | Must have (v1 only) |
-| D4 | Closed PSE switchyard: shared bays | 1 | 1 | 5 | Nice to have (ship with D1) |
+| D4 | Closed PSE switchyard: shared bays (done 11.12.2026) | 1 | 1 | 5 | Nice to have (ship with D1) |
 | D5 | Tier backup: second independent station | 3 | 1 | 3 | Nice to have |
 | D6 | PSE station attractiveness | 3 | 2–3 | 2 | Nice to have (RES and hand table) / Future (bays) |
 | D7 | Line description in the map popup | 1 | 2 | 1 | Future |
 
 Order: D1 with D4 in one small PR, then D2, then D3. D3 waits for the expert's thresholds (Tuesday 15.12).
 
-### D1 (must, S): realistic connection timing
+### D1 (must, S): realistic connection timing (done 11.12.2026)
 
 Today the card's "Harmonogram" (`connection_timing`: conditions 150 days, build 6–12 months, from C1) understates
 the path: the build months are only physical work.
@@ -1842,7 +1842,7 @@ Goal: "najwcześniej zasilanie: ok. 2029–2030" on the card and a list filter/s
   a reason to fill power evidence for the shortlist.
 - Success measure (CPO): in Q1 2027, three sites with a "start budowy do 2028" estimate confirmed by the expert.
 
-### D4 (nice, S; with D1): closed PSE switchyard
+### D4 (nice, S; with D1): closed PSE switchyard (done 11.12.2026, penalty lowered 15 to 5; rescore pending)
 
 - `closed_switchyard_penalty` 15: lower it or turn the item into "Do weryfikacji: współdzielenie pola w stacji
   PSE" (owner's call; 142 sites, 2 with score ≥ 60, so rankings barely move). Card text names bay sharing.
