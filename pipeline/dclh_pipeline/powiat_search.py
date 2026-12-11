@@ -13,7 +13,7 @@ import tempfile
 import time
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,7 @@ from dclh_pipeline.config import load_scoring, load_sources
 from dclh_pipeline.db.models import JobRow, SearchRunRow
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.layers import (
+    STEP_ZONING,
     build_site_layers,
     load_area_layers,
     load_industrial,
@@ -35,11 +36,12 @@ from dclh_pipeline.layers import (
     zoning_sampler,
 )
 from dclh_pipeline.response_cache import ResponseCache
-from dclh_pipeline.search import SearchResult, run_search
+from dclh_pipeline.search import SearchDeadlineError, SearchResult, run_search
 from dclh_pipeline.settings import Settings, get_settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
 from dclh_pipeline.sources.egib import EgibConnector
 from dclh_pipeline.sources.prg import PrgConnector
+from dclh_pipeline.sources.ru import RuBudget
 
 WARSAW = ZoneInfo("Europe/Warsaw")
 # Answers are reused this long, so a monthly refresh reads last month's downloads instead of asking again.
@@ -83,9 +85,27 @@ class PowiatSearch:
     seconds: float
     cache_hits: int = 0  # answers served from the response cache, and requests that went out
     cache_misses: int = 0
+    ru: dict[str, Any] = field(default_factory=dict)  # `RuBudget.report()`: what the RU service cost this run
 
 
-def search_powiat(teryt: str, settings: Settings | None = None) -> PowiatSearch:
+class _StepTimer:
+    """A `StepReporter` that times each area-layer step, so the run summary shows where a slow night went."""
+
+    def __init__(self) -> None:
+        self.seconds: dict[str, float] = {}
+        self._started = 0.0
+
+    def start(self, key: str) -> None:
+        self._started = time.monotonic()
+
+    def finish(self, key: str, *, ok: bool, result: Any = None, error: str | None = None) -> None:
+        name = "area_ru" if key == STEP_ZONING else f"area_{key}"
+        self.seconds[name] = time.monotonic() - self._started
+
+
+def search_powiat(
+    teryt: str, settings: Settings | None = None, *, not_after: datetime | None = None
+) -> PowiatSearch:
     """Search one powiat. Needs saved `prg`, `osm_power` and `gdos` snapshots. Does not write to the DB.
 
     DSO capacity and the PSE lists are used when a good snapshot exists (`grid_capacity.py`).
@@ -96,12 +116,20 @@ def search_powiat(teryt: str, settings: Settings | None = None) -> PowiatSearch:
     the flood, mining and housing filters would silently not apply and zoning would read "unknown", and the
     nightly planner retries the powiat later. KIMPZP is asked per kept site; a gmina server that does not
     answer leaves that point without a plan.
+
+    The RU requests have a budget (`Settings.ru_budget_s`, never beyond `not_after`): when the service is
+    slow or down the search carries on without the RU layers and zoning reads "unknown". With `not_after` the
+    search raises `SearchDeadlineError` between steps once that time has passed; it has written nothing then.
     """
     started = time.monotonic()
     settings = settings or get_settings()
     if settings.contact_email.endswith(".invalid"):
         raise ValueError("set DCLH_CONTACT_EMAIL first (it goes into the User-Agent)")
     make_room(settings)
+
+    def should_stop() -> bool:
+        return not_after is not None and datetime.now(UTC) >= not_after
+
     config = load_sources()
     cfg = load_scoring()
     store = SnapshotStore(settings.raw_dir)
@@ -110,6 +138,13 @@ def search_powiat(teryt: str, settings: Settings | None = None) -> PowiatSearch:
     unit = powiat_unit(static, teryt)
     area = unit.geometry
     industrial = load_industrial(static, area)
+    if should_stop():
+        raise SearchDeadlineError("area layers")
+    ru_seconds = settings.ru_budget_s
+    if not_after is not None:
+        ru_seconds = min(ru_seconds, max(0.0, (not_after - datetime.now(UTC)).total_seconds()))
+    ru_budget = RuBudget(ru_seconds, settings.ru_max_consecutive_failures)
+    timer = _StepTimer()
 
     cache = ResponseCache(settings.data_dir / "http-cache", SEARCH_CACHE_TTL)
     with PoliteClient(
@@ -120,8 +155,20 @@ def search_powiat(teryt: str, settings: Settings | None = None) -> PowiatSearch:
         cache=cache,
     ) as client:
         area_layers = load_area_layers(
-            client, config, store, tuple(area.bounds), teryt, powiat_area=area, strict=True
+            client,
+            config,
+            store,
+            tuple(area.bounds),
+            teryt,
+            powiat_area=area,
+            reporter=timer,
+            strict=True,
+            ru_budget=ru_budget,
         )
+        if ru_budget.exhausted:
+            log.warning("powiat %s searched without RU zoning: %s", teryt, ru_budget.report())
+        if should_stop():
+            raise SearchDeadlineError("parcels")
 
         def fetch_parcels(tiles):  # type: ignore[no-untyped-def]
             connector = EgibConnector(config.get("egib"), bboxes=tiles)
@@ -135,7 +182,9 @@ def search_powiat(teryt: str, settings: Settings | None = None) -> PowiatSearch:
             parcels_as_of=None,
             sample_zoning=zoning_sampler(client, config, store),
             sample_soil=soil_sampler(client, config, store, cfg),
+            should_stop=should_stop,
         )
+    result.report.seconds.update(timer.seconds)
     return PowiatSearch(
         teryt=str(unit["teryt"]),
         name=str(unit["name"]),
@@ -144,6 +193,7 @@ def search_powiat(teryt: str, settings: Settings | None = None) -> PowiatSearch:
         seconds=time.monotonic() - started,
         cache_hits=cache.hits,
         cache_misses=cache.misses,
+        ru=ru_budget.report(),
     )
 
 
@@ -221,10 +271,16 @@ def next_window_end(now: datetime, hour: int) -> datetime:
     return end.astimezone(UTC)
 
 
+def not_after_of(payload: Mapping[str, Any]) -> datetime | None:
+    """A job's `not_after` deadline, or None for a job without one."""
+    not_after = payload.get("not_after")
+    return None if not_after is None else datetime.fromisoformat(str(not_after))
+
+
 def window_closed(payload: Mapping[str, Any], now: datetime) -> bool:
     """True when a job's `not_after` deadline has passed. A job without one always runs."""
-    not_after = payload.get("not_after")
-    return not_after is not None and now >= datetime.fromisoformat(str(not_after))
+    deadline = not_after_of(payload)
+    return deadline is not None and now >= deadline
 
 
 def powiats_from_prg(snapshot: Snapshot) -> list[str]:

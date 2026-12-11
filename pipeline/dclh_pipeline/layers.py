@@ -15,6 +15,7 @@ never as "fine".
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -73,13 +74,20 @@ from dclh_pipeline.sources.osm_res import pv_farm_layer, read_res, res_cluster_l
 from dclh_pipeline.sources.prg import PrgConnector, big_city_layer
 from dclh_pipeline.sources.psi import load_psi_layer
 from dclh_pipeline.sources.ru import (
+    RuBudget,
+    RuBudgetExhaustedError,
     RuMpzpConnector,
     RuOuzConnector,
     RuPlanActConnector,
     RuPlanOgolnyConnector,
     load_plan_register,
 )
+from dclh_pipeline.sources.ru import (
+    tiles as ru_tiles,
+)
 from dclh_pipeline.sources.uke import telecom_node_layer
+
+log = logging.getLogger(__name__)
 
 # Area steps, in the order they run. Keys are what a reporter and the check page see.
 ROAD_MARGIN_M = 3_000.0  # how far beyond a check's window a road still counts as "the nearest one"
@@ -249,6 +257,7 @@ def load_area_layers(
     reporter: StepReporter | None = None,
     strict: bool = True,
     clip: BBox | None = None,
+    ru_budget: RuBudget | None = None,
 ) -> AreaLayers:
     """Download the area layers for `bbox`. BDOT10k is one zip per powiat; `clip` cuts its frames to a box.
 
@@ -256,6 +265,9 @@ def load_area_layers(
     (`bdot10k`) and RU plans (`ru`: MPZP outlines and plan ogólny zones) are downloaded now. With
     `strict` a failed download raises: without them the flood, mining and housing filters would
     silently not apply and zoning would read "unknown".
+
+    `ru_budget` caps the RU requests. When it runs out the RU layers are left out (zoning reads "unknown", as
+    for a place with no plan) instead of failing the search; `ru_budget.report()` says what happened.
     """
     reporter = reporter or NullReporter()
     flood = flood_02 = housing = forest = roads = None
@@ -333,7 +345,12 @@ def load_area_layers(
         done({"housing": housing, "forest": forest, "roads": roads})
 
     with _step(reporter, STEP_ZONING, strict) as done:
-        zoning, plan_ogolny = ru_zoning_layers(config, client, store, bbox)
+        try:
+            zoning, plan_ogolny = ru_zoning_layers(config, client, store, bbox, budget=ru_budget)
+        except RuBudgetExhaustedError as exc:
+            # All four RU layers or none: a plan layer built from some of them would read "no plan here" for
+            # the tiles that were never fetched, which is not the same as "unknown".
+            log.warning("RU zoning left out, every site's zoning stays unknown: %s", exc)
         done(zoning)
 
     return AreaLayers(
@@ -349,7 +366,12 @@ def load_area_layers(
 
 
 def ru_zoning_layers(
-    config: SourcesConfig, client: PoliteClient, store: SnapshotStore, bbox: BBox
+    config: SourcesConfig,
+    client: PoliteClient,
+    store: SnapshotStore,
+    bbox: BBox,
+    *,
+    budget: RuBudget | None = None,
 ) -> tuple[tuple[ZoningLayer, ...], PlanOgolnyLayer]:
     """The RU zoning layers of one bbox, in order of precedence: MPZP procedures, then plan ogólny zones; and
     the plan ogólny layer (OUZ, plan acts, zone parameters) built from the same tables.
@@ -357,9 +379,14 @@ def ru_zoning_layers(
     An MPZP outline in force has no designations, so it does not decide the zoning (KIMPZP does, ahead of
     these layers). Plan ogólny drafts count only as a procedure for a strefa gospodarcza
     (`plan_ogolny_kind`).
+
+    Raises `RuBudgetExhaustedError` when `budget` runs out; nothing is returned or saved as complete then.
     """
-    mpzp = RuMpzpConnector(config.get("ru"), bbox=bbox)
-    pog = RuPlanOgolnyConnector(config.get("ru"), bbox=bbox)
+    spec = config.get("ru")
+    if budget is not None:
+        budget.tiles_total += 4 * len(ru_tiles(bbox))  # four layers, each asked tile by tile
+    mpzp = RuMpzpConnector(spec, bbox=bbox, budget=budget)
+    pog = RuPlanOgolnyConnector(spec, bbox=bbox, budget=budget)
     layers = []
     tables: dict[str, gpd.GeoDataFrame] = {}
     as_of: datetime | None = None
@@ -378,8 +405,8 @@ def ru_zoning_layers(
         zones = tuple((k, g) for k, g in zip(kinds, table.geometry, strict=True) if k is not None)
         layers.append(ZoningLayer("ru", snapshot.fetched_at, zones))
     for extra in (
-        RuOuzConnector(config.get("ru"), bbox=bbox),
-        RuPlanActConnector(config.get("ru"), bbox=bbox),
+        RuOuzConnector(spec, bbox=bbox, budget=budget),
+        RuPlanActConnector(spec, bbox=bbox, budget=budget),
     ):
         snapshot = extra.fetch(client, store)
         tables[extra.layer] = extra.parse(snapshot)

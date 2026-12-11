@@ -27,6 +27,7 @@ from dclh_pipeline.powiat_search import (
     PowiatSearch,
     merge_priority,
     next_window_end,
+    not_after_of,
     pick_powiats,
     powiats_from_prg,
     powiats_outside_aoi,
@@ -37,6 +38,7 @@ from dclh_pipeline.powiat_search import (
 )
 from dclh_pipeline.rcn_import import import_powiat
 from dclh_pipeline.scoring.run import write_sites
+from dclh_pipeline.search import SearchDeadlineError
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
 
@@ -90,7 +92,13 @@ def _job_search(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
     if window_closed(payload, now):
         return {"powiat": teryt, "skipped": "after the night window closed"}
     try:
-        found = search_powiat(teryt)
+        found = search_powiat(teryt, not_after=not_after_of(payload))
+    except SearchDeadlineError as exc:
+        # The window closed mid-search. Nothing was written. Like a job that never started, this is not an
+        # attempt: the powiat keeps its place and the planner offers it again, rather than a half-informed
+        # score replacing the stored one.
+        log.warning("search of powiat %s stopped: %s", teryt, exc)
+        return {"powiat": teryt, "skipped": "after the night window closed", "stopped_before": exc.step}
     except MemoryError:
         # The host, not the powiat, is the problem (a long-lived worker keeps what its last search used).
         # Do not count it as an attempt: the planner would send the powiat to the back of the queue. Queue the
@@ -137,6 +145,8 @@ def search_summary(found: PowiatSearch, sites: int) -> dict[str, Any]:
         "seconds": round(found.seconds, 1),
         "step_seconds": {step: round(sec, 1) for step, sec in report.seconds.items()},
         "cache": {"hits": found.cache_hits, "misses": found.cache_misses},
+        "ru_budget_exhausted": bool(found.ru.get("exhausted", False)),
+        "ru": found.ru,
     }
 
 

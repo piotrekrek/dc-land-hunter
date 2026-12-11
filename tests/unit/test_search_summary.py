@@ -32,6 +32,8 @@ def test_summary_has_steps_and_cache() -> None:
         "seconds": 3700.3,
         "step_seconds": {"seed": 1.0, "parcels": 3600.3, "score": 95.0},
         "cache": {"hits": 900, "misses": 300},
+        "ru_budget_exhausted": False,
+        "ru": {},
     }
 
 

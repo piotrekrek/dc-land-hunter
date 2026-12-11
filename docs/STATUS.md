@@ -1,5 +1,28 @@
 # Status
 
+## One slow service can no longer eat the night window: RU budget and deadline checks (11.12.2026)
+
+- **What happened:** night of 11.12.2026, jobs 1578–1580 succeeded but 1580 (powiat gostyniński, 1404) took 3 h 53 min:
+  the Rejestr Urbanistyczny WFS answered 504 for most of 02:40–04:40 UTC and its fetch took about 2 h 45 min. Jobs
+  1581–1585 were skipped ("after the night window closed"). The RU step was also missing from `step_seconds`.
+- **RU budget:** `RuBudget` (`sources/ru.py`) caps the RU requests of one powiat search: `DCLH_RU_BUDGET_S` (default
+  2100 s, never beyond the job's `not_after`) and `DCLH_RU_MAX_CONSECUTIVE_FAILURES` (default 15 failed requests in a
+  row: 5xx or timeout; a 400 on a broken feature does not count). When it runs out, the search carries on without
+  the RU layers (all four or none, so a half-fetched plan never reads as "no plan"): zoning is `unknown`, as for a
+  place with no plan, and KIMPZP still answers per site. Pages already answered stay in the response cache, so the
+  powiat's next run resumes instead of starting over. WARNING in the log; the run summary has
+  `ru_budget_exhausted` and `ru` (reason, seconds, requests, failures, `tiles_fetched`, `tiles_skipped`).
+- **Timing:** `step_seconds` now also has `area_flood`, `area_mining`, `area_bdot10k` and `area_ru`.
+- **Deadline during a job:** `search_powiat(not_after=…)` checks the window after the static and area layers, after
+  the parcels (before clustering and scoring) and before KIMPZP/KIUG sampling. Past it, the job ends with
+  `skipped: "after the night window closed"` and `stopped_before: <step>`, writes nothing and records no attempt,
+  so the planner offers the powiat again. Finishing without KIMPZP/KIUG would have replaced stored sites with
+  worse ones.
+- **Not covered:** a single request can still run for `timeout_s` × retries (several minutes) past a deadline, and
+  the EGIB parcel download is not interruptible mid-way (checked only after it). A powiat that is stopped every
+  night keeps its place at the front of the queue.
+- **Tests:** `test_ru_budget.py`, `test_search_window.py`, three cases in `test_search.py`.
+
 ## Nightly search stalled 27.11–10.12.2026: OSM parse kept on disk (10.12.2026)
 
 - **What happened:** from 27.11 to 10.12 the nightly planner ran 120 powiat searches and 109 failed: 96 at the disk
