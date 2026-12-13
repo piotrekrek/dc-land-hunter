@@ -34,7 +34,7 @@ grid:
   two_independent_110_lines_within_km: 3     # N-1 bonus
   node_220_400_km_bonus: 25                  # required-ish when estimated MW > large_campus_mw
   planned_pse_load_station_km_bonus: 25
-  closed_switchyard_penalty: 15
+  closed_switchyard_penalty: 5     # was 15; the expert (10.12.2026): PSE shares bays, a closed list is not a dead end
   published_gpz_headroom_bonus: 5            # DSO load-capacity tables (Tauron per GPZ, Energa per 110 kV group; Enea MV/LV only), signal only
   pse_odb_nearby_km: 15                      # demand signal, shown, small bonus
   powered_brownfield_bonus: 15
@@ -152,6 +152,13 @@ connection_timing:
   conditions_days: 150      # high-voltage connection conditions (PSE or DSO alike)
   build_months_min: 6
   build_months_max: 12
+  # Grid expert meeting of 10.12.2026: lead times are the same for 110 kV (DSO) and 220/400 kV (PSE). Design and
+  # permits run in parallel with the equipment orders; the transformer is usually the critical path. Not verified.
+  design_permits_months: 12
+  mpzp_change_months_max: 36    # a zoning (MPZP) change adds up to this much
+  transformer_lead_months: 24
+  cable_lead_months: 18
+  switchgear_lead_months: 18
 
 # RTB evidence export (rtb.py): thresholds of the proposed workstream status (green / yellow / red). Not scoring.
 rtb:

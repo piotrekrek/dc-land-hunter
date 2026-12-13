@@ -188,6 +188,12 @@ def test_large_campus_needs_a_node() -> None:
     assert "poważna słabość" in item(big_without, "grid_node").explanation_pl
 
 
+def test_closed_switchyard_penalty_is_small_and_names_bay_sharing() -> None:
+    assert CFG.grid.closed_switchyard_penalty == 5
+    closed = score_site(full_features(closed_switchyard_nearby=F(True)), CFG)
+    assert "współdzieli pola" in item(closed, "grid_closed").explanation_pl
+
+
 def test_closed_switchyard_is_a_penalty() -> None:
     clean = score_site(full_features(), CFG)
     closed = score_site(full_features(closed_switchyard_nearby=F(True)), CFG)

@@ -84,15 +84,28 @@ def test_python_timing_equals_the_web_timing() -> None:
         "conditionsDays": t.conditions_days,
         "buildMonthsMin": t.build_months_min,
         "buildMonthsMax": t.build_months_max,
+        "designPermitsMonths": t.design_permits_months,
+        "mpzpChangeMonthsMax": t.mpzp_change_months_max,
+        "transformerLeadMonths": t.transformer_lead_months,
+        "cableLeadMonths": t.cable_lead_months,
+        "switchgearLeadMonths": t.switchgear_lead_months,
     }
     assert (t.conditions_days, t.build_months_min, t.build_months_max) == (150, 6, 12)
+    assert (t.design_permits_months, t.mpzp_change_months_max) == (12, 36)
+    assert (t.transformer_lead_months, t.cable_lead_months, t.switchgear_lead_months) == (24, 18, 18)
 
 
 async def test_timing_is_in_every_answer(mcp: Any) -> None:  # noqa: F811
     out = (await call(mcp, "connection_costs", mw=60))["timing"]
     assert (out["conditions_days"], out["build_months_min"], out["build_months_max"]) == (150, 6, 12)
     assert out["label"] == "orientacyjnie, wymaga weryfikacji"
-    assert "pozwolenia" in out["note"] and "nie jest termin" in out["note"]
+    assert (out["design_permits_months"], out["mpzp_change_months_max"]) == (12, 36)
+    assert (out["transformer_lead_months"], out["cable_lead_months"], out["switchgear_lead_months"]) == (
+        24,
+        18,
+        18,
+    )
+    assert "transformator" in out["note"] and "nie jest termin" in out["note"] and "PSE" in out["note"]
     assert out["confidence"] == "estimated" and out["source_id"] and out["as_of"] == "2026-12-07"
 
 
