@@ -20,6 +20,7 @@ from dclh_pipeline.sources.ru import (
     RuBudgetExhaustedError,
     RuMpzpConnector,
     RuPlanOgolnyConnector,
+    RuServiceError,
     tiles,
 )
 
@@ -249,10 +250,54 @@ def test_a_search_goes_on_without_zoning_when_the_ru_budget_runs_out(patched: py
     assert ("finish", "zoning", True) in recorder.events
 
 
-def test_any_other_ru_failure_still_fails_a_search(patched: pytest.MonkeyPatch) -> None:  # noqa: F811
+def test_a_service_error_leaves_ru_out_and_says_why(patched: pytest.MonkeyPatch) -> None:  # noqa: F811
+    # 12.12.2026: three powiat searches failed on one refused RU tile each.
+    def refused(*args: object, **kwargs: object) -> None:
+        raise RuServiceError("RU: the server refused 10 features of app-mpzp:AktPlanowaniaPrzestrzennego")
+
+    patched.setattr(layers, "ru_zoning_layers", refused)
+    budget = RuBudget(1e9, 15)
+    area, recorder = _area(refused, budget)
+    assert area.zoning == () and area.plan_ogolny is None
+    assert area.flood is not None and area.housing is not None
+    assert ("finish", "zoning", True) in recorder.events
+    report = budget.report()
+    assert report["exhausted"] is True
+    assert "service error" in str(report["reason"]) and "refused 10 features" in str(report["reason"])
+
+
+def test_a_budget_reason_is_not_overwritten_by_a_later_give_up() -> None:
+    budget = RuBudget(0, 15)
+    with pytest.raises(RuBudgetExhaustedError):
+        budget.check()
+    budget.give_up("service error: whatever")
+    assert budget.reason is not None and "time budget" in budget.reason
+
+
+def test_a_service_error_without_a_budget_also_leaves_ru_out(patched: pytest.MonkeyPatch) -> None:  # noqa: F811
+    def refused(*args: object, **kwargs: object) -> None:
+        raise RuServiceError("RU: got 3 of 9 features; the response is incomplete")
+
+    patched.setattr(layers, "ru_zoning_layers", refused)
+    recorder = Recorder()
+    config: Any = SimpleNamespace(get=lambda name: name)
+    area = layers.load_area_layers(
+        object(),  # type: ignore[arg-type]
+        config,
+        FakeStore(),  # type: ignore[arg-type]
+        LAYERS_BBOX,
+        "1421",
+        powiat_area=POWIAT,
+        reporter=recorder,
+        strict=True,
+    )
+    assert area.zoning == () and area.plan_ogolny is None
+
+
+def test_an_error_in_our_own_code_still_fails_a_search(patched: pytest.MonkeyPatch) -> None:  # noqa: F811
     def broken(*args: object, **kwargs: object) -> None:
-        raise ValueError("RU: the response is incomplete")
+        raise ValueError("RU app-mpzp: fields ['status_href'] not found")
 
     patched.setattr(layers, "ru_zoning_layers", broken)
-    with pytest.raises(ValueError, match="incomplete"):
+    with pytest.raises(ValueError, match="not found"):
         _area(broken, RuBudget(1e9, 15))

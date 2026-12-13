@@ -80,6 +80,7 @@ from dclh_pipeline.sources.ru import (
     RuOuzConnector,
     RuPlanActConnector,
     RuPlanOgolnyConnector,
+    RuServiceError,
     load_plan_register,
 )
 from dclh_pipeline.sources.ru import (
@@ -347,9 +348,11 @@ def load_area_layers(
     with _step(reporter, STEP_ZONING, strict) as done:
         try:
             zoning, plan_ogolny = ru_zoning_layers(config, client, store, bbox, budget=ru_budget)
-        except RuBudgetExhaustedError as exc:
+        except (RuBudgetExhaustedError, RuServiceError) as exc:
             # All four RU layers or none: a plan layer built from some of them would read "no plan here" for
             # the tiles that were never fetched, which is not the same as "unknown".
+            if ru_budget is not None:
+                ru_budget.give_up(f"service error: {exc}")
             log.warning("RU zoning left out, every site's zoning stays unknown: %s", exc)
         done(zoning)
 
@@ -380,7 +383,8 @@ def ru_zoning_layers(
     these layers). Plan ogólny drafts count only as a procedure for a strefa gospodarcza
     (`plan_ogolny_kind`).
 
-    Raises `RuBudgetExhaustedError` when `budget` runs out; nothing is returned or saved as complete then.
+    Raises `RuBudgetExhaustedError` when `budget` runs out and `RuServiceError` when the service gives no
+    usable answer for part of the area; nothing is returned or saved as complete then.
     """
     spec = config.get("ru")
     if budget is not None:

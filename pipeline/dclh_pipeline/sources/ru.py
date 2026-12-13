@@ -63,6 +63,13 @@ TILE_M = 30_000.0
 _ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 
+class RuServiceError(ValueError):
+    """The RU service gave no usable answer for part of the area (a refused or failing tile, an exception
+    report, an incomplete list), so the layer cannot be built complete. A search then leaves RU out, as when
+    the budget runs out, instead of failing: on 12.12.2026 three powiat searches failed on one refused
+    tile each. Errors that point at our own code (a missing field, a wrong layer) stay plain `ValueError`."""
+
+
 class RuBudgetExhaustedError(RuntimeError):
     """The RU service used up its time budget or kept failing, so no more requests are sent to it."""
 
@@ -116,6 +123,11 @@ class RuBudget:
             self.failures += 1
             self.consecutive_failures += 1
 
+    def give_up(self, reason: str) -> None:
+        """Stop asking RU for another reason than time or failures in a row (`RuServiceError`)."""
+        if self.reason is None:
+            self.reason = reason
+
     def report(self) -> dict[str, object]:
         """What the run summary keeps."""
         return {
@@ -138,7 +150,7 @@ def _counts(body: bytes) -> tuple[int, int]:
     """(numberMatched, numberReturned) of one answer."""
     m = _NUMBER_MATCHED.search(body[:4000])
     if m is None or m.group(1) == b"unknown":
-        raise ValueError("RU: the response has no numberMatched; cannot check it is complete")
+        raise RuServiceError("RU: the response has no numberMatched; cannot check it is complete")
     r = _NUMBER_RETURNED.search(body[:4000])
     return int(m.group(1)), int(r.group(1)) if r else 0
 
@@ -233,16 +245,16 @@ class _RuWfs(Source):
                         else:
                             keep(one)
                     if matched is None or len(skipped) > MAX_SKIPPED:
-                        raise ValueError(
+                        raise RuServiceError(
                             f"RU: the server refused {len(skipped)} features of {self.layer} for bbox {tile}"
                         )
                     start += self.page_size
                     if start >= matched:
                         break
                 else:
-                    raise ValueError(f"RU: more than {MAX_PAGES} pages of {self.layer} for bbox {tile}")
+                    raise RuServiceError(f"RU: more than {MAX_PAGES} pages of {self.layer} for bbox {tile}")
                 if matched is None or tile_got + skipped_here < matched:
-                    raise ValueError(
+                    raise RuServiceError(
                         f"RU: got {tile_got} of {matched} features of {self.layer} in tile {tile_no}; "
                         "the response is incomplete"
                     )
@@ -280,7 +292,7 @@ class _RuWfs(Source):
         resp.raise_for_status()
         body = _TIMESTAMP.sub(b"", resp.content, count=1)
         if b"ExceptionReport" in body[:2000]:
-            raise ValueError(f"RU WFS returned an exception: {body[:500]!r}")
+            raise RuServiceError(f"RU WFS returned an exception: {body[:500]!r}")
         return body
 
     def parse(self, snapshot: Snapshot) -> gpd.GeoDataFrame:
@@ -459,7 +471,9 @@ class RuActRegisterConnector(Source):
                         acts.update(_act_rows(one))
                 start += PAGE_SIZE
                 if matched is None:
-                    raise ValueError(f"RU: no answer for plan acts in tile {tile}; the list is incomplete")
+                    raise RuServiceError(
+                        f"RU: no answer for plan acts in tile {tile}; the list is incomplete"
+                    )
                 if start >= matched:
                     break
         hits = self._get(
@@ -468,10 +482,10 @@ class RuActRegisterConnector(Source):
              "resultType": "hits"},
         )  # fmt: skip
         if hits is None:
-            raise ValueError("RU: no nationwide count of plan acts; cannot check the list is complete")
+            raise RuServiceError("RU: no nationwide count of plan acts; cannot check the list is complete")
         total = _counts(hits)[0]
         if total - len(acts) > MAX_ACTS_SKIPPED:
-            raise ValueError(f"RU: got {len(acts)} of {total} plan acts; the list is incomplete")
+            raise RuServiceError(f"RU: got {len(acts)} of {total} plan acts; the list is incomplete")
         if len(acts) < total:
             log.warning(
                 "RU: got %d of %d plan acts; the gminas of the rest read as planless", len(acts), total
@@ -491,7 +505,7 @@ class RuActRegisterConnector(Source):
             return None
         resp.raise_for_status()
         if b"ExceptionReport" in resp.content[:2000]:
-            raise ValueError(f"RU WFS returned an exception: {resp.content[:500]!r}")
+            raise RuServiceError(f"RU WFS returned an exception: {resp.content[:500]!r}")
         return resp.content
 
     def parse(self, snapshot: Snapshot) -> pd.DataFrame:
