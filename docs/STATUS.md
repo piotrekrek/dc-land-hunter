@@ -17,6 +17,7 @@
   with score 60+). It reaches them only through `dclh rescore-all` (RUNBOOK, dry run first, backup, owner's yes) or
   their next powiat search. Nothing was run. The timing change needs no rescore.
 - **Tests:** web needed no DB; the DB-backed tests (incl. `test_mcp_mount`) skip or fail locally without Postgres.
+
 ## One slow service can no longer eat the night window: RU budget and deadline checks (11.12.2026)
 
 - **What happened:** night of 11.12.2026, jobs 1578–1580 succeeded but 1580 (powiat gostyniński, 1404) took 3 h 53 min:
