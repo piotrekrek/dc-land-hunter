@@ -27,7 +27,9 @@ import logging
 import math
 import re
 import tempfile
+import time
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
@@ -59,6 +61,73 @@ MAX_SKIPPED = (
 TILE_M = 30_000.0
 # A fixed member date, so identical pages make an identical zip and the store keeps one object.
 _ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+class RuBudgetExhaustedError(RuntimeError):
+    """The RU service used up its time budget or kept failing, so no more requests are sent to it."""
+
+
+class RuBudget:
+    """How long, and how badly, one search may keep asking the RU WFS.
+
+    The service answered 504 for hours on 11.12.2026 and one powiat's search took 3 h 53 min, which ate the
+    night window of the seven powiats behind it. The budget stops that: after `seconds` of RU requests or
+    `max_consecutive_failures` failed requests in a row (5xx or a timeout, not a refused feature), the next
+    request raises `RuBudgetExhaustedError` instead of going out. Pages that were answered stay in the
+    response cache, so the next run of the powiat starts where this one stopped.
+    """
+
+    def __init__(
+        self,
+        seconds: float,
+        max_consecutive_failures: int,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.seconds = seconds
+        self.max_consecutive_failures = max_consecutive_failures
+        self._clock = clock
+        self._started = clock()
+        self.requests = 0
+        self.failures = 0
+        self.consecutive_failures = 0
+        self.tiles_total = 0
+        self.tiles_done = 0
+        self.reason: str | None = None
+
+    @property
+    def exhausted(self) -> bool:
+        return self.reason is not None
+
+    def check(self) -> None:
+        """Raise before a request when the budget is gone."""
+        if self.reason is None:
+            if self._clock() - self._started >= self.seconds:
+                self.reason = f"time budget of {self.seconds:.0f} s used up"
+            elif self.consecutive_failures >= self.max_consecutive_failures:
+                self.reason = f"{self.consecutive_failures} requests in a row failed (5xx or timeout)"
+        if self.reason is not None:
+            raise RuBudgetExhaustedError(f"RU: {self.reason}")
+
+    def record(self, *, ok: bool) -> None:
+        self.requests += 1
+        if ok:
+            self.consecutive_failures = 0
+        else:
+            self.failures += 1
+            self.consecutive_failures += 1
+
+    def report(self) -> dict[str, object]:
+        """What the run summary keeps."""
+        return {
+            "exhausted": self.exhausted,
+            "reason": self.reason,
+            "seconds": round(self._clock() - self._started, 1),
+            "requests": self.requests,
+            "failures": self.failures,
+            "tiles_fetched": self.tiles_done,
+            "tiles_skipped": self.tiles_total - self.tiles_done,
+        }
+
 
 _NUMBER_MATCHED = re.compile(rb'numberMatched="(\d+|unknown)"')
 _NUMBER_RETURNED = re.compile(rb'numberReturned="(\d+)"')
@@ -111,8 +180,11 @@ class _RuWfs(Source):
     # features all lack an optional element (a zone with no height limit) has no such field. They read "".
     optional: ClassVar[frozenset[str]] = frozenset()
 
-    def __init__(self, spec: SourceSpec, *, bbox: BBox, page_size: int = PAGE_SIZE) -> None:
+    def __init__(
+        self, spec: SourceSpec, *, bbox: BBox, page_size: int = PAGE_SIZE, budget: RuBudget | None = None
+    ) -> None:
         super().__init__(spec)
+        self.budget = budget
         x0, y0, x1, y1 = bbox
         self.bbox: BBox = (float(x0), float(y0), float(x1), float(y1))
         self.page_size = page_size
@@ -174,6 +246,8 @@ class _RuWfs(Source):
                         f"RU: got {tile_got} of {matched} features of {self.layer} in tile {tile_no}; "
                         "the response is incomplete"
                     )
+                if self.budget is not None:
+                    self.budget.tiles_done += 1
             if skipped:
                 log.warning("RU: skipped %d features of %s at %s", len(skipped), self.layer, skipped)
                 _write(archive, "skipped.json", json.dumps(skipped).encode())
@@ -183,12 +257,19 @@ class _RuWfs(Source):
 
     def _page(self, client: PoliteClient, bbox: BBox, start: int, count: int) -> bytes | None:
         """One answer without its timestamp, or None when the server refuses it (400 "Invalid request") or
-        keeps timing out on it (5xx after the client's own retries)."""
+        keeps timing out on it (5xx after the client's own retries). Raises `RuBudgetExhaustedError` when the
+        budget is gone."""
+        if self.budget is not None:
+            self.budget.check()
         try:
             resp = client.get(self.url, params=getfeature_params(self.layer, bbox, start=start, count=count))
         except httpx.TransportError as exc:  # a timeout or reset that outlasted the client's retries
             log.warning("RU %s: %s at startIndex %d, count %d", self.layer, type(exc).__name__, start, count)
+            if self.budget is not None:
+                self.budget.record(ok=False)
             return None
+        if self.budget is not None:
+            self.budget.record(ok=resp.status_code < 500)
         if resp.status_code >= 500:
             log.warning(
                 "RU %s: HTTP %d at startIndex %d, count %d", self.layer, resp.status_code, start, count

@@ -377,3 +377,36 @@ def test_kimpzp_samples_strong_small_plots_but_not_possible_ones() -> None:
     asked.clear()
     run_search(AREA, SiteLayers(grid=grid()), CFG, lambda t: plots(), sample_zoning=sample)
     assert asked == []
+
+
+def test_a_closed_window_stops_the_search_before_scoring_and_returns_nothing() -> None:
+    from dclh_pipeline.search import SearchDeadlineError
+
+    with pytest.raises(SearchDeadlineError) as raised:
+        run_search(AREA, SiteLayers(grid=grid()), CFG, lambda t: parcels(), should_stop=lambda: True)
+    assert raised.value.step == "cluster and score"
+
+
+def test_a_window_closing_during_scoring_stops_before_sampling() -> None:
+    from dclh_pipeline.search import SearchDeadlineError
+
+    answers = iter([False, True])  # open when the parcels arrive, closed before KIMPZP and KIUG
+
+    def sample(sites):  # type: ignore[no-untyped-def]
+        raise AssertionError("must not be asked after the window closed")
+
+    with pytest.raises(SearchDeadlineError) as raised:
+        run_search(
+            AREA,
+            SiteLayers(grid=grid()),
+            CFG,
+            lambda t: parcels(),
+            sample_zoning=sample,
+            should_stop=lambda: next(answers),
+        )
+    assert raised.value.step == "KIMPZP and KIUG sampling"
+
+
+def test_an_open_window_changes_nothing() -> None:
+    result = run_search(AREA, SiteLayers(grid=grid()), CFG, lambda t: parcels(), should_stop=lambda: False)
+    assert len(result.scored) == 1

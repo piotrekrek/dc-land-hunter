@@ -90,6 +90,14 @@ class SearchReport:
         ]
 
 
+class SearchDeadlineError(RuntimeError):
+    """The night window closed while a search was running. Raised only between steps: nothing is half done."""
+
+    def __init__(self, step: str) -> None:
+        super().__init__(f"the night window closed before the step '{step}'")
+        self.step = step
+
+
 @dataclass(frozen=True)
 class SearchResult:
     scored: list[ScoredSite]
@@ -133,8 +141,12 @@ def run_search(
     parcels_as_of: datetime | None = None,
     sample_zoning: ZoningSampler | None = None,
     sample_soil: SoilSampler | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> SearchResult:
     """Search `area` (EPSG:2180) and return every scored site with the funnel counts.
+
+    `should_stop` is asked before the steps that take long (scoring, KIMPZP and KIUG sampling); when it says
+    yes the search raises `SearchDeadlineError` and returns nothing, so no half-scored sites get written.
 
     `sample_zoning` and `sample_soil` are asked only about the sites the hard filters keep: an excluded site's
     zoning or soil changes nothing, and KIMPZP and KIUG each cost a request per sampled point. The soil share
@@ -157,6 +169,7 @@ def run_search(
     report.seconds["parcels"] = time.monotonic() - started
     if fetched is None or fetched.empty:
         return SearchResult([], report)
+    _checkpoint(should_stop, "cluster and score")
     report.parcels_fetched = len(fetched)
 
     started = time.monotonic()
@@ -213,6 +226,8 @@ def run_search(
     kept = [s.site for s in scored if not s.score.excluded]
     kept_small = [s.site for s in scored_small if not s.score.excluded and _strong(s)]
     if (kept or kept_small) and (sample_zoning is not None or sample_soil is not None):
+        # Skipping KIMPZP and KIUG would store sites with unknown zoning and soil over better data.
+        _checkpoint(should_stop, "KIMPZP and KIUG sampling")
         sampled_layers = layers
         if sample_zoning is not None:
             started = time.monotonic()
@@ -239,6 +254,11 @@ def run_search(
         )
     )
     return SearchResult(scored + scored_small, report)
+
+
+def _checkpoint(should_stop: Callable[[], bool] | None, step: str) -> None:
+    if should_stop is not None and should_stop():
+        raise SearchDeadlineError(step)
 
 
 def _strong(s: ScoredSite) -> bool:
