@@ -14,7 +14,7 @@ from dclh_pipeline.config import SourceSpec
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.model.zoning import plan_ogolny_kind
 from dclh_pipeline.snapshots import SnapshotStore
-from dclh_pipeline.sources.ru import RuMpzpConnector, RuPlanOgolnyConnector, tiles
+from dclh_pipeline.sources.ru import RuMpzpConnector, RuPlanOgolnyConnector, RuServiceError, tiles
 
 ClientFactory = Callable[..., PoliteClient]
 
@@ -233,7 +233,7 @@ def test_a_broken_feature_is_skipped_and_the_rest_of_its_page_kept(
 def test_a_server_that_refuses_everything_fails_instead_of_returning_an_empty_layer(
     tmp_path: Path, make_client: ClientFactory
 ) -> None:
-    with pytest.raises(ValueError, match="refused 10 features"):
+    with pytest.raises(RuServiceError, match="refused 10 features"):
         RuMpzpConnector(SPEC, bbox=BBOX).fetch(make_client(refusing({})), SnapshotStore(tmp_path))
 
 

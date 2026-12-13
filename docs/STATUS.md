@@ -1,5 +1,21 @@
 # Status
 
+## A refused RU tile no longer fails a powiat search (13.12.2026)
+
+- **What happened:** night of 12.12.2026, three powiat searches (1407, 1409, 1419) failed on
+  `ValueError: RU: the server refused 10 features of app-mpzp:AktPlanowaniaPrzestrzennego`: one tile whose
+  every page the service refused, so the layer could not be built complete and the whole search was lost.
+- **Fix:** service-side RU failures (refused or failing tiles, an incomplete answer, a WFS exception report, an
+  incomplete plan-act list) raise `RuServiceError` (a `ValueError`). `load_area_layers` treats it like an
+  exhausted RU budget: all four RU layers are left out, zoning stays `unknown`, KIMPZP still answers per
+  site, and the run summary's `ru.reason` reads `service error: ...`. Errors that point at our own code (a
+  missing field, a wrong layer, the bbox check) still fail the search.
+- **Not covered:** job 1597 (13.12.2026) failed on an EGIB parcel request (`400 Internal Server Error` from
+  mapy.geoportal.gov.pl). Parcels cannot be left out, so that one still fails the search; the planner retries
+  the powiat.
+- **Throughput, still open:** with RU capped, KIUG (~53 min) and KIMPZP (~35 min) now take most of a powiat
+  search (about 2.3 h), so one powiat a night gets done.
+
 ## Realistic connection timing and closed-switchyard wording: backlog D1 + D4 (11.12.2026)
 
 - **D1:** `connection_timing` in `config/scoring.yaml` gained `design_permits_months` 12, `mpzp_change_months_max` 36,
