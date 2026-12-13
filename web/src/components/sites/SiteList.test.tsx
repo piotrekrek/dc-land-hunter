@@ -81,7 +81,7 @@ describe("SiteList", () => {
     expect(within(rows[0]!).getByText(/32 ha/)).toBeInTheDocument();
     expect(within(rows[0]!).getByText("Opublikowana moc")).toBeInTheDocument();
     expect(within(rows[1]!).getByText(/12,5 ha/)).toBeInTheDocument();
-    expect(within(rows[1]!).getByText(/75 MW/)).toBeInTheDocument();
+    expect(within(rows[1]!).getByText(/60 MW/)).toBeInTheDocument();
     expect(within(rows[0]!).getByLabelText("Wynik 81 na 100")).toBeInTheDocument();
   });
 
@@ -91,7 +91,7 @@ describe("SiteList", () => {
     renderWithProviders(<SiteList selectedId="site-b" onSelect={onSelect} />);
     const rows = await screen.findAllByTestId("site-row");
 
-    await userEvent.click(within(rows[1]!).getByRole("button", { name: /Kompletność danych/ }));
+    await userEvent.click(within(rows[1]!).getByRole("button"));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect.mock.calls[0]![0]).toMatchObject({ site_id: "site-b", lon: 20.5, lat: 51.2 });
 
@@ -277,7 +277,6 @@ describe("SiteList", () => {
     });
     renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?excluded=1" });
     expect(await screen.findByText("Wykluczona")).toBeInTheDocument();
-    expect(screen.getByText(/po wyjaśnieniu brakujących danych do 30 pkt/)).toBeInTheDocument();
   });
 
   it("says where each site is under the headline, and leaves the line out when no place is known", async () => {
@@ -351,19 +350,20 @@ describe("SiteList", () => {
     expect(screen.queryByTestId("profile-badge")).not.toBeInTheDocument();
   });
 
-  it("shows the weakest factor on a row and nothing when there is none", async () => {
+  it("keeps the row short: no capacity, weakest-factor or completeness lines (they live on the site card)", async () => {
     mockFetch({
       "/api/sites": {
-        total: 2,
+        total: 1,
         offset: 0,
         limit: 50,
-        items: [site({ weakest_label_pl: "Węzeł 220/400 kV PSE w pobliżu" }), site({ site_id: "site-b" })],
+        items: [site({ weakest_label_pl: "Węzeł 220/400 kV PSE w pobliżu", spare_ha: 3, upside_score: 99, completeness: 0.4 })],
       },
     });
     renderWithProviders(<SiteList onSelect={() => {}} />);
-    const rows = await screen.findAllByTestId("site-row");
-    expect(within(rows[0]!).getByText("najsłabsze: Węzeł 220/400 kV PSE w pobliżu")).toBeInTheDocument();
-    expect(within(rows[1]!).queryByText(/najsłabsze/)).not.toBeInTheDocument();
+    const row = await screen.findByTestId("site-row");
+    expect(within(row).queryByText(/najsłabsze|pojemność terenu|rezerwa na drugą fazę|Kompletność|po wyjaśnieniu/)).not.toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Więcej informacji" })).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Mapy Google" })).toBeInTheDocument();
   });
 
   it("reports the row under the pointer and marks the row the map is hovering", async () => {

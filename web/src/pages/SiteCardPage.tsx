@@ -45,6 +45,11 @@ function SiteCard({ site }: { site: SiteDetail }) {
               powierzchnia × gęstość z ustawień ({formatDate(site.mw_fact.as_of)})
             </span>
           </p>
+          {site.weakest_label_pl && (
+            <p className="mt-1 text-sm text-muted-foreground" data-testid="weakest">
+              najsłabsze: {site.weakest_label_pl}
+            </p>
+          )}
           <p className="mt-1 text-sm">
             <a
               href={mapsUrl(site.lon, site.lat)}

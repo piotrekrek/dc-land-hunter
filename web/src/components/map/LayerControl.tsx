@@ -10,13 +10,9 @@ interface Props {
   children?: ReactNode;
 }
 
-/** Open on a desktop (Tailwind's lg breakpoint, 1024px), collapsed on a phone where the panel covers the map. */
-const initiallyOpen = (): boolean =>
-  typeof matchMedia === "function" ? matchMedia("(min-width: 1024px)").matches : true;
-
 const OPEN_KEY = "dclh.layersOpen";
 
-/** The panel state the user left last time; the breakpoint default only decides the first visit. */
+/** The panel state the user left last time. First visit: collapsed, so the panel does not cover the map. */
 function restoreOpen(): boolean {
   try {
     const stored = localStorage.getItem(OPEN_KEY);
@@ -24,7 +20,7 @@ function restoreOpen(): boolean {
   } catch {
     // Storage blocked (private window, site data off): fall through to the default.
   }
-  return initiallyOpen();
+  return false;
 }
 
 function rememberOpen(open: boolean) {

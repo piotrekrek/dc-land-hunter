@@ -85,6 +85,12 @@ const detail: SiteDetail = {
 afterEach(() => vi.restoreAllMocks());
 
 describe("SiteCardPage", () => {
+  it("names the weakest factor when there is one", async () => {
+    mockFetch({ "/api/sites/site-a": { ...detail, weakest_label_pl: "Węzeł 220/400 kV PSE w pobliżu" } });
+    renderCard("/lokalizacje/site-a");
+    expect(await screen.findByTestId("weakest")).toHaveTextContent("najsłabsze: Węzeł 220/400 kV PSE w pobliżu");
+  });
+
   it("shows the score, the Polish labels and the breakdown with provenance", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");

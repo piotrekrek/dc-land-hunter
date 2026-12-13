@@ -11,7 +11,7 @@ import { ScoreBadge } from "@/components/sites/ScoreBadge";
 import { SiteFilterBar } from "@/components/sites/SiteFilterBar";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatHa, formatMW, formatPercent } from "@/lib/format";
+import { formatHa, formatMW } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_FILTERS,
@@ -81,10 +81,6 @@ function SiteRow({ site, profile, selected, hovered, onSelect, onHover }: RowPro
           <span className="block font-medium">
             {formatMW(site.project_mw)} · {formatHa(site.area_ha)}
           </span>
-          <span className="block text-xs text-muted-foreground">
-            pojemność terenu {formatMW(site.estimated_mw)}
-            {site.spare_ha > 0 && ` · rezerwa na drugą fazę: ${formatHa(site.spare_ha)}`}
-          </span>
           {placeLine(site) && <span className="block text-xs text-muted-foreground">{placeLine(site)}</span>}
           <span className="mt-1 flex flex-wrap gap-1.5">
             <Badge variant={GRID_BADGE[site.grid_badge]}>{site.grid_badge}</Badge>
@@ -96,11 +92,6 @@ function SiteRow({ site, profile, selected, hovered, onSelect, onHover }: RowPro
             {site.excluded && <Badge variant="bad">Wykluczona</Badge>}
             {site.large_campus && <Badge variant="accent">Duży kampus</Badge>}
             {site.split_suggested && <Badge variant="warn">Do podziału</Badge>}
-          </span>
-          {site.weakest_label_pl && <span className="mt-1 block text-xs text-muted-foreground">najsłabsze: {site.weakest_label_pl}</span>}
-          <span className="mt-1 block text-xs text-muted-foreground">
-            Kompletność danych {formatPercent(site.completeness)}
-            {site.upside_score > site.score && <> · po wyjaśnieniu brakujących danych do {Math.round(site.upside_score)} pkt</>}
           </span>
         </span>
       </button>
