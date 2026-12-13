@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_FILTERS, describeFilters, isDefaultFilters, parseFilters, parseNodeKm, placeLine, toParams, uniqueBySiteId } from "./sites";
+import { DEFAULT_FILTERS, countActiveFilters, describeFilters, isDefaultFilters, parseFilters, parseNodeKm, placeLine, toParams, uniqueBySiteId } from "./sites";
+
+describe("countActiveFilters", () => {
+  it("counts only the filters hidden in the panel, not sort or profile", () => {
+    expect(countActiveFilters(DEFAULT_FILTERS)).toBe(0);
+    expect(countActiveFilters({ ...DEFAULT_FILTERS, sort: "area", profile: "built", hideRed: true })).toBe(0);
+    expect(countActiveFilters({ ...DEFAULT_FILTERS, minMw: 100, voivodeship: "14", powiat: "1421", maxNodeKm: 12.5, largeCampus: true })).toBe(5);
+  });
+});
 
 describe("filter summary and reset", () => {
   it("says the defaults in one line", () => {

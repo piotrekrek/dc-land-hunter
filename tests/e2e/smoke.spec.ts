@@ -67,6 +67,8 @@ test("home shows the Polish shell, the map and an empty list", async ({ page, is
 test("the list can follow the map, and the layers panel remembers how it was left", async ({ page, isMobile }) => {
   await page.goto("/");
   await expect(page.getByLabel("Szukaj w tym obszarze")).not.toBeChecked();
+  await expect(page.getByLabel("Dane o sieci")).toHaveCount(0); // the filters are collapsed
+  await page.getByRole("button", { name: /^Filtry/ }).click();
   await expect(page.getByLabel("Dane o sieci")).toBeVisible();
   await expect(page.getByLabel("Duży kampus")).not.toBeChecked();
   if (isMobile) await page.getByRole("button", { name: "Mapa" }).click();

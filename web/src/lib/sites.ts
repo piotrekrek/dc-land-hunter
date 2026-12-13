@@ -163,6 +163,26 @@ export function describeFilters(filters: SiteFilters): string {
   return `Filtry: ${parts.join(", ")}`;
 }
 
+/**
+ * How many filters in the collapsed panel differ from the defaults. The profile and its "hide rejected" box stay
+ * visible next to the button, and the sort order is not a filter, so none of the three counts.
+ */
+export function countActiveFilters(filters: SiteFilters): number {
+  const d = DEFAULT_FILTERS;
+  return [
+    filters.minMw !== d.minMw,
+    filters.minHa !== d.minHa,
+    filters.includeExcluded,
+    filters.voivodeship !== "",
+    filters.powiat !== "",
+    filters.gridBadge !== "",
+    filters.largeCampus,
+    filters.splitSuggested,
+    filters.frozenGmina,
+    filters.maxNodeKm !== null,
+  ].filter(Boolean).length;
+}
+
 /** "gm. X, pow. Y" for a list row; the card adds the voivodeship. Names the API could not resolve are left out. */
 export function placeLine(site: Pick<SiteSummary, "gmina" | "powiat" | "voivodeship">, withVoivodeship = false): string {
   const parts = [

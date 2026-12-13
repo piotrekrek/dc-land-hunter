@@ -41,10 +41,8 @@ export function HomePage() {
           mobileView === "list" ? "flex flex-1 lg:flex-none" : "hidden",
         )}
       >
-        <div className="border-b p-4">
-          <h1 className="text-base font-semibold">Lokalizacje</h1>
-          <p className="mt-1 text-xs text-muted-foreground">Ranking kandydatów pod centrum danych w obszarze zainteresowania.</p>
-        </div>
+        {/* The nav already says where the user is; the heading stays for screen readers. */}
+        <h1 className="sr-only">Lokalizacje</h1>
         <SiteList
           selectedId={focus?.siteId}
           hoveredId={hover?.siteId}

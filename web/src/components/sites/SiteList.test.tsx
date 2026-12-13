@@ -41,6 +41,9 @@ const site = (over: Partial<SiteSummary>): SiteSummary => ({
 
 afterEach(() => vi.restoreAllMocks());
 
+/** The filters beyond the profile switch sit behind the "Filtry" button. */
+const openFilters = () => userEvent.click(screen.getByRole("button", { name: /^Filtry/ }));
+
 describe("SiteList", () => {
   it("reports the first page's points once when a voivodeship is picked, and not without one", async () => {
     mockFetch({
@@ -127,12 +130,13 @@ describe("SiteList", () => {
     expect(screen.queryByText(/Faza/)).not.toBeInTheDocument();
   });
 
-  it("states once, in the list header, that the power is an area-based estimate", async () => {
+  it("states once, behind the info button, that the power is an area-based estimate", async () => {
     mockFetch({ "/api/sites": { total: 2, offset: 0, limit: 50, items: [site({}), site({ site_id: "site-b" })] } });
     renderWithProviders(<SiteList onSelect={() => {}} />);
     const rows = await screen.findAllByTestId("site-row");
+    expect(screen.queryByText(/szacunek na podstawie powierzchni/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Jak czytać moc i wynik" }));
     expect(screen.getAllByText(/szacunek na podstawie powierzchni/)).toHaveLength(1);
-    expect(screen.getByText(/Moc to szacunek na podstawie powierzchni/)).toBeInTheDocument();
     for (const row of rows) expect(within(row).queryByText(/szacunek/)).not.toBeInTheDocument();
   });
 
@@ -194,9 +198,10 @@ describe("SiteList", () => {
     mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
     renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?minMw=100&minHa=20" });
     expect(await screen.findByText("Filtry: od 100 MW, powierzchnia od 20 ha")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Filtry/ })).toHaveTextContent("2");
     await userEvent.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
-    expect(screen.getByText("Filtry domyślne: od 60 MW")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Wyczyść filtry" })).toBeDisabled();
+    expect(screen.queryByText(/^Filtry:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Wyczyść filtry" })).not.toBeInTheDocument();
   });
 
   it("asks the API for sites near a PSE node only once a distance is typed", async () => {
@@ -213,6 +218,7 @@ describe("SiteList", () => {
     await screen.findAllByTestId("site-row");
     const sitesCalls = () => asked.filter((q) => q.has("min_mw"));
     expect(sitesCalls().every((q) => !q.has("max_node_km"))).toBe(true);
+    await openFilters();
     await userEvent.type(screen.getByLabelText("Węzeł 220/400 kV PSE do (km)"), "12,5");
     await waitFor(() => expect(sitesCalls().at(-1)?.get("max_node_km")).toBe("12.5"));
     expect(await screen.findByText(/węzeł 220\/400 kV PSE do 12,5 km/)).toBeInTheDocument();
@@ -224,9 +230,9 @@ describe("SiteList", () => {
     mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
     renderWithProviders(<SiteList onSelect={() => {}} />);
     await screen.findAllByTestId("site-row");
+    await openFilters();
     expect(screen.getByLabelText("Pojemność terenu od")).toHaveValue("60");
     expect(screen.queryByLabelText("Powierzchnia od")).not.toBeInTheDocument();
-    expect(screen.getByText("Filtry domyślne: od 60 MW")).toBeInTheDocument();
   });
 
   it("keeps the ranked list in a scrollable region", async () => {
@@ -319,6 +325,7 @@ describe("SiteList", () => {
     });
     renderWithProviders(<SiteList onSelect={() => {}} />);
     await screen.findAllByTestId("site-row");
+    await openFilters();
     await screen.findByRole("option", { name: "powiat pruszkowski" });
 
     await userEvent.selectOptions(screen.getByLabelText("Powiat"), "1421");
@@ -390,6 +397,7 @@ describe("SiteList", () => {
     const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
     renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?siec=Bliskość sieci&kampus=1&podzial=1" });
     await screen.findAllByTestId("site-row");
+    await openFilters();
     expect(screen.getByLabelText("Dane o sieci")).toHaveValue("Bliskość sieci");
     expect(screen.getByLabelText("Duży kampus")).toBeChecked();
     expect(screen.getByLabelText("Do podziału")).toBeChecked();
@@ -432,7 +440,7 @@ describe("SiteList", () => {
     it("asks for the box when on, and says how many of all are in view", async () => {
       answer(3, 3400);
       renderWithProviders(<SiteList onSelect={() => {}} viewSearch={{ on: true, bbox: BOX, onChange: () => {} }} />);
-      expect(await screen.findByText(/W widoku: 3 z 3400\./)).toBeInTheDocument();
+      expect(await screen.findByText(/W widoku: 3 z 3400/)).toBeInTheDocument();
       expect(asked.some((p) => p.get("bbox") === BOX)).toBe(true);
     });
 

@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { MapPinned, LoaderCircle } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { Info, MapPinned, LoaderCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { api, unwrap } from "@/api/client";
@@ -15,6 +15,7 @@ import { formatHa, formatMW, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_FILTERS,
+  countActiveFilters,
   describeFilters,
   isDefaultFilters,
   parseFilters,
@@ -153,6 +154,7 @@ export function SiteList({
   onAreaResults?: (points: { lon: number; lat: number }[]) => void;
 }) {
   const [params, setParams] = useSearchParams();
+  const [noteOpen, setNoteOpen] = useState(false);
   const filters = useMemo(() => parseFilters(params), [params]);
   const searchInView = viewSearch?.on === true;
   // While the map has not reported its box yet, the list waits instead of showing every site as "in view".
@@ -245,18 +247,40 @@ export function SiteList({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b p-3">
         <SiteFilterBar filters={filters} onChange={update} />
-        {viewSearch && (
-          <label className="mt-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={viewSearch.on} onChange={(e) => viewSearch.onChange(e.target.checked)} />
-            Szukaj w tym obszarze
-          </label>
-        )}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <p>{describeFilters(filters)}</p>
-          <Button variant="ghost" size="sm" disabled={isDefaultFilters(filters)} onClick={() => update(DEFAULT_FILTERS)}>
-            Wyczyść filtry
-          </Button>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <p aria-live="polite" className="text-muted-foreground">
+            {sites.data && (bbox ? <>W widoku: {total} z {everywhere.data ?? "…"}</> : <>Wyników: {total}</>)}
+          </p>
+          {viewSearch && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={viewSearch.on} onChange={(e) => viewSearch.onChange(e.target.checked)} />
+              Szukaj w tym obszarze
+            </label>
+          )}
+          <button
+            type="button"
+            aria-expanded={noteOpen}
+            aria-label="Jak czytać moc i wynik"
+            onClick={() => setNoteOpen(!noteOpen)}
+            className="rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Info className="size-4" aria-hidden />
+          </button>
+          {!isDefaultFilters(filters) && (
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => update(DEFAULT_FILTERS)}>
+              Wyczyść filtry
+            </Button>
+          )}
         </div>
+        {noteOpen && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Moc to szacunek na podstawie powierzchni. Wynik nie jest obietnicą przyłączenia: pokazuje, jak mocno lokalizacja pasuje do profilu i
+            jakie dane jeszcze brakują.
+          </p>
+        )}
+        {(countActiveFilters(filters) > 0 || filters.profile !== "") && (
+          <p className="mt-1 text-xs text-muted-foreground">{describeFilters(filters)}</p>
+        )}
       </div>
       {(sites.isPending || waitingForMap) && (
         <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground" role="status">
@@ -280,10 +304,6 @@ export function SiteList({
       )}
       {sites.data && total > 0 && (
         <PageScroll label="Wyniki" className="min-h-0 flex-1">
-          <p className="px-4 pt-3 text-xs text-muted-foreground">
-            {bbox ? <>W widoku: {total} z {everywhere.data ?? "…"}.</> : <>Wyników: {total}.</>} Moc to szacunek na podstawie powierzchni. Wynik nie jest obietnicą przyłączenia: pokazuje, jak
-            mocno lokalizacja pasuje do profilu i jakie dane jeszcze brakują.
-          </p>
           <ul className="flex flex-col gap-1 p-2" aria-label="Ranking lokalizacji">
             {items.map((site) => (
               <SiteRow
