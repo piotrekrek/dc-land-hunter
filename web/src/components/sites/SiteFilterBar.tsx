@@ -71,14 +71,19 @@ export function SiteFilterBar({ filters, onChange }: Props) {
   const active = countActiveFilters(filters);
   return (
     <form className="flex flex-col gap-3" aria-label="Filtry lokalizacji" onSubmit={(e) => e.preventDefault()}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
+        {/* Pressing the chosen profile again clears it: no profile chosen means "all". */}
         <span role="group" aria-label="Profil inwestora" className="inline-flex overflow-hidden rounded-md border">
-          {PROFILE_OPTIONS.map((o) => (
+          {PROFILE_OPTIONS.filter((o) => o.value !== "").map((o) => (
             <button
               key={o.value}
               type="button"
               aria-pressed={filters.profile === o.value}
-              onClick={() => onChange({ ...filters, profile: o.value, hideRed: o.value === "" ? false : filters.hideRed })}
+              onClick={() =>
+                filters.profile === o.value
+                  ? onChange({ ...filters, profile: "", hideRed: false })
+                  : onChange({ ...filters, profile: o.value })
+              }
               className={cn(
                 "h-8 px-3 text-sm text-foreground",
                 filters.profile === o.value ? "bg-accent-soft font-medium text-accent-soft-foreground" : "bg-surface hover:bg-surface-2",
