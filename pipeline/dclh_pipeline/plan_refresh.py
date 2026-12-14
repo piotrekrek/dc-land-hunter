@@ -67,6 +67,8 @@ def refresh_plan_register() -> dict[str, Any]:
     """Fetch the act list again (about 10 minutes), keep it as the fallback once it parses, redo the verdicts.
 
     A failed or incomplete fetch raises before anything is written, so the verdicts keep the last good list.
+    A tile that stays silent does not fail it: the connector keeps the last list's acts next to the fresh
+    ones (nothing is dropped), and the summary names the silent tiles. Too many silent tiles raise.
     """
     settings = get_settings()
     config = load_sources()
@@ -82,4 +84,8 @@ def refresh_plan_register() -> dict[str, Any]:
         snapshot = connector.fetch(client, store)
     acts = connector.parse(snapshot)
     store.mark_good(snapshot)
-    return {"acts": len(acts), "sites": reprofile_sites()}
+    return {
+        "acts": len(acts),
+        "silent_tiles": [list(t) for t in connector.silent_tiles],
+        "sites": reprofile_sites(),
+    }

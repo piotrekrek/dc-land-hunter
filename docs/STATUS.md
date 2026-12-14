@@ -1,5 +1,17 @@
 # Status
 
+## A silent tile no longer fails the weekly plan-register refresh (14.12.2026)
+
+- **What happened:** job 1604 (13.12.2026) failed after 18 min on `RU: no answer for plan acts in tile (520000, 100000,
+  615000, 200000)`; the 06.12 run was fine. Checked live on 14.12: a page of 10 acts in that tile is refused (400), but
+  every single act answers (3 to 10 s each), so it was a service-side hiccup, not a permanent hole.
+- **What the refresh does with the list:** the register is a JSON snapshot, not a DB table, so nothing is deleted. A
+  failed fetch raised before writing and the verdicts kept the last good list. The real risk of an incomplete list is
+  the other way round: a gmina missing from it reads as "planless".
+- **Fix:** a tile with no answer is recorded (`silent_tiles`) and skipped. The acts of the last good snapshot are merged
+  in next to the fresh ones, so nothing is lost for that tile (stale acts may stay until the next clean run). More than
+  5 of the 56 tiles silent fails the job. The job summary has `silent_tiles`.
+
 ## A refused RU tile no longer fails a powiat search (13.12.2026)
 
 - **What happened:** night of 12.12.2026, three powiat searches (1407, 1409, 1419) failed on
