@@ -510,12 +510,20 @@ def cached_static_layers(
 
 
 def zoning_sampler(
-    client: PoliteClient, config: SourcesConfig, store: SnapshotStore
+    client: PoliteClient,
+    config: SourcesConfig,
+    store: SnapshotStore,
+    before_request: Callable[[], None] | None = None,
 ) -> Callable[[list[Site]], tuple[ZoningLayer, dict[str, int]]]:
-    """KIMPZP point samples for the sites; a gmina server that is down leaves that point without a plan."""
+    """KIMPZP point samples for the sites; a gmina server that is down leaves that point without a plan.
+
+    `before_request` runs before each point and may raise to stop the sampling (the night window closed).
+    """
 
     def sample(sites: list[Site]) -> tuple[ZoningLayer, dict[str, int]]:
-        connector = KimpzpConnector(config.get("kimpzp"), points=site_points(sites))
+        connector = KimpzpConnector(
+            config.get("kimpzp"), points=site_points(sites), before_request=before_request
+        )
         snapshot = connector.fetch(client, store)
         answers = connector.parse(snapshot)
         store.mark_good(snapshot)
@@ -526,13 +534,17 @@ def zoning_sampler(
 
 
 def soil_sampler(
-    client: PoliteClient, config: SourcesConfig, store: SnapshotStore, cfg: ScoringConfig
+    client: PoliteClient,
+    config: SourcesConfig,
+    store: SnapshotStore,
+    cfg: ScoringConfig,
+    before_request: Callable[[], None] | None = None,
 ) -> Callable[[list[Site]], tuple[dict[str, Fact[float]], dict[str, int]]]:
-    """KIUG soil samples for the given sites (class I and II share)."""
+    """KIUG soil samples for the given sites. `before_request`: see `zoning_sampler`."""
 
     def sample(sites: list[Site]) -> tuple[dict[str, Fact[float]], dict[str, int]]:
         points = site_soil_points(sites, cfg.search.soil_points_per_site)
-        connector = KiugConnector(config.get("kiug"), points=points)
+        connector = KiugConnector(config.get("kiug"), points=points, before_request=before_request)
         snapshot = connector.fetch(client, store)
         answers = connector.parse(snapshot)
         store.mark_good(snapshot)

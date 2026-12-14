@@ -24,7 +24,7 @@ import logging
 import math
 import re
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import ClassVar
 from xml.etree import ElementTree
@@ -159,8 +159,17 @@ class KiugConnector(Source):
 
     id: ClassVar[str] = "kiug"
 
-    def __init__(self, spec: SourceSpec, *, points: Sequence[tuple[str, float, float]]) -> None:
+    def __init__(
+        self,
+        spec: SourceSpec,
+        *,
+        points: Sequence[tuple[str, float, float]],
+        before_request: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(spec)
+        # Called before each request; it raises to stop the run (the night window closed). Answers already
+        # received stay in the client's response cache, so the next run asks only for the rest.
+        self.before_request = before_request
         self.points = [(str(k), float(x), float(y)) for k, x, y in points]
 
     def fetch(self, client: PoliteClient, store: SnapshotStore) -> Snapshot:
@@ -168,6 +177,8 @@ class KiugConnector(Source):
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             _write(archive, "request.json", json.dumps({"layer": LAYER, "points": self.points}).encode())
             for i, (key, x, y) in enumerate(self.points):
+                if self.before_request is not None:
+                    self.before_request()
                 try:
                     resp = client.get(WMS_URL, params=getfeatureinfo_params(x, y))
                     resp.raise_for_status()

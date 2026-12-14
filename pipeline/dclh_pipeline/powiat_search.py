@@ -9,6 +9,7 @@ from __future__ import annotations
 import errno
 import logging
 import shutil
+import statistics
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
@@ -22,7 +23,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from dclh_pipeline.config import load_scoring, load_sources
+from dclh_pipeline.config import load_profiles, load_scoring, load_sources
 from dclh_pipeline.db.models import JobRow, SearchRunRow
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.layers import (
@@ -130,6 +131,12 @@ def search_powiat(
     def should_stop() -> bool:
         return not_after is not None and datetime.now(UTC) >= not_after
 
+    def stop_sampling() -> None:
+        # KIMPZP and KIUG take up to two hours. Stopping between points, not only before them, lets a late
+        # night end the work it has; the answers are in the response cache, so the next night resumes there.
+        if should_stop():
+            raise SearchDeadlineError("KIMPZP and KIUG sampling")
+
     config = load_sources()
     cfg = load_scoring()
     store = SnapshotStore(settings.raw_dir)
@@ -180,9 +187,10 @@ def search_powiat(
             cfg,
             fetch_parcels,
             parcels_as_of=None,
-            sample_zoning=zoning_sampler(client, config, store),
-            sample_soil=soil_sampler(client, config, store, cfg),
+            sample_zoning=zoning_sampler(client, config, store, stop_sampling),
+            sample_soil=soil_sampler(client, config, store, cfg, stop_sampling),
             should_stop=should_stop,
+            profiles=load_profiles(),
         )
     result.report.seconds.update(timer.seconds)
     return PowiatSearch(
@@ -281,6 +289,40 @@ def window_closed(payload: Mapping[str, Any], now: datetime) -> bool:
     """True when a job's `not_after` deadline has passed. A job without one always runs."""
     deadline = not_after_of(payload)
     return deadline is not None and now >= deadline
+
+
+# A powiat is not started when less than this share of its usual search time is left in the window.
+MIN_SHARE_OF_USUAL_TIME = 0.5
+
+
+def expected_seconds(session: Session, teryt: str) -> float | None:
+    """How long a search of this powiat usually takes: its last success, else the median of all successes.
+
+    None when no search has succeeded yet. Past runs that were slowed by a dead service make this long, which
+    only makes the guard `too_late_to_start` careful.
+    """
+    rows = session.execute(
+        select(SearchRunRow.teryt, SearchRunRow.seconds).where(
+            SearchRunRow.status == "ok", SearchRunRow.seconds.is_not(None)
+        )
+    ).all()
+    seconds = {str(t): float(sec) for t, sec in rows if sec is not None}
+    if teryt in seconds:
+        return seconds[teryt]
+    return statistics.median(seconds.values()) if seconds else None
+
+
+def too_late_to_start(payload: Mapping[str, Any], now: datetime, expected_s: float | None) -> bool:
+    """True when the window has clearly too little time left for a search of this length.
+
+    A search started with a fraction of the usual time left would end at the deadline with the same work
+    half done (the sampling answers are cached, but each start still downloads and clusters the powiat).
+    Without a deadline or without history nothing is judged "too late".
+    """
+    deadline = not_after_of(payload)
+    if deadline is None or expected_s is None:
+        return False
+    return (deadline - now).total_seconds() < MIN_SHARE_OF_USUAL_TIME * expected_s
 
 
 def powiats_from_prg(snapshot: Snapshot) -> list[str]:
