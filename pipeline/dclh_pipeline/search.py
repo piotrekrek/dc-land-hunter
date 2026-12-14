@@ -31,10 +31,11 @@ import geopandas as gpd
 from shapely import box, union_all
 from shapely.geometry.base import BaseGeometry
 
-from dclh_pipeline.config import Prefilter, ScoringConfig
+from dclh_pipeline.config import Prefilter, ProfilesConfig, ScoringConfig
 from dclh_pipeline.model.features import GridIndex, SiteLayers, ZoningLayer
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites, expansion_ha, parcel_site
+from dclh_pipeline.profiles import Category, profile_verdicts
 from dclh_pipeline.scoring.grid60 import Grid60Tier
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates
 from dclh_pipeline.scoring.types import Fact
@@ -66,6 +67,7 @@ class SearchReport:
     small_strong: int = 0
     kimpzp_answers: dict[str, int] = field(default_factory=dict)  # KIMPZP answers by status
     kiug_answers: dict[str, int] = field(default_factory=dict)  # KIUG soil-class answers by status
+    sampling_skipped: int = 0  # kept sites not sampled: red in every profile whatever zoning and soil say
     zoning: dict[str, int] = field(default_factory=dict)  # kept (not excluded) sites by zoning value
     seconds: dict[str, float] = field(default_factory=dict)
 
@@ -82,6 +84,7 @@ class SearchReport:
             ("  wykluczone twardymi filtrami", str(self.excluded)),
             ("Małe działki (do 2 ha) blisko sieci", str(self.small_candidates)),
             ("  z oceną sieci 60 MW+", str(self.small_kept)),
+            ("Pominięte w KIMPZP i KIUG (czerwone w obu profilach)", str(self.sampling_skipped)),
             ("    w tym prawdopodobnie", str(self.small_strong)),
             *((f"KIMPZP odpowiedzi: {status}", str(n)) for status, n in sorted(self.kimpzp_answers.items())),
             *((f"KIUG odpowiedzi: {status}", str(n)) for status, n in sorted(self.kiug_answers.items())),
@@ -142,6 +145,7 @@ def run_search(
     sample_zoning: ZoningSampler | None = None,
     sample_soil: SoilSampler | None = None,
     should_stop: Callable[[], bool] | None = None,
+    profiles: ProfilesConfig | None = None,
 ) -> SearchResult:
     """Search `area` (EPSG:2180) and return every scored site with the funnel counts.
 
@@ -151,6 +155,10 @@ def run_search(
     `sample_zoning` and `sample_soil` are asked only about the sites the hard filters keep: an excluded site's
     zoning or soil changes nothing, and KIMPZP and KIUG each cost a request per sampled point. The soil share
     feeds only a penalty, so the rescore cannot exclude a kept site on it.
+
+    With `profiles`, a kept site that is already red in every profile for a reason other than zoning is not
+    sampled either (`red_whatever_the_samples`): no answer can change its verdict, and it costs about three
+    KIMPZP and up to five KIUG requests at one per second. Its zoning and soil stay unknown.
     """
     if layers.grid is None:
         raise ValueError("search needs the grid layer: load OSM power first (dclh fetch osm_power)")
@@ -223,8 +231,19 @@ def run_search(
 
     # Small plots of the "possible" tier are many and need a phone call to the DSO anyway; sampling them would
     # cost a KIMPZP and a KIUG request each.
-    kept = [s.site for s in scored if not s.score.excluded]
-    kept_small = [s.site for s in scored_small if not s.score.excluded and _strong(s)]
+    kept_scored = [s for s in scored if not s.score.excluded]
+    kept_small_scored = [s for s in scored_small if not s.score.excluded and _strong(s)]
+    if profiles is not None:
+        hopeless = {
+            s.site.site_id
+            for s in (*kept_scored, *kept_small_scored)
+            if red_whatever_the_samples(s, profiles)
+        }
+        report.sampling_skipped = len(hopeless)
+        kept_scored = [s for s in kept_scored if s.site.site_id not in hopeless]
+        kept_small_scored = [s for s in kept_small_scored if s.site.site_id not in hopeless]
+    kept = [s.site for s in kept_scored]
+    kept_small = [s.site for s in kept_small_scored]
     if (kept or kept_small) and (sample_zoning is not None or sample_soil is not None):
         # Skipping KIMPZP and KIUG would store sites with unknown zoning and soil over better data.
         _checkpoint(should_stop, "KIMPZP and KIUG sampling")
@@ -259,6 +278,16 @@ def run_search(
 def _checkpoint(should_stop: Callable[[], bool] | None, step: str) -> None:
     if should_stop is not None and should_stop():
         raise SearchDeadlineError(step)
+
+
+def red_whatever_the_samples(s: ScoredSite, profiles: ProfilesConfig) -> bool:
+    """True when every profile already has a blocker that KIMPZP and KIUG cannot lift.
+
+    Zoning blockers do not count (a sampled plan can replace them); soil never blocks. What is left (area,
+    protected land, flood, forest, mining, heritage) comes from layers that are already loaded.
+    """
+    verdicts = profile_verdicts(s.features, profiles).values()
+    return all(v.category is Category.RED and any(b.key != "zoning" for b in v.blockers) for v in verdicts)
 
 
 def _strong(s: ScoredSite) -> bool:

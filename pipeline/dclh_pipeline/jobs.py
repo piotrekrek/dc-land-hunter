@@ -25,6 +25,7 @@ from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.plan_refresh import refresh_plan_register
 from dclh_pipeline.powiat_search import (
     PowiatSearch,
+    expected_seconds,
     merge_priority,
     next_window_end,
     not_after_of,
@@ -34,6 +35,7 @@ from dclh_pipeline.powiat_search import (
     queued_powiats,
     record_attempt,
     search_powiat,
+    too_late_to_start,
     window_closed,
 )
 from dclh_pipeline.rcn_import import import_powiat
@@ -91,6 +93,9 @@ def _job_search(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
     now = datetime.now(UTC)
     if window_closed(payload, now):
         return {"powiat": teryt, "skipped": "after the night window closed"}
+    if too_late_to_start(payload, now, expected_seconds(session, teryt)):
+        # Not an attempt either: the powiat keeps its place and starts first thing the next night.
+        return {"powiat": teryt, "skipped": "too little time left in the night window"}
     try:
         found = search_powiat(teryt, not_after=not_after_of(payload))
     except SearchDeadlineError as exc:

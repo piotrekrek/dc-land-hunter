@@ -127,3 +127,28 @@ def test_fetch_asks_in_2180_easting_first_and_keeps_a_failed_point(
     assert list(answers["status"]) == [PARCEL, ERROR]
     assert answers.loc[0, "parcel_ha"] == 0.43
     assert soil_iii_facts(answers, as_of=None)["site-a"].value == 100.0
+
+
+def test_a_before_request_hook_can_stop_the_run_between_points(
+    tmp_path: Path, make_client: ClientFactory
+) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        seen.append(request.url.params["BBOX"])
+        return httpx.Response(200, content=fixture("class_iii"))
+
+    class Stop(RuntimeError):
+        pass
+
+    def before() -> None:
+        if len(seen) == 2:
+            raise Stop
+
+    points = [("site-a", 605_000 + 1_000 * i, 478_000) for i in range(5)]
+    connector = KiugConnector(SPEC, points=points, before_request=before)
+    with pytest.raises(Stop):
+        connector.fetch(make_client(handler), SnapshotStore(tmp_path))
+    assert len(seen) == 2  # nothing was asked after the stop

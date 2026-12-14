@@ -410,3 +410,47 @@ def test_a_window_closing_during_scoring_stops_before_sampling() -> None:
 def test_an_open_window_changes_nothing() -> None:
     result = run_search(AREA, SiteLayers(grid=grid()), CFG, lambda t: parcels(), should_stop=lambda: False)
     assert len(result.scored) == 1
+
+
+def test_a_site_red_in_every_profile_is_not_sampled_but_one_with_only_a_zoning_gap_is() -> None:
+    from dclh_pipeline.config import load_profiles
+    from dclh_pipeline.model.features import GeomIndex, Layer
+    from dclh_pipeline.model.provenance import Confidence
+
+    asked: dict[str, list[str]] = {"zoning": [], "soil": []}
+
+    def zoning(sites):  # type: ignore[no-untyped-def]
+        asked["zoning"] += [s.site_id for s in sites]
+        from dclh_pipeline.model.features import ZoningLayer
+
+        return ZoningLayer("kimpzp", None, ()), {}
+
+    def soil(sites):  # type: ignore[no-untyped-def]
+        asked["soil"] += [s.site_id for s in sites]
+        return {}, {}
+
+    profiles = load_profiles()
+    # 1 ha of forest on a 32 ha site: under the score's 30% hard filter, but a blocker of both profiles.
+    forest = Layer("bdot10k", GeomIndex([box(X0, Y0, X0 + 100, Y0 + 100)]), confidence=Confidence.VERIFIED)
+    layers = SiteLayers(grid=grid(), constraints={"forest": forest})
+    result = run_search(
+        AREA, layers, CFG, lambda t: parcels(), sample_zoning=zoning, sample_soil=soil, profiles=profiles
+    )
+    (site,) = result.scored
+    assert not site.score.excluded
+    assert asked == {"zoning": [], "soil": []}
+    assert result.report.sampling_skipped == 1
+
+    # Without the forest the site is only unknown on zoning, which sampling can settle: it is asked.
+    result = run_search(
+        AREA,
+        SiteLayers(grid=grid()),
+        CFG,
+        lambda t: parcels(),
+        sample_zoning=zoning,
+        sample_soil=soil,
+        profiles=profiles,
+    )
+    (site,) = result.scored
+    assert asked["zoning"] == [site.site.site_id] == asked["soil"]
+    assert result.report.sampling_skipped == 0
