@@ -350,6 +350,21 @@ describe("SiteList", () => {
     expect(url.searchParams.get("hide_red")).toBe("true");
   });
 
+  it("has no \"Wszystkie\" button: pressing the chosen profile again clears it", async () => {
+    const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
+    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?profile=built" });
+    await screen.findByTestId("site-row");
+    expect(screen.queryByRole("button", { name: "Wszystkie" })).not.toBeInTheDocument();
+    const built = screen.getByRole("button", { name: "Budowane" });
+    expect(built).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(built);
+    expect(screen.getByRole("button", { name: "Budowane" })).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => {
+      const urls = spy.mock.calls.map(([input]) => new URL((input as Request).url, "http://localhost"));
+      expect(urls.at(-1)!.searchParams.get("profile")).toBeNull();
+    });
+  });
+
   it("shows no profile badge without a chosen profile", async () => {
     mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({ profile_categories: { built: "red", container: "green" } })] } });
     renderWithProviders(<SiteList onSelect={() => {}} />);
