@@ -82,9 +82,7 @@ from dclh_pipeline.sources.ru import (
     RuPlanOgolnyConnector,
     RuServiceError,
     load_plan_register,
-)
-from dclh_pipeline.sources.ru import (
-    tiles as ru_tiles,
+    tiles_in,
 )
 from dclh_pipeline.sources.uke import telecom_node_layer
 
@@ -259,6 +257,7 @@ def load_area_layers(
     strict: bool = True,
     clip: BBox | None = None,
     ru_budget: RuBudget | None = None,
+    ru_area: BaseGeometry | None = None,
 ) -> AreaLayers:
     """Download the area layers for `bbox`. BDOT10k is one zip per powiat; `clip` cuts its frames to a box.
 
@@ -347,7 +346,9 @@ def load_area_layers(
 
     with _step(reporter, STEP_ZONING, strict) as done:
         try:
-            zoning, plan_ogolny = ru_zoning_layers(config, client, store, bbox, budget=ru_budget)
+            zoning, plan_ogolny = ru_zoning_layers(
+                config, client, store, bbox, budget=ru_budget, area=ru_area
+            )
         except (RuBudgetExhaustedError, RuServiceError) as exc:
             # All four RU layers or none: a plan layer built from some of them would read "no plan here" for
             # the tiles that were never fetched, which is not the same as "unknown".
@@ -375,6 +376,7 @@ def ru_zoning_layers(
     bbox: BBox,
     *,
     budget: RuBudget | None = None,
+    area: BaseGeometry | None = None,
 ) -> tuple[tuple[ZoningLayer, ...], PlanOgolnyLayer]:
     """The RU zoning layers of one bbox, in order of precedence: MPZP procedures, then plan ogólny zones; and
     the plan ogólny layer (OUZ, plan acts, zone parameters) built from the same tables.
@@ -388,9 +390,9 @@ def ru_zoning_layers(
     """
     spec = config.get("ru")
     if budget is not None:
-        budget.tiles_total += 4 * len(ru_tiles(bbox))  # four layers, each asked tile by tile
-    mpzp = RuMpzpConnector(spec, bbox=bbox, budget=budget)
-    pog = RuPlanOgolnyConnector(spec, bbox=bbox, budget=budget)
+        budget.tiles_total += 4 * len(tiles_in(bbox, area))  # four layers, each asked tile by tile
+    mpzp = RuMpzpConnector(spec, bbox=bbox, budget=budget, area=area)
+    pog = RuPlanOgolnyConnector(spec, bbox=bbox, budget=budget, area=area)
     layers = []
     tables: dict[str, gpd.GeoDataFrame] = {}
     as_of: datetime | None = None
@@ -409,8 +411,8 @@ def ru_zoning_layers(
         zones = tuple((k, g) for k, g in zip(kinds, table.geometry, strict=True) if k is not None)
         layers.append(ZoningLayer("ru", snapshot.fetched_at, zones))
     for extra in (
-        RuOuzConnector(spec, bbox=bbox, budget=budget),
-        RuPlanActConnector(spec, bbox=bbox, budget=budget),
+        RuOuzConnector(spec, bbox=bbox, budget=budget, area=area),
+        RuPlanActConnector(spec, bbox=bbox, budget=budget, area=area),
     ):
         snapshot = extra.fetch(client, store)
         tables[extra.layer] = extra.parse(snapshot)

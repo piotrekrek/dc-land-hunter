@@ -177,3 +177,43 @@ def test_another_os_error_is_still_recorded_as_an_attempt(monkeypatch: pytest.Mo
     with pytest.raises(OSError):
         _job_search(MagicMock(), {"powiat": "0801"})
     assert recorded and recorded[0]["teryt"] == "0801" and recorded[0]["ok"] is False
+
+
+# ----------------------------------------------------------------------------- RU catch-up
+
+
+def test_powiats_with_incomplete_ru_are_brought_back_ahead_of_the_rotation_but_only_half_the_slots() -> None:
+    last = {
+        t: datetime(2026, 12, d, tzinfo=UTC) for t, d in [("a", 1), ("b", 2), ("c", 12), ("d", 13), ("e", 14)]
+    }
+    partial = {"c", "d", "e"}
+    # limit 4 -> 2 catch-up slots (the longest attempted: c, d); the rest rotate as before (a, b)
+    assert pick_powiats(list(last), last, 4, ru_partial=partial) == ["c", "d", "a", "b"]
+    assert pick_powiats(list(last), last, 1, ru_partial=partial) == ["c"]  # at least one slot
+    assert pick_powiats(list(last), last, 4) == ["a", "b", "c", "d"]
+
+
+def test_priority_powiats_still_go_before_the_ru_catch_up() -> None:
+    last = {"a": datetime(2026, 12, 1, tzinfo=UTC), "c": datetime(2026, 12, 12, tzinfo=UTC)}
+    picked = pick_powiats(["a", "c", "p"], last, 2, priority=["p"], ru_partial={"c"})
+    assert picked == ["p", "c"]
+
+
+def test_a_search_that_ran_out_of_ru_budget_is_recorded_as_ok_but_ru_incomplete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dclh_pipeline import jobs
+    from dclh_pipeline.powiat_search import ru_partial_powiats
+
+    found = MagicMock(
+        ru={"exhausted": True, "reason": "time budget of 2100 s used up"}, seconds=1.0, scored_at=WARSAW_NIGHT
+    )
+    recorded: list[dict[str, object]] = []
+    monkeypatch.setattr(jobs, "search_powiat", lambda *a, **k: found)
+    monkeypatch.setattr(jobs, "write_sites", lambda *a, **k: 3)
+    monkeypatch.setattr(jobs, "search_summary", lambda *a, **k: {})
+    monkeypatch.setattr(jobs, "record_attempt", lambda _s, teryt, **kw: recorded.append(kw))
+    _job_search(MagicMock(), {"powiat": "1406"})
+    assert recorded[0]["ok"] is True
+    error = str(recorded[0]["error"])
+    assert ru_partial_powiats([("1406", error), ("1420", None), ("1425", "boom")]) == {"1406"}

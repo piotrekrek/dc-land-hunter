@@ -24,6 +24,7 @@ from dclh_pipeline.discovery import discover, save_report
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.plan_refresh import refresh_plan_register
 from dclh_pipeline.powiat_search import (
+    RU_PARTIAL_NOTE,
     PowiatSearch,
     expected_seconds,
     merge_priority,
@@ -34,6 +35,7 @@ from dclh_pipeline.powiat_search import (
     powiats_outside_aoi,
     queued_powiats,
     record_attempt,
+    ru_partial_powiats,
     search_powiat,
     too_late_to_start,
     window_closed,
@@ -129,7 +131,11 @@ def _job_search(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
             record_attempt(attempt, teryt, ok=False, at=now, error=str(exc)[:500])
         raise
     count = write_sites(session, found.result.scored, scored_at=found.scored_at, powiat=teryt)
-    record_attempt(session, teryt, ok=True, at=now, sites=count, seconds=round(found.seconds, 1))
+    # A search that ran out of RU budget is ok, but the planner brings the powiat back soon (`pick_powiats`).
+    ru_note = f"{RU_PARTIAL_NOTE}: {found.ru.get('reason')}" if found.ru.get("exhausted") else None
+    record_attempt(
+        session, teryt, ok=True, at=now, sites=count, seconds=round(found.seconds, 1), error=ru_note
+    )
     return search_summary(found, count)
 
 
@@ -173,7 +179,8 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
     runs = list(session.scalars(select(SearchRunRow)))
     last = {row.teryt: row.last_attempt_at for row in runs}
     searched_ok = {row.teryt for row in runs if row.last_ok_at is not None}
-    chosen = pick_powiats(teryts, last, limit, priority=priority, searched_ok=searched_ok)
+    partial = ru_partial_powiats((row.teryt, row.error) for row in runs)
+    chosen = pick_powiats(teryts, last, limit, priority=priority, searched_ok=searched_ok, ru_partial=partial)
     for teryt in chosen:
         enqueue(
             session, "search", {"powiat": teryt, "not_after": deadline.isoformat()}, requested_by="planner"

@@ -12,7 +12,7 @@ import shutil
 import statistics
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -150,7 +150,7 @@ def search_powiat(
     ru_seconds = settings.ru_budget_s
     if not_after is not None:
         ru_seconds = min(ru_seconds, max(0.0, (not_after - datetime.now(UTC)).total_seconds()))
-    ru_budget = RuBudget(ru_seconds, settings.ru_max_consecutive_failures)
+    ru_budget = RuBudget(ru_seconds, settings.ru_max_consecutive_failures, should_stop=should_stop)
     timer = _StepTimer()
 
     cache = ResponseCache(settings.data_dir / "http-cache", SEARCH_CACHE_TTL)
@@ -171,6 +171,7 @@ def search_powiat(
             reporter=timer,
             strict=True,
             ru_budget=ru_budget,
+            ru_area=area,
         )
         if ru_budget.exhausted:
             log.warning("powiat %s searched without RU zoning: %s", teryt, ru_budget.report())
@@ -230,18 +231,35 @@ def pick_powiats(
     limit: int,
     priority: Sequence[str] = (),
     searched_ok: AbstractSet[str] = frozenset(),
+    ru_partial: AbstractSet[str] = frozenset(),
 ) -> list[str]:
     """The `limit` powiats attempted longest ago; never-attempted ones first, then by code (stable).
 
     Priority powiats that have not had a successful search yet go before everything else, in the order given.
     Once one has a successful search it joins the normal rotation, so it does not hold a slot every night.
+
+    `ru_partial` are powiats whose last search ran out of RU budget: the pages it did get are in the response
+    cache, so another search finishes the zoning at little cost. Up to half of the slots (at least one) go to
+    them, longest attempted first, so RU coverage grows night by night while the rest of the slots still
+    rotate through the other powiats. Without this a powiat waited for its next turn in the rotation, a
+    month or more, and never caught up.
     """
     urgent = [t for t in dict.fromkeys(priority) if t in teryts and t not in searched_ok]
     rest = sorted(
         (t for t in set(teryts) if t not in urgent),
         key=lambda t: (t in last_attempt, last_attempt.get(t, EPOCH), t),
     )
+    catch_up = [t for t in rest if t in ru_partial][: max(1, limit // 2)]
+    rest = catch_up + [t for t in rest if t not in catch_up]
     return (urgent + rest)[:limit]
+
+
+RU_PARTIAL_NOTE = "RU incomplete"  # prefix of `search_runs.error` on an ok search whose RU budget ran out
+
+
+def ru_partial_powiats(runs: Iterable[tuple[str, str | None]]) -> set[str]:
+    """The teryts among `(teryt, error)` rows whose last search is marked RU-incomplete."""
+    return {t for t, error in runs if error is not None and error.startswith(RU_PARTIAL_NOTE)}
 
 
 def powiats_outside_aoi(session: Session) -> set[str]:

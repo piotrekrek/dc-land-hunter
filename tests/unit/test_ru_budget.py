@@ -22,6 +22,7 @@ from dclh_pipeline.sources.ru import (
     RuPlanOgolnyConnector,
     RuServiceError,
     tiles,
+    tiles_in,
 )
 
 from .test_layers import BBOX as LAYERS_BBOX
@@ -301,3 +302,73 @@ def test_an_error_in_our_own_code_still_fails_a_search(patched: pytest.MonkeyPat
     patched.setattr(layers, "ru_zoning_layers", broken)
     with pytest.raises(ValueError, match="not found"):
         _area(broken, RuBudget(1e9, 15))
+
+
+# ----------------------------------------------------------------------------- RU's own time, and catching up
+
+
+def test_the_report_counts_only_the_time_since_the_first_ru_request() -> None:
+    clock = Clock()
+    budget = RuBudget(100, 15, clock=clock)
+    clock.now = 5000.0  # the search spent its first hour elsewhere
+    budget.check()  # the first RU request starts the clock: the hour spent elsewhere is not RU's
+    clock.now = 5030.0
+    budget.record(ok=True)
+    clock.now = 9000.0  # the search carries on with parcels and scoring
+    assert budget.report()["seconds"] == 30.0
+    assert RuBudget(100, 15, clock=clock).report()["seconds"] == 0.0
+
+
+def test_the_night_window_ending_stops_the_budget() -> None:
+    closed = False
+    budget = RuBudget(1e9, 15, clock=Clock(), should_stop=lambda: closed)
+    budget.check()
+    closed = True
+    with pytest.raises(RuBudgetExhaustedError, match="night window"):
+        budget.check()
+
+
+def test_tiles_that_miss_the_area_are_not_asked_for() -> None:
+    from shapely.geometry import box
+
+    bbox = (0.0, 0.0, 60_000.0, 60_000.0)  # 2 x 2 tiles
+    assert len(tiles(bbox)) == 4
+    corner = box(0, 0, 25_000, 25_000)  # a powiat in one corner only
+    assert tiles_in(bbox, corner) == tiles(bbox)[:1]
+    assert tiles_in(bbox) == tiles(bbox)
+
+
+def test_a_second_run_takes_the_pages_the_first_run_got_from_the_cache(
+    tmp_path: Path, make_client: ClientFactory
+) -> None:
+    bbox = (620_000.0, 470_000.0, 670_000.0, 495_000.0)  # two tiles side by side
+    body = page([sp_zone(1, 621_000, 471_000, 500)], matched=1)
+    service_up = False
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        tile_x0 = float(request.url.params["bbox"].split(",")[1])
+        seen.append(f"{tile_x0:.0f}")
+        if tile_x0 > 630_000 and not service_up:
+            return httpx.Response(504, content=b"Gateway Timeout")
+        return httpx.Response(200, content=body, headers={"content-type": "text/xml"})
+
+    cache = ResponseCache(tmp_path / "http-cache", timedelta(days=40))
+    store = SnapshotStore(tmp_path)
+    first = RuBudget(1e9, 3, clock=Clock())
+    with pytest.raises(RuBudgetExhaustedError):
+        RuMpzpConnector(SPEC, bbox=bbox, budget=first).fetch(
+            make_client(handler, retries=0, cache=cache), store
+        )
+    assert first.tiles_done == 1 and store.latest("ru") is None
+
+    service_up = True
+    seen.clear()
+    second = RuBudget(1e9, 3, clock=Clock())
+    RuMpzpConnector(SPEC, bbox=bbox, budget=second).fetch(make_client(handler, retries=0, cache=cache), store)
+    assert seen == ["645000"]  # tile 0 came from the cache; only the tile that was missing went out
+    report = second.report()
+    assert (report["tiles_fetched"], report["cached_pages"], report["requests"]) == (2, 1, 1)
+    assert store.latest("ru") is not None

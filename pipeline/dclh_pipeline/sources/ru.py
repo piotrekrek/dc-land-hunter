@@ -37,6 +37,8 @@ import geopandas as gpd
 import httpx
 import pandas as pd
 from pyogrio import read_dataframe
+from shapely.geometry import box
+from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.config import SourceSpec
 from dclh_pipeline.http import PoliteClient
@@ -82,6 +84,10 @@ class RuBudget:
     `max_consecutive_failures` failed requests in a row (5xx or a timeout, not a refused feature), the next
     request raises `RuBudgetExhaustedError` instead of going out. Pages that were answered stay in the
     response cache, so the next run of the powiat starts where this one stopped.
+
+    The clock starts at the first RU request, not when the object is made, so `seconds` in the report is RU's
+    own time (on 14.12.2026 it read the whole run's time). A page served from the response cache costs no
+    budget and is counted in `cached`, not in `requests`. `should_stop` (the night window) ends it too.
     """
 
     def __init__(
@@ -89,11 +95,15 @@ class RuBudget:
         seconds: float,
         max_consecutive_failures: int,
         clock: Callable[[], float] = time.monotonic,
+        should_stop: Callable[[], bool] | None = None,
     ) -> None:
         self.seconds = seconds
         self.max_consecutive_failures = max_consecutive_failures
         self._clock = clock
-        self._started = clock()
+        self._should_stop = should_stop
+        self._started: float | None = None
+        self._last = 0.0
+        self.cached = 0
         self.requests = 0
         self.failures = 0
         self.consecutive_failures = 0
@@ -107,16 +117,28 @@ class RuBudget:
 
     def check(self) -> None:
         """Raise before a request when the budget is gone."""
+        now = self._clock()
+        if self._started is None:
+            self._started = now
+        self._last = now
         if self.reason is None:
-            if self._clock() - self._started >= self.seconds:
+            if now - self._started >= self.seconds:
                 self.reason = f"time budget of {self.seconds:.0f} s used up"
+            elif self._should_stop is not None and self._should_stop():
+                self.reason = "the night window ended"
             elif self.consecutive_failures >= self.max_consecutive_failures:
                 self.reason = f"{self.consecutive_failures} requests in a row failed (5xx or timeout)"
         if self.reason is not None:
             raise RuBudgetExhaustedError(f"RU: {self.reason}")
 
+    def record_cached(self) -> None:
+        """A page that came from the response cache: no request went out, so no budget is spent."""
+        self.cached += 1
+        self._last = self._clock()
+
     def record(self, *, ok: bool) -> None:
         self.requests += 1
+        self._last = self._clock()
         if ok:
             self.consecutive_failures = 0
         else:
@@ -133,8 +155,9 @@ class RuBudget:
         return {
             "exhausted": self.exhausted,
             "reason": self.reason,
-            "seconds": round(self._clock() - self._started, 1),
+            "seconds": round(self._last - self._started, 1) if self._started is not None else 0.0,
             "requests": self.requests,
+            "cached_pages": self.cached,
             "failures": self.failures,
             "tiles_fetched": self.tiles_done,
             "tiles_skipped": self.tiles_total - self.tiles_done,
@@ -181,6 +204,12 @@ def tiles(bbox: BBox, side_m: float = TILE_M) -> list[BBox]:
     ]
 
 
+def tiles_in(bbox: BBox, area: BaseGeometry | None = None, side_m: float = TILE_M) -> list[BBox]:
+    """`tiles(bbox)` without the tiles that do not touch `area` (a powiat's bbox has empty corners)."""
+    cut = tiles(bbox, side_m)
+    return cut if area is None else [t for t in cut if box(*t).intersects(area)]
+
+
 class _RuWfs(Source):
     """Pages one RU layer over a bbox. Subclasses name the layer and the columns they keep."""
 
@@ -193,10 +222,17 @@ class _RuWfs(Source):
     optional: ClassVar[frozenset[str]] = frozenset()
 
     def __init__(
-        self, spec: SourceSpec, *, bbox: BBox, page_size: int = PAGE_SIZE, budget: RuBudget | None = None
+        self,
+        spec: SourceSpec,
+        *,
+        bbox: BBox,
+        page_size: int = PAGE_SIZE,
+        budget: RuBudget | None = None,
+        area: BaseGeometry | None = None,
     ) -> None:
         super().__init__(spec)
         self.budget = budget
+        self.area = area  # tiles that miss it are not asked for
         x0, y0, x1, y1 = bbox
         self.bbox: BBox = (float(x0), float(y0), float(x1), float(y1))
         self.page_size = page_size
@@ -212,7 +248,7 @@ class _RuWfs(Source):
             got, written = 0, 0
             skipped: list[tuple[int, int]] = []  # (tile, feature index)
 
-            for tile_no, tile in enumerate(tiles(self.bbox)):
+            for tile_no, tile in enumerate(tiles_in(self.bbox, self.area)):
                 start, matched, tile_got = 0, None, 0
                 skipped_here = 0
 
@@ -273,6 +309,7 @@ class _RuWfs(Source):
         budget is gone."""
         if self.budget is not None:
             self.budget.check()
+        hits = client.cache.hits if client.cache is not None else 0
         try:
             resp = client.get(self.url, params=getfeature_params(self.layer, bbox, start=start, count=count))
         except httpx.TransportError as exc:  # a timeout or reset that outlasted the client's retries
@@ -281,7 +318,10 @@ class _RuWfs(Source):
                 self.budget.record(ok=False)
             return None
         if self.budget is not None:
-            self.budget.record(ok=resp.status_code < 500)
+            if client.cache is not None and client.cache.hits > hits:
+                self.budget.record_cached()
+            else:
+                self.budget.record(ok=resp.status_code < 500)
         if resp.status_code >= 500:
             log.warning(
                 "RU %s: HTTP %d at startIndex %d, count %d", self.layer, resp.status_code, start, count
