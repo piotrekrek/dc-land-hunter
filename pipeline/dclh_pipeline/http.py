@@ -21,6 +21,14 @@ from dclh_pipeline.response_cache import ResponseCache
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
+def _is_retryable(resp: httpx.Response) -> bool:
+    if resp.status_code in RETRY_STATUSES:
+        return True
+    # geoportal's MapServer answers an overloaded request with status 400 and the reason phrase
+    # "Internal Server Error". Retry only that; a real 400 (bad request) fails at once.
+    return resp.status_code == 400 and resp.reason_phrase == "Internal Server Error"
+
+
 class RobotsDisallowedError(RuntimeError):
     """robots.txt forbids this URL for our User-Agent."""
 
@@ -110,7 +118,7 @@ class PoliteClient:
             self._throttle(host)
             try:
                 with self._client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as resp:
-                    if resp.status_code not in RETRY_STATUSES or attempt >= self.retries:
+                    if not _is_retryable(resp) or attempt >= self.retries:
                         resp.raise_for_status()
                         with dest.open("wb") as fh:
                             for chunk in resp.iter_bytes(1 << 20):
@@ -177,7 +185,7 @@ class PoliteClient:
                 if attempt >= max_retries:
                     raise
             else:
-                if resp.status_code not in RETRY_STATUSES or attempt >= max_retries:
+                if not _is_retryable(resp) or attempt >= max_retries:
                     return resp
                 retry_after = resp.headers.get("retry-after", "")
                 if retry_after.isdigit():

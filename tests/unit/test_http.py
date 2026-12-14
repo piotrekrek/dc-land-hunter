@@ -80,6 +80,44 @@ def test_gives_up_after_retries(make_client: ClientFactory) -> None:
     assert make_client(handler, retries=1).get("https://a.example.pl/x").status_code == 502
 
 
+def _status_400_handler(
+    phrase: str, calls: dict[str, int], ok_after: int | None
+) -> Callable[[httpx.Request], httpx.Response]:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        calls["n"] += 1
+        if ok_after is not None and calls["n"] > ok_after:
+            return httpx.Response(200, text="ok")
+        return httpx.Response(400, extensions={"reason_phrase": phrase.encode()})
+
+    return handler
+
+
+def test_retries_400_internal_server_error_then_succeeds(make_client: ClientFactory) -> None:
+    calls = {"n": 0}
+    handler = _status_400_handler("Internal Server Error", calls, ok_after=1)
+    resp = make_client(handler, retries=3).get("https://a.example.pl/x")
+    assert resp.status_code == 200
+    assert calls["n"] == 2
+
+
+def test_real_400_is_not_retried(make_client: ClientFactory) -> None:
+    calls = {"n": 0}
+    handler = _status_400_handler("Bad Request", calls, ok_after=None)
+    resp = make_client(handler, retries=3).get("https://a.example.pl/x")
+    assert resp.status_code == 400
+    assert calls["n"] == 1
+
+
+def test_persistent_400_internal_server_error_fails_after_retries(make_client: ClientFactory) -> None:
+    calls = {"n": 0}
+    handler = _status_400_handler("Internal Server Error", calls, ok_after=None)
+    resp = make_client(handler, retries=2).get("https://a.example.pl/x")
+    assert resp.status_code == 400
+    assert calls["n"] == 3
+
+
 def test_download_streams_to_a_file_and_retries_transient_errors(
     make_client: ClientFactory, tmp_path: Path
 ) -> None:
