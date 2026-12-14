@@ -96,7 +96,22 @@ Remove `DCLH_PUBLIC_URL` from `infra/.env` and redeploy: `/mcp` and the OAuth en
 app is unchanged. To cut one person off, use `dclh user mcp-access … --off`. A person can also disconnect an app
 themselves in the Claude tab. Clients, codes and tokens are rows in the `oauth_*` tables; secrets are stored as SHA-256.
 
-### Troubleshooting
+### Nightly search window
+
+The nightly powiat search runs from 21:00 to 07:00 Warsaw time (since 14.12.2026; before that 01:00–05:00).
+At 21:00 the scheduler queues `plan_searches` (16 powiats); every search job carries `not_after` = 07:00 and is
+skipped, without counting as an attempt, if it starts later or would start with too little time left. The hours
+live in `WINDOW_START_HOUR` / `WINDOW_END_HOUR` (`pipeline/dclh_pipeline/powiat_search.py`) and the
+`plan_searches` line of `infra/crontab`; a unit test keeps them in step. Deploys, backups (host cron 07:15), the
+Monday `discover` (07:30) and other heavy jobs stay outside the window.
+
+To start a missed night by hand (the deadline is still the next 07:00):
+
+```bash
+docker exec dclh-scheduler-1 dclh enqueue plan_searches --payload '{"limit": 16}'
+```
+
+## Troubleshooting
 
 | Symptom | Check |
 |---|---|
@@ -167,7 +182,7 @@ uv sync --extra discovery && uv run playwright install chromium
 DCLH_CONTACT_EMAIL=you@example.com uv run dclh discover --capture-network --write-docs --ran-from "…"
 ```
 
-`--source egib --source gdos` limits the run. The scheduler runs the same check every Monday at 05:00
+`--source egib --source gdos` limits the run. The scheduler runs the same check every Monday at 07:30
 (without `--capture-network`) and stores the report in the data volume; the Sources page shows the latest
 status from either place.
 
@@ -392,11 +407,11 @@ is always safe (searches download again); `data/raw` holds the evidence behind s
 `~/backups/dclh-nightly-<date>-<time>.dump`, checks that `pg_restore` can read the dump, and keeps the newest 3
 nightly dumps (`KEEP=7` keeps more, `BACKUP_DIR=...` writes elsewhere). Three, not seven, because the dumps share
 the 59 GB disk with the database (owner's decision 07.12.2026); they do not protect against losing the disk. Dumps with other names, such as the ones
-made by hand before a risky deploy, are never deleted. Nightly host cron, after the search window and the 04:30
-OAuth purge (the VPS runs on Warsaw time):
+made by hand before a risky deploy, are never deleted. Nightly host cron, after the 21:00–07:00 search window
+(the VPS runs on Warsaw time):
 
 ```
-15 5 * * * /home/piotr/dc-land-hunter/scripts/backup_db.sh >> /home/piotr/backups/backup.log 2>&1
+15 7 * * * /home/piotr/dc-land-hunter/scripts/backup_db.sh >> /home/piotr/backups/backup.log 2>&1
 ```
 
 The dumps stay on the VPS disk, so they cover a broken migration or a bad delete, not a lost VPS. Copy one off the

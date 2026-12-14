@@ -45,6 +45,12 @@ from dclh_pipeline.sources.prg import PrgConnector
 from dclh_pipeline.sources.ru import RuBudget
 
 WARSAW = ZoneInfo("Europe/Warsaw")
+
+# The nightly search window, Warsaw time. The scheduler queues `plan_searches` at WINDOW_START_HOUR (the
+# `plan_searches` line of infra/crontab; a test keeps the two in step) and every search it queues gets a
+# deadline at the next WINDOW_END_HOUR. Change the window here and in that crontab line.
+WINDOW_START_HOUR = 21
+WINDOW_END_HOUR = 7
 # Answers are reused this long, so a monthly refresh reads last month's downloads instead of asking again.
 SEARCH_CACHE_TTL = timedelta(days=40)
 # The cache grew about 1.5 GB a night and filled the VPS disk on 30.10.2026; older answers go first.

@@ -9,7 +9,7 @@ export function usePowiaty() {
   return useQuery({ queryKey: KEY, queryFn: () => unwrap(api.GET("/api/powiats")) });
 }
 
-/** Replaces the whole priority list; the nightly planner reads it at 01:00. */
+/** Replaces the whole priority list; the nightly planner reads it at 21:00. */
 export function useSavePriority() {
   const client = useQueryClient();
   return useMutation({

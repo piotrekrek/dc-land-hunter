@@ -154,8 +154,8 @@ describe("PowiatyPage", () => {
     const queue = await screen.findByTestId("queue");
     const rows = within(queue).getAllByTestId("queue-row");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "1.powiat pruszkowskinastępny o 01:00 · priorytet",
-      "2.powiat słubickinastępny o 01:00",
+      "1.powiat pruszkowskinastępny o 21:00 · priorytet",
+      "2.powiat słubickinastępny o 21:00",
       "3.powiat bialskipoza obszarem",
     ]);
     expect(screen.queryByText("Kolejka priorytetowa", { exact: false })).not.toBeInTheDocument();

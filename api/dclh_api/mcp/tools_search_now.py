@@ -1,4 +1,4 @@
-"""Queue a powiat search right now, instead of waiting for the nightly run (01:00).
+"""Queue a powiat search right now, instead of waiting for the nightly run (21:00).
 
 Searches are heavy (long calls to public services, disk), so this is for admins and capped per UTC day.
 It enqueues the same `search` job as the planner, through `jobs.enqueue`, so the worker handles it

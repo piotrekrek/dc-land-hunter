@@ -27,7 +27,8 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 EDIT = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
 NOTE = (
-    "Kolejka priorytetów jest wspólna dla całego zespołu. Nocne wyszukiwanie (01:00) bierze do 8 powiatów: "
+    "Kolejka priorytetów jest wspólna dla całego zespołu. "
+    "Nocne wyszukiwanie (21:00–07:00) bierze do 16 powiatów: "
     "najpierw powiaty z priorytetem, które nie mają jeszcze udanego wyszukiwania, w kolejności dodania, "
     "potem te sprawdzane najdawniej. Po udanym wyszukiwaniu powiat z priorytetem wraca do zwykłej rotacji. "
     "next_up to pierwsze 4 z nocnego planu."

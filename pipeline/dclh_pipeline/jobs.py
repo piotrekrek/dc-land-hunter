@@ -25,6 +25,7 @@ from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.plan_refresh import refresh_plan_register
 from dclh_pipeline.powiat_search import (
     RU_PARTIAL_NOTE,
+    WINDOW_END_HOUR,
     PowiatSearch,
     expected_seconds,
     merge_priority,
@@ -165,7 +166,7 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
     """Queue the powiats attempted longest ago, each with a deadline at the end of the night window."""
     limit = int(payload.get("limit", 8))
     now = datetime.now(UTC)
-    deadline = next_window_end(now, hour=int(payload.get("window_end_hour", 5)))
+    deadline = next_window_end(now, hour=int(payload.get("window_end_hour", WINDOW_END_HOUR)))
     snapshot = SnapshotStore(get_settings().raw_dir).latest("prg")
     if snapshot is None:
         raise ValueError("no saved snapshot of 'prg'; run `dclh fetch prg` first (it lists the powiats)")
