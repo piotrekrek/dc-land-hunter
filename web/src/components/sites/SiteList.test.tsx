@@ -272,6 +272,42 @@ describe("SiteList", () => {
     }
   });
 
+  it("pins a site picked on the map that is not in the loaded rows, replaces it on the next pick, and never duplicates a loaded one", async () => {
+    mockFetch({
+      "/api/sites": { total: 2, offset: 0, limit: 50, items: [site({}), site({ site_id: "site-b" })] },
+      "/api/sites/far-1": site({ site_id: "far-1", area_ha: 11.1 }),
+      "/api/sites/far-2": site({ site_id: "far-2", area_ha: 22.2 }),
+    });
+    const WithMapPick = () => {
+      const [selectedId, setSelectedId] = useState<string | null>(null);
+      return (
+        <>
+          {["far-1", "far-2", "site-b"].map((id) => (
+            <button key={id} onClick={() => setSelectedId(id)}>{`pick ${id}`}</button>
+          ))}
+          <SiteList selectedId={selectedId} onSelect={() => {}} />
+        </>
+      );
+    };
+    renderWithProviders(<WithMapPick />);
+    expect(await screen.findAllByTestId("site-row")).toHaveLength(2);
+
+    await userEvent.click(screen.getByRole("button", { name: "pick far-1" }));
+    await waitFor(() => expect(screen.getAllByTestId("site-row")).toHaveLength(3));
+    let rows = screen.getAllByTestId("site-row");
+    expect(within(rows[0]!).getByText(/11,1 ha/)).toBeInTheDocument();
+    expect(within(rows[0]!).getAllByRole("button")[0]).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "pick far-2" }));
+    await waitFor(() => expect(screen.getByText(/22,2 ha/)).toBeInTheDocument());
+    rows = screen.getAllByTestId("site-row");
+    expect(rows).toHaveLength(3);
+    expect(screen.queryByText(/11,1 ha/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "pick site-b" }));
+    await waitFor(() => expect(screen.getAllByTestId("site-row")).toHaveLength(2));
+  });
+
   it("marks excluded sites and shows their upside", async () => {
     mockFetch({
       "/api/sites": {
