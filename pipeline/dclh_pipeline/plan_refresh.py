@@ -68,7 +68,8 @@ def refresh_plan_register() -> dict[str, Any]:
 
     A failed or incomplete fetch raises before anything is written, so the verdicts keep the last good list.
     A tile that stays silent does not fail it: the connector keeps the last list's acts next to the fresh
-    ones (nothing is dropped), and the summary names the silent tiles. Too many silent tiles raise.
+    ones (nothing is dropped), and the summary names the silent tiles. A list short against the nationwide
+    count is filled in the same way (`missing_acts`). Too many silent tiles raise.
     """
     settings = get_settings()
     config = load_sources()
@@ -87,5 +88,6 @@ def refresh_plan_register() -> dict[str, Any]:
     return {
         "acts": len(acts),
         "silent_tiles": [list(t) for t in connector.silent_tiles],
+        "missing_acts": connector.missing_acts,
         "sites": reprofile_sites(),
     }

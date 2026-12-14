@@ -459,6 +459,7 @@ class RuMpzpConnector(_RuWfs):
 
 
 MAX_ACTS_SKIPPED = 5  # acts missing against the nationwide count before the fetch fails
+MAX_ACTS_SHORT_SHARE = 0.05  # share of the nationwide count that may be missing when the last list fills in
 MAX_SILENT_TILES = 5  # tiles of the act list (of 56) that may stay silent before the fetch fails
 # Poland in EPSG:2180 (easting, northing), with a margin, and the side of the tiles the act list is asked in.
 POLAND_BBOX: BBox = (140_000.0, 100_000.0, 900_000.0, 800_000.0)
@@ -487,6 +488,9 @@ class RuActRegisterConnector(Source):
     `silent_tiles` and the fetch goes on: the acts of the last good snapshot are kept next to the fresh ones,
     so a silent tile never turns its gminas into "planless". More than `MAX_SILENT_TILES` silent tiles fail
     the fetch.
+
+    The same goes for a list that comes back short against the nationwide count (acts the service refuses one
+    by one, `missing_acts` of them): the last good list fills in, up to `MAX_ACTS_SHORT_SHARE` of the count.
     """
 
     id: ClassVar[str] = "ru_acts"
@@ -497,10 +501,11 @@ class RuActRegisterConnector(Source):
     def __init__(self, spec: SourceSpec) -> None:
         super().__init__(spec)
         self.silent_tiles: list[BBox] = []  # tiles of the last fetch that gave no answer
+        self.missing_acts = 0  # acts of the nationwide count the last fetch did not get itself
 
     def fetch(self, client: PoliteClient, store: SnapshotStore) -> Snapshot:
         acts: dict[str, dict[str, str]] = {}  # by gml:id: an act on a tile edge comes back from both tiles
-        self.silent_tiles = []
+        self.silent_tiles, self.missing_acts = [], 0
         for tile in tiles(POLAND_BBOX, ACT_TILE_M):
             start, matched = 0, None
             for _ in range(MAX_PAGES):
@@ -516,7 +521,8 @@ class RuActRegisterConnector(Source):
                 for i in range(start, start + PAGE_SIZE):
                     if matched is not None and i >= matched:
                         break
-                    one = self._get(client, getfeature_params(self.layer, tile, start=i, count=1))
+                    params = getfeature_params(self.layer, tile, start=i, count=1)
+                    one = self._get(client, params) or self._get(client, params)  # one retry
                     if one is not None:
                         matched = _counts(one)[0]
                         acts.update(_act_rows(one))
@@ -531,13 +537,6 @@ class RuActRegisterConnector(Source):
             raise RuServiceError(
                 f"RU: no answer for plan acts in {len(self.silent_tiles)} tiles; the list is incomplete"
             )
-        rows = [acts[k] for k in sorted(acts)]
-        previous = store.latest_good(self.id) if self.silent_tiles else None
-        if previous is not None:
-            # The old rows carry no gml:id or tile, so the whole last list is merged in; a row the fresh
-            # answers repeat is not doubled.
-            fresh = {tuple(r.values()) for r in rows}
-            rows += [r for r in json.loads(previous.path.read_bytes()) if tuple(r.values()) not in fresh]
         hits = self._get(
             client,
             {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": self.layer,
@@ -546,6 +545,17 @@ class RuActRegisterConnector(Source):
         if hits is None:
             raise RuServiceError("RU: no nationwide count of plan acts; cannot check the list is complete")
         total = _counts(hits)[0]
+        rows = [acts[k] for k in sorted(acts)]
+        self.missing_acts = max(0, total - len(rows))
+        short = self.missing_acts > MAX_ACTS_SKIPPED
+        if short and self.missing_acts > total * MAX_ACTS_SHORT_SHARE:
+            raise RuServiceError(f"RU: got {len(rows)} of {total} plan acts; the list is incomplete")
+        previous = store.latest_good(self.id) if self.silent_tiles or short else None
+        if previous is not None:
+            # The old rows carry no gml:id or tile, so the whole last list is merged in; a row the fresh
+            # answers repeat is not doubled.
+            fresh = {tuple(r.values()) for r in rows}
+            rows += [r for r in json.loads(previous.path.read_bytes()) if tuple(r.values()) not in fresh]
         if total - len(rows) > MAX_ACTS_SKIPPED:
             raise RuServiceError(f"RU: got {len(rows)} of {total} plan acts; the list is incomplete")
         if len(rows) < total:

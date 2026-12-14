@@ -1,5 +1,14 @@
 # Status
 
+## A short act list no longer fails the weekly plan-register refresh (15.12.2026)
+
+- **What happened:** job 1616 (14.12, 2 h 15 min, RU answering 504) failed on `got 1264 of 1272 plan acts`: no silent
+  tile, but 8 acts the service refused even one by one (more than `MAX_ACTS_SKIPPED` = 5).
+- **Fix:** a refused single act is asked once more. A list still short is filled in from the last good snapshot,
+  as for a silent tile; `missing_acts` goes in the job summary. The fetch fails when no last list exists or when
+  more than 5% of the nationwide count is missing. Not verified live: whether those 8 acts answer later (the worker
+  logs of job 1616 were gone, and a full fetch takes 2 h).
+
 ## A silent tile no longer fails the weekly plan-register refresh (14.12.2026)
 
 - **What happened:** job 1604 (13.12.2026) failed after 18 min on `RU: no answer for plan acts in tile (520000, 100000,
