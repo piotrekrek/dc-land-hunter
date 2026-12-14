@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 from collections.abc import Callable
 from datetime import timedelta
@@ -30,6 +31,7 @@ class ResponseCache:
         self._clock = clock
         self.hits = 0  # answers served from disk and requests that had to go out: a check's "warm" flag
         self.misses = 0
+        self._count_lock = threading.Lock()  # samplers on two threads share one cache
 
     @staticmethod
     def key(method: str, url: str, params: Any = None) -> str:
@@ -44,19 +46,26 @@ class ResponseCache:
     def get(self, key: str, url: str) -> httpx.Response | None:
         body_path, meta_path = self._paths(key)
         if not meta_path.exists() or not body_path.exists():
-            self.misses += 1
+            self._count(hit=False)
             return None
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         if self._clock() - float(meta["fetched_at"]) > self.ttl_s:
-            self.misses += 1
+            self._count(hit=False)
             return None
-        self.hits += 1
+        self._count(hit=True)
         return httpx.Response(
             200,
             content=body_path.read_bytes(),
             headers={"content-type": meta["content_type"]},
             request=httpx.Request("GET", url),
         )
+
+    def _count(self, *, hit: bool) -> None:
+        with self._count_lock:
+            if hit:
+                self.hits += 1
+            else:
+                self.misses += 1
 
     def put(self, key: str, response: httpx.Response) -> None:
         """Keep a plain 200 answer with a body; anything else is left to be asked again."""

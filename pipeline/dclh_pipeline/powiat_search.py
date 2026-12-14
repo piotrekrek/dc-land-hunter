@@ -11,6 +11,7 @@ import logging
 import shutil
 import statistics
 import tempfile
+import threading
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
@@ -37,7 +38,7 @@ from dclh_pipeline.layers import (
     zoning_sampler,
 )
 from dclh_pipeline.response_cache import ResponseCache
-from dclh_pipeline.search import SearchDeadlineError, SearchResult, run_search
+from dclh_pipeline.search import SamplingAbortedError, SearchDeadlineError, SearchResult, run_search
 from dclh_pipeline.settings import Settings, get_settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
 from dclh_pipeline.sources.egib import EgibConnector
@@ -131,9 +132,13 @@ def search_powiat(
     def should_stop() -> bool:
         return not_after is not None and datetime.now(UTC) >= not_after
 
+    sampling_failed = threading.Event()  # set when KIMPZP or KIUG failed: the other one stops too
+
     def stop_sampling() -> None:
         # KIMPZP and KIUG take up to two hours. Stopping between points, not only before them, lets a late
         # night end the work it has; the answers are in the response cache, so the next night resumes there.
+        if sampling_failed.is_set():
+            raise SamplingAbortedError("the other sampler failed")
         if should_stop():
             raise SearchDeadlineError("KIMPZP and KIUG sampling")
 
@@ -192,6 +197,7 @@ def search_powiat(
             sample_soil=soil_sampler(client, config, store, cfg, stop_sampling),
             should_stop=should_stop,
             profiles=load_profiles(),
+            abort_sampling=sampling_failed.set,
         )
     result.report.seconds.update(timer.seconds)
     return PowiatSearch(
