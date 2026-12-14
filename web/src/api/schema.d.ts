@@ -362,8 +362,8 @@ export interface paths {
         put?: never;
         /**
          * Mark Jobs Seen
-         * @description Admin only. Records, for this account, that failures up to `up_to` were seen, so the nav badge clears on
-         *     every device. The client reports the newest failure time it displayed (not "now"), so a failure that
+         * @description Admin only. Records, for this account, that failures up to `up_to` were seen, so the nav badge clears
+         *     on every device. The client reports the newest failure time it displayed (not "now"), so a failure that
          *     happens between loading the page and this call still raises the badge; the value is capped at now.
          */
         post: operations["mark_jobs_seen_api_ops_jobs_seen_post"];
