@@ -314,6 +314,38 @@ def test_all_tiles_silent_fails_the_fetch(tmp_path: Path, make_client: ClientFac
         )
 
 
+def test_a_short_list_is_filled_in_from_the_last_one_and_named(
+    tmp_path: Path, make_client: ClientFactory
+) -> None:
+    store = SnapshotStore(tmp_path)
+    members = [act(f"{i:06d}") for i in range(1, 201)]
+    connector = RuActRegisterConnector(SPEC)
+    store.mark_good(connector.fetch(make_client(serve(members)), store))
+    # Six acts the service refuses even one by one: 3% of the count, more than MAX_ACTS_SKIPPED.
+    snapshot = connector.fetch(make_client(refusing(members, {3, 50, 51, 120, 121, 199}), retries=0), store)
+    assert connector.missing_acts == 6
+    assert len(connector.parse(snapshot)) == 200  # the old rows fill in, nothing is doubled
+
+
+def test_a_short_list_without_a_last_one_fails(tmp_path: Path, make_client: ClientFactory) -> None:
+    members = [act(f"{i:06d}") for i in range(1, 201)]
+    with pytest.raises(ValueError, match="194 of 200"):
+        RuActRegisterConnector(SPEC).fetch(
+            make_client(refusing(members, {3, 50, 51, 120, 121, 199}), retries=0), SnapshotStore(tmp_path)
+        )
+
+
+def test_a_list_short_by_more_than_the_share_fails_even_with_a_last_one(
+    tmp_path: Path, make_client: ClientFactory
+) -> None:
+    store = SnapshotStore(tmp_path)
+    members = [act(f"{i:06d}") for i in range(1, 26)]
+    connector = RuActRegisterConnector(SPEC)
+    store.mark_good(connector.fetch(make_client(serve(members)), store))
+    with pytest.raises(ValueError, match="19 of 25"):
+        connector.fetch(make_client(refusing(members, {10, 11, 12, 13, 14, 15}), retries=0), store)
+
+
 # --------------------------------------------------------------------------- the weekly refresh
 
 
