@@ -16,7 +16,7 @@ Compose file: `infra/docker-compose.yml`, project name `dclh`. Start or update w
 | `api` | `dclh-python:local` | FastAPI app (`api/dclh_api`, routers `auth`, `config`, `health`, `sites`, `sources`). Port 8000 inside the network only. | Serves the web app's JSON. Health check on `/api/health`. |
 | `worker` | `dclh-python:local` | Runs `dclh worker --exclude-kinds check_parcel`: takes queued jobs from the `jobs` table one at a time. | Long work (EGiB downloads, searches, discovery) must not run inside a web request. |
 | `check-worker` | `dclh-python:local` | Runs `dclh worker --kinds check_parcel --interval 2` (`mem_limit` 800m). Idle until the Sprawdź działkę job exists. | A person's check must not wait behind a nightly search that runs for hours. The two workers split the queue by job kind. |
-| `scheduler` | `dclh-python:local` | supercronic reads `infra/crontab`. It only enqueues jobs, the worker runs them. TZ `Europe/Warsaw`. | Nightly powiat searches (01:00) and the Monday discovery check (05:00). |
+| `scheduler` | `dclh-python:local` | supercronic reads `infra/crontab`. It only enqueues jobs, the worker runs them. TZ `Europe/Warsaw`. | Nightly powiat searches (21:00–07:00) and the Monday discovery check (07:30). |
 | `martin` | `ghcr.io/maplibre/martin:1.16.1` | Vector tile server. Publishes only the `tiles` schema (`infra/martin/config.yaml`). Routed at `/tiles`. | Map layers come from database views the pipeline creates. The PostGIS image also has TIGER geocoder tables, which must never be exposed. |
 | `web` | `dclh-web:local` | Caddy: serves the built React app from `/srv`, reverse-proxies `/api/*` and `/tiles/*`, proxies the basemap at `/basemap/*` to OpenFreeMap. Ports 80 and 443. | One origin for the browser (no CORS), security headers, HTTPS automatically when `SITE_ADDRESS` is a domain. |
 
@@ -89,8 +89,8 @@ Current content (19.10.2026):
 
 | When (Warsaw time) | Job | Effect |
 |---|---|---|
-| Daily 01:00 | `plan_searches`, limit 8 powiats, window ends 05:00 | Queues the 8 powiats searched longest ago, after the priority powiats (the list saved in the Powiaty tab, table `powiat_priority`) that have no successful search yet. Each search fetches EGiB parcels for its seed area. |
-| Monday 05:00 | `discover` | Live check of every source; reports only, never blocks. |
+| Daily 21:00 | `plan_searches`, limit 16 powiats, window ends 07:00 | Queues the 16 powiats searched longest ago, after the priority powiats (the list saved in the Powiaty tab, table `powiat_priority`) that have no successful search yet. Each search fetches EGiB parcels for its seed area. |
+| Monday 07:30 | `discover` | Live check of every source; reports only, never blocks. |
 
 Manual runs: `docker compose -f infra/docker-compose.yml exec worker dclh …` (see `docs/RUNBOOK.md`). The "Uruchom teraz" button on the Sources page is for admins.
 

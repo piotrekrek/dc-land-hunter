@@ -39,7 +39,7 @@ The phase plan is in `docs/PLAN.md` and the current state is in `docs/STATUS.md`
 - Production runs on the owner's VPS, repo checkout at `/home/piotr/dc-land-hunter` (user `piotr`).
 - Deploy: `scripts/deploy.sh` (needs a clean `main` checkout; no edits on the VPS), then verify the site, the API health check
   and migrations, and hard-refresh the browser.
-- Deploy outside the nightly search window (01:00–05:00 Warsaw) and only when no job is running. A deploy that restarts
+- Deploy outside the nightly search window (21:00–07:00 Warsaw) and only when no job is running. A deploy that restarts
   the database or runs migrations gets a backup first (`scripts/backup_db.sh`). A PR that only changes tests or docs needs no deploy.
 - The Compose settings file is `infra/.env` (the one `infra/docker-compose.yml` reads). It lives only on the VPS, not in git. Never overwrite it. Local dev without Docker uses a root `.env` (copied from `.env.example`), which the VPS does not have.
 

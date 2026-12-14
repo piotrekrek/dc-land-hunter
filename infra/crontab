@@ -1,17 +1,22 @@
 # Scheduler crontab (supercronic). Times are Europe/Warsaw: TZ is set on the scheduler container.
 # The scheduler only enqueues jobs; the worker executes them one at a time. The one exception is the daily
-# `dclh oauth purge` below: it only deletes expired rows, so it cannot overlap a job.
+# `dclh oauth purge` below: it only deletes expired rows, so it is safe inside the search window (04:30).
 #
 # Phase 0: weekly live check of every source. It doubles as the weekly live smoke test (brief section 10)
-# and only reports; it never blocks anything. From Phase 2 the full weekly run is added here (Mon 05:00).
-0 5 * * 1 dclh enqueue discover --payload '{"ran_from": "scheduler"}'
+# and only reports; it never blocks anything. Monday 07:30, after the 21:00-07:00 search window: the queue is
+# first in, first out, so inside the window it would only wait behind the searches.
+30 7 * * 1 dclh enqueue discover --payload '{"ran_from": "scheduler"}'
 
-# Nightly search (Warsaw time): queue the 8 powiats attempted longest ago. Each search job is skipped if it
-# starts after 05:00, so the night window closes on its own. Needs the `prg` snapshot (lists the powiats).
+# Nightly search (Warsaw time), window 21:00-07:00: at 21:00 queue the 16 powiats attempted longest ago.
+# Each search job gets a deadline at 07:00 (WINDOW_END_HOUR in pipeline/dclh_pipeline/powiat_search.py) and is
+# skipped if it starts after it, so the window closes on its own; a skipped job is not an attempt. 16 rather
+# than the ~5 a 10 h night finishes, so a run of quick powiats never leaves the worker idle before 07:00.
+# The hour here must match WINDOW_START_HOUR (tests/unit/test_night_window.py checks it).
+# Needs the `prg` snapshot (lists the powiats).
 # Priority powiats come from the list saved in the Powiaty tab (table powiat_priority), not from here.
-0 1 * * * dclh enqueue plan_searches --payload '{"limit": 8, "window_end_hour": 5}'
+0 21 * * * dclh enqueue plan_searches --payload '{"limit": 16}'
 
-# Land prices: on the 1st at 10:00 queue one RCN import per powiat of the AOI (outside the 01:00-05:00 search
+# Land prices: on the 1st at 10:00 queue one RCN import per powiat of the AOI (outside the 21:00-07:00 search
 # window). Each import is its own job, so a slow or failing powiat does not hold up the others.
 0 10 1 * * dclh enqueue import_rcn --payload '{"all": true}'
 

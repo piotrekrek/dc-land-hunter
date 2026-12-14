@@ -44,7 +44,7 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 /** One state per queue row. Outside the AOI wins: the nightly plan skips such a powiat, whatever else is true. */
 function QueueState({ item, nextUp, staged }: { item: PowiatItem; nextUp: boolean; staged: boolean }) {
   if (!item.in_aoi) return <Badge variant="warn" title="Poza obszarem poszukiwań: nocny plan go pomija">poza obszarem</Badge>;
-  if (nextUp) return <Badge variant="accent">{item.priority && !item.checked ? "następny o 01:00 · priorytet" : "następny o 01:00"}</Badge>;
+  if (nextUp) return <Badge variant="accent">{item.priority && !item.checked ? "następny o 21:00 · priorytet" : "następny o 21:00"}</Badge>;
   if (item.checked) return <Badge variant="ok">sprawdzony</Badge>;
   return <Badge>{staged ? "priorytet · czeka" : "czeka"}</Badge>;
 }
@@ -129,7 +129,7 @@ export function PowiatyPage() {
         <h1 className="text-xl font-semibold">Kolejka</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           Powiat jest „sprawdzony”, gdy ma udane wyszukiwanie. Zaznacz „Priorytet” przy powiatach, które mają być przeszukane
-          najpierw, i zapisz listę. Nocny plan (01:00) weźmie je przed resztą, aż każdy z nich zostanie sprawdzony. Lista
+          najpierw, i zapisz listę. Nocny plan (21:00) weźmie je przed resztą, aż każdy z nich zostanie sprawdzony. Lista
           obejmuje tylko obszar poszukiwań (lewy brzeg Wisły); powiatów poza nim plan nie przeszukuje.
         </p>
 
@@ -198,7 +198,7 @@ export function PowiatyPage() {
                 </div>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Nocny plan (01:00) przeszuka je w tej kolejności: najpierw priorytety, potem powiaty przeszukane najdawniej.
+                Nocny plan (21:00) przeszuka je w tej kolejności: najpierw priorytety, potem powiaty przeszukane najdawniej.
                 {dirty && " Kolejność zaktualizuje się po zapisaniu zmian."}
               </p>
               {queue.length === 0 ? (
