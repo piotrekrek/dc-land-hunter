@@ -1,14 +1,13 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useRef } from "react";
 
-import type { OpsJobs } from "@/api/client";
+import { api, unwrap, type OpsJobs } from "@/api/client";
 
 /**
  * The nav badge is a notification counter: it clears once the Zadania page was opened and comes back only for
- * failures that happened after that. The backend has no "seen" state, so the newest failure time the user has
- * looked at is kept in localStorage, per signed-in user (enough for a team of 2-5 on their own browsers).
+ * failures that happened after that. The "seen" time lives on the account (`seen_at` in GET /api/ops/jobs), so
+ * reading the errors on one device clears the badge on all of them.
  */
-const EVENT = "dclh:jobs-seen";
-const storageKey = (email: string) => `dclh.jobsSeen.${email}`;
 
 /** Time (ms) of the newest failure in the payload, or null when nothing failed. */
 export function newestFailure(ops: OpsJobs): number | null {
@@ -29,39 +28,31 @@ export function unseenAttention(ops: OpsJobs | undefined, seen: number): number 
   return newest === null || newest > seen ? ops.attention : 0;
 }
 
-function read(email: string | undefined): number {
-  if (!email) return -1;
-  try {
-    const n = Number(localStorage.getItem(storageKey(email)));
-    return Number.isFinite(n) && n > 0 ? n : -1;
-  } catch {
-    return -1;
-  }
+/** The account's seen time (ms) from the payload; -1 when the account never opened the page. */
+export function seenAt(ops: OpsJobs | undefined): number {
+  const t = ops?.seen_at ? Date.parse(ops.seen_at) : Number.NaN;
+  return Number.isNaN(t) ? -1 : t;
 }
 
-function subscribe(onChange: () => void) {
-  window.addEventListener(EVENT, onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    window.removeEventListener(EVENT, onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-
-export function useJobsSeen(email: string | undefined) {
-  const seen = useSyncExternalStore(subscribe, () => read(email), () => -1);
-  const markSeen = useCallback(
-    (ops: OpsJobs) => {
-      const newest = newestFailure(ops);
-      if (!email || newest === null || newest <= read(email)) return;
-      try {
-        localStorage.setItem(storageKey(email), String(newest));
-      } catch {
-        return; // storage unavailable: the badge simply stays
-      }
-      window.dispatchEvent(new Event(EVENT));
+export function useJobsSeen(ops: OpsJobs | undefined) {
+  const queryClient = useQueryClient();
+  const sent = useRef(-1); // newest time already reported, so a refetch does not repeat the request
+  const { mutate } = useMutation({
+    mutationFn: (upTo: number) =>
+      unwrap(api.POST("/api/ops/jobs/seen", { body: { up_to: new Date(upTo).toISOString() } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ops-jobs"] }),
+    onError: () => {
+      sent.current = -1; // let the next visit try again; the badge simply stays
     },
-    [email],
+  });
+  const markSeen = useCallback(
+    (data: OpsJobs) => {
+      const newest = newestFailure(data);
+      if (newest === null || newest <= seenAt(data) || newest <= sent.current) return;
+      sent.current = newest;
+      mutate(newest);
+    },
+    [mutate],
   );
-  return { seen, markSeen };
+  return { seen: seenAt(ops), markSeen };
 }

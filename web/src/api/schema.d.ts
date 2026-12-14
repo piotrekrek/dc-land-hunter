@@ -351,6 +351,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/jobs/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Jobs Seen
+         * @description Admin only. Records, for this account, that failures up to `up_to` were seen, so the nav badge clears
+         *     on every device. The client reports the newest failure time it displayed (not "now"), so a failure that
+         *     happens between loading the page and this call still raises the badge; the value is capped at now.
+         */
+        post: operations["mark_jobs_seen_api_ops_jobs_seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/powiats": {
         parameters: {
             query?: never;
@@ -1291,6 +1313,22 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * JobsSeenIn
+         * @description `up_to`: the newest failure time the page showed. Omitted, the server's clock is used.
+         */
+        JobsSeenIn: {
+            /** Up To */
+            up_to?: string | null;
+        };
+        /** JobsSeenOut */
+        JobsSeenOut: {
+            /**
+             * Seen At
+             * Format: date-time
+             */
+            seen_at: string;
+        };
         /** LandParams */
         LandParams: {
             /** Compactness Min */
@@ -1327,6 +1365,8 @@ export interface components {
             attention: number;
             /** Recent */
             recent: components["schemas"]["JobItem"][];
+            /** Seen At */
+            seen_at?: string | null;
         };
         /** ParcelInfoOut */
         ParcelInfoOut: {
@@ -3060,6 +3100,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpsJobs"];
+                };
+            };
+        };
+    };
+    mark_jobs_seen_api_ops_jobs_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobsSeenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobsSeenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

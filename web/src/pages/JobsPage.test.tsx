@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { OpsJobs } from "@/api/client";
 import { AppShell } from "@/components/layout/AppShell";
@@ -58,8 +58,28 @@ const member = { email: "ala@example.org", role: "member" };
 
 afterEach(() => {
   vi.restoreAllMocks();
-  localStorage.clear();
 });
+
+/** A fake API that keeps the account's `seen_at` the way the server does: shared by every "device" (render). */
+function accountServer(payload: () => OpsJobs) {
+  const state = { seenAt: null as string | null, posts: [] as unknown[] };
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = input instanceof Request ? input : new Request(new URL(String(input), "http://localhost"), init);
+    const path = new URL(request.url).pathname;
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (path === "/api/auth/me") return json(admin);
+    if (path === "/api/ops/jobs/seen" && request.method === "POST") {
+      const body = (await request.json()) as { up_to: string };
+      state.posts.push(body);
+      if (!state.seenAt || Date.parse(body.up_to) > Date.parse(state.seenAt)) state.seenAt = body.up_to;
+      return json({ seen_at: state.seenAt });
+    }
+    if (path === "/api/ops/jobs") return json({ ...payload(), seen_at: state.seenAt });
+    return new Response("not found", { status: 404 });
+  });
+  return { state, spy };
+}
 
 describe("JobsPage", () => {
   it("shows the failing powiat, the counts and the recent jobs in Polish", async () => {
@@ -118,7 +138,8 @@ describe("navigation alert", () => {
 
 describe("navigation alert as a notification counter", () => {
   it("clears after the Zadania page was opened and returns for a newer failure", async () => {
-    mockFetch({ "/api/ops/jobs": ops, "/api/auth/me": admin });
+    let current: OpsJobs = ops;
+    const { state } = accountServer(() => current);
     const first = renderWithProviders(
       <>
         <AppShell />
@@ -127,10 +148,11 @@ describe("navigation alert as a notification counter", () => {
     );
     await screen.findByTestId("failing-powiat");
     await waitFor(() => expect(screen.queryByTestId("jobs-attention")).not.toBeInTheDocument());
+    // the newest failure the page showed is reported, not the client's clock
+    expect(state.posts).toEqual([{ up_to: "2026-10-20T23:01:00.000Z" }]);
     first.unmount();
 
     // same failures after a reload: still seen
-    mockFetch({ "/api/ops/jobs": ops, "/api/auth/me": admin });
     const second = renderWithProviders(<AppShell />);
     await screen.findByText("Mapa i lista");
     await screen.findByRole("link", { name: "Zadania" });
@@ -138,7 +160,7 @@ describe("navigation alert as a notification counter", () => {
     second.unmount();
 
     // a failure after the visit brings the badge back
-    const newer: OpsJobs = {
+    current = {
       ...ops,
       attention: 4,
       failing_powiats: [
@@ -146,8 +168,35 @@ describe("navigation alert as a notification counter", () => {
         { teryt: "0203", name: "powiat X", failed_at: "2026-10-21T23:01:00Z", error: "boom" },
       ],
     };
-    mockFetch({ "/api/ops/jobs": newer, "/api/auth/me": admin });
     renderWithProviders(<AppShell />);
     expect((await screen.findAllByTestId("jobs-attention"))[0]).toHaveTextContent("4");
+  });
+
+  it("clears on another device of the same account (fresh query cache, nothing in localStorage)", async () => {
+    accountServer(() => ops);
+    const phone = renderWithProviders(<AppShell />);
+    expect((await screen.findAllByTestId("jobs-attention"))[0]).toHaveTextContent("3");
+    phone.unmount();
+
+    const laptop = renderWithProviders(<JobsPage />);
+    await screen.findByTestId("failing-powiat");
+    await waitFor(() => expect(localStorage.length).toBe(0));
+    laptop.unmount();
+
+    renderWithProviders(<AppShell />); // the phone again, new cache: the server remembers
+    await screen.findByRole("link", { name: "Zadania" });
+    expect(screen.queryByTestId("jobs-attention")).not.toBeInTheDocument();
+  });
+
+  it("keeps the badge for a failure without a timestamp", async () => {
+    const undated: OpsJobs = {
+      ...ops,
+      failing_powiats: [{ teryt: "0202", name: "powiat X", failed_at: null, error: "boom" }],
+      recent: [],
+      seen_at: "2030-01-01T00:00:00Z",
+    };
+    accountServer(() => undated);
+    renderWithProviders(<AppShell />);
+    expect((await screen.findAllByTestId("jobs-attention"))[0]).toHaveTextContent("3");
   });
 });
