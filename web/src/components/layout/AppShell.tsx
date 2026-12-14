@@ -54,7 +54,7 @@ export function AppShell() {
   const { pathname } = useLocation();
   const isAdmin = user?.role === "admin";
   const { data: ops } = useOpsJobs(isAdmin);
-  const { seen } = useJobsSeen(user?.email);
+  const { seen } = useJobsSeen(ops);
   const items = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
   const labelled = items.filter((item) => !item.iconOnly);
   const icons = items.filter((item) => item.iconOnly);

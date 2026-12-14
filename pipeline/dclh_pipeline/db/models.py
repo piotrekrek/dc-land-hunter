@@ -146,6 +146,8 @@ class UserRow(Base):
     # An admin switches this on per user: only then can the user connect Claude (migration 0015).
     mcp_access: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Newest job failure this user has looked at on the Zadania page (migration 0023); NULL = never opened.
+    jobs_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SessionRow(Base):

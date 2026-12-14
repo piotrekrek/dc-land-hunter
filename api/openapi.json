@@ -1060,6 +1060,48 @@
         }
       }
     },
+    "/api/ops/jobs/seen": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Mark Jobs Seen",
+        "description": "Admin only. Records, for this account, that failures up to `up_to` were seen, so the nav badge clears\non every device. The client reports the newest failure time it displayed (not \"now\"), so a failure that\nhappens between loading the page and this call still raises the badge; the value is capped at now.",
+        "operationId": "mark_jobs_seen_api_ops_jobs_seen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobsSeenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsSeenOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/powiats": {
       "get": {
         "tags": [
@@ -3310,6 +3352,39 @@
         ],
         "title": "JobOut"
       },
+      "JobsSeenIn": {
+        "properties": {
+          "up_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up To"
+          }
+        },
+        "type": "object",
+        "title": "JobsSeenIn",
+        "description": "`up_to`: the newest failure time the page showed. Omitted, the server's clock is used."
+      },
+      "JobsSeenOut": {
+        "properties": {
+          "seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seen_at"
+        ],
+        "title": "JobsSeenOut"
+      },
       "LandParams": {
         "properties": {
           "compactness_min": {
@@ -3416,6 +3491,18 @@
             },
             "type": "array",
             "title": "Recent"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At"
           }
         },
         "type": "object",

@@ -150,7 +150,7 @@ export function JobsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const { data, isPending, isError } = useOpsJobs(isAdmin);
-  const { markSeen } = useJobsSeen(user?.email);
+  const { markSeen } = useJobsSeen(data);
   // Opening the page counts as seeing every failure it lists, so the nav badge clears.
   useEffect(() => {
     if (data) markSeen(data);

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -19,6 +19,7 @@ from dclh_pipeline.db.models import UserRow
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
 
 HOUR = timedelta(hours=1)
+SEEN_EMAIL = "seen@example.org"
 
 
 def as_user(role: str) -> TestClient:
@@ -40,6 +41,7 @@ def clean_tables() -> Iterator[None]:
             session.execute(text("DELETE FROM jobs"))
             session.execute(text("DELETE FROM runs"))
             session.execute(text("DELETE FROM admin_units"))
+            session.execute(text("DELETE FROM users WHERE email = :e"), {"e": SEEN_EMAIL})
 
     wipe()
     yield
@@ -150,3 +152,55 @@ def test_a_search_skipped_after_the_night_window_is_marked_skipped_not_just_done
     by_powiat = {j["powiat"]: j for j in get(admin)["recent"]}
     assert by_powiat["0201"]["skipped"] is True
     assert by_powiat["0202"]["skipped"] is False
+
+
+def seen_client(role: str = "admin") -> TestClient:
+    """A client for a stored user, so `jobs_seen_at` has a row to live on. Each call is another "device"."""
+    with session_scope() as session:
+        session.execute(
+            text(
+                "INSERT INTO users (email, password_hash, role) VALUES (:e, 'x', :r) "
+                "ON CONFLICT (email) DO NOTHING"
+            ),
+            {"e": SEEN_EMAIL, "r": role},
+        )
+    app = create_app()
+    app.dependency_overrides[current_user] = lambda: UserRow(email=SEEN_EMAIL, role=role)
+    return TestClient(app)
+
+
+def test_seen_at_is_empty_until_the_account_marks_failures_seen() -> None:
+    with seen_client() as c:
+        assert get(c)["seen_at"] is None
+
+
+def test_seen_is_per_account_so_another_device_sees_it(admin: TestClient) -> None:
+    failure = datetime.now(UTC) - HOUR
+    with seen_client() as phone:
+        response = phone.post("/api/ops/jobs/seen", json={"up_to": failure.isoformat()})
+        assert response.status_code == 200
+    with seen_client() as laptop:  # same account, new client
+        assert datetime.fromisoformat(get(laptop)["seen_at"]) == failure
+    assert get(admin)["seen_at"] is None  # another account is untouched
+
+
+def test_seen_never_moves_backwards_or_into_the_future() -> None:
+    now = datetime.now(UTC)
+    with seen_client() as c:
+        c.post("/api/ops/jobs/seen", json={"up_to": (now - HOUR).isoformat()})
+        c.post("/api/ops/jobs/seen", json={"up_to": (now - 3 * HOUR).isoformat()})
+        assert datetime.fromisoformat(get(c)["seen_at"]) == now - HOUR
+        c.post("/api/ops/jobs/seen", json={"up_to": (now + 5 * HOUR).isoformat()})
+        assert datetime.fromisoformat(get(c)["seen_at"]) <= datetime.now(UTC)
+
+
+def test_seen_without_a_time_uses_the_server_clock() -> None:
+    before = datetime.now(UTC)
+    with seen_client() as c:
+        assert c.post("/api/ops/jobs/seen", json={}).status_code == 200
+        assert datetime.fromisoformat(get(c)["seen_at"]) >= before
+
+
+def test_a_member_cannot_mark_seen() -> None:
+    with as_user("member") as member:
+        assert member.post("/api/ops/jobs/seen", json={}).status_code == 403

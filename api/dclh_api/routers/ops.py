@@ -6,12 +6,13 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from dclh_api.deps import db_session
 from dclh_api.security import admin_user
+from dclh_pipeline.db.models import UserRow
 
 router = APIRouter(tags=["ops"], dependencies=[Depends(admin_user)])
 
@@ -58,6 +59,18 @@ class OpsJobs(BaseModel):
     # (a failed search is already counted through its powiat).
     attention: int
     recent: list[JobItem]
+    # Newest failure time the signed-in account has seen; None until it opened the page (migration 0023).
+    seen_at: datetime | None = None
+
+
+class JobsSeenIn(BaseModel):
+    """`up_to`: the newest failure time the page showed. Omitted, the server's clock is used."""
+
+    up_to: AwareDatetime | None = None
+
+
+class JobsSeenOut(BaseModel):
+    seen_at: datetime
 
 
 _COUNTS = text(
@@ -106,7 +119,9 @@ _RECENT = text(
 
 
 @router.get("/ops/jobs", response_model=OpsJobs)
-def job_health(session: Annotated[Session, Depends(db_session)]) -> OpsJobs:
+def job_health(
+    session: Annotated[Session, Depends(db_session)], user: Annotated[UserRow, Depends(admin_user)]
+) -> OpsJobs:
     """Admin only. Read-only view of the `jobs` table; `search_runs` is not used because a failed search
     rolls back and never updates it."""
     counts = JobCounts(**{status: int(n) for status, n in session.execute(_COUNTS)})
@@ -118,6 +133,38 @@ def job_health(session: Annotated[Session, Depends(db_session)]) -> OpsJobs:
         JobItem(**row)
         for row in session.execute(_RECENT, {"chars": ERROR_CHARS, "limit": RECENT_JOBS}).mappings()
     ]
+    seen_at = session.execute(_SEEN_AT, {"email": user.email}).scalar_one_or_none()
     return OpsJobs(
-        counts=counts, failing_powiats=failing, attention=len(failing) + other_failed, recent=recent
+        counts=counts,
+        failing_powiats=failing,
+        attention=len(failing) + other_failed,
+        recent=recent,
+        seen_at=seen_at,
     )
+
+
+_SEEN_AT = text("SELECT jobs_seen_at FROM users WHERE email = :email")
+
+# Never moves backwards (two tabs, an old response arriving late) and never into the future.
+_MARK_SEEN = text(
+    """
+    UPDATE users
+    SET jobs_seen_at = GREATEST(COALESCE(jobs_seen_at, '-infinity'), LEAST(COALESCE(:up_to, now()), now()))
+    WHERE email = :email
+    RETURNING jobs_seen_at
+    """
+)
+
+
+@router.post("/ops/jobs/seen", response_model=JobsSeenOut)
+def mark_jobs_seen(
+    body: JobsSeenIn,
+    session: Annotated[Session, Depends(db_session)],
+    user: Annotated[UserRow, Depends(admin_user)],
+) -> JobsSeenOut:
+    """Admin only. Records, for this account, that failures up to `up_to` were seen, so the nav badge clears
+    on every device. The client reports the newest failure time it displayed (not "now"), so a failure that
+    happens between loading the page and this call still raises the badge; the value is capped at now."""
+    seen = session.execute(_MARK_SEEN, {"up_to": body.up_to, "email": user.email}).scalar_one()
+    session.commit()
+    return JobsSeenOut(seen_at=seen)
