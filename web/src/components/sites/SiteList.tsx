@@ -230,6 +230,18 @@ export function SiteList({
   const items = uniqueBySiteId(sites.data?.pages.flatMap((p) => p.items) ?? []);
   const total = sites.data?.pages[0]?.total ?? 0;
 
+  // A site picked on the map is often on a page the list has not loaded, or outside the filters. Fetch it (the site
+  // card's query, so it is shared) and pin it as the first row, selected, until another site is picked.
+  const missingId = selectedId && sites.data && !items.some((s) => s.site_id === selectedId) ? selectedId : null;
+  const picked = useQuery({
+    queryKey: ["site", missingId],
+    enabled: missingId !== null,
+    retry: false,
+    queryFn: () => unwrap(api.GET("/api/sites/{site_id}", { params: { path: { site_id: missingId! } } })),
+  });
+  const pinned: SiteSummary | null = missingId && picked.data?.site_id === missingId ? picked.data : null;
+  const rows = pinned ? [pinned, ...items] : items;
+
   const update = (next: SiteFilters) => {
     setParams(toParams(next), { replace: true });
   };
@@ -293,10 +305,10 @@ export function SiteList({
           Żadna lokalizacja nie pasuje do bieżących filtrów. Poszerz filtry albo pokaż wykluczone lokalizacje.
         </EmptyState>
       )}
-      {sites.data && total > 0 && (
+      {sites.data && (total > 0 || pinned) && (
         <PageScroll label="Wyniki" className="min-h-0 flex-1">
           <ul className="flex flex-col gap-1 p-2" aria-label="Ranking lokalizacji">
-            {items.map((site) => (
+            {rows.map((site) => (
               <SiteRow
                 key={site.site_id}
                 site={site}
