@@ -22,10 +22,10 @@ describe("App shell", () => {
     for (const item of NAV_ITEMS.filter((i) => !i.adminOnly && !i.iconOnly)) {
       expect(nav).toHaveTextContent(item.label);
     }
-    // Nowości, Ustawienia and Zadania are icon-only links on the right, named by aria-label and title.
+    // Ustawienia and Zadania are icon-only links on the right, named by aria-label and title.
     for (const item of NAV_ITEMS.filter((i) => i.iconOnly && !i.adminOnly)) {
       expect(nav).not.toHaveTextContent(item.label);
-      const name = item.soon ? `${item.label} (wkrótce)` : item.label;
+      const name = item.label;
       const link = within(screen.getByRole("navigation", { name: "Skróty" })).getByRole("link", { name });
       expect(link).toHaveAttribute("title", name);
       expect(link).toHaveAttribute("href", item.to);
@@ -36,16 +36,15 @@ describe("App shell", () => {
     expect(await screen.findByText("Połączono z API")).toBeInTheDocument();
   });
 
-  it("tags the unfinished screens as wkrótce and only those", async () => {
+  it("keeps screens that are not built yet out of the navigation, without a badge", async () => {
     mockFetch({
       "/api/auth/me": { email: "ala@example.org", role: "member" },
       "/api/sites": { total: 0, offset: 0, limit: 50, items: [] },
     });
     renderWithProviders(<AppRoutes />);
     const nav = (await screen.findAllByRole("navigation", { name: "Główna nawigacja" }))[0]!;
-    const tagged = within(nav).getAllByRole("link").filter((l) => l.textContent?.includes("wkrótce"));
-    expect(tagged.map((l) => l.getAttribute("href"))).toEqual(["/projekty", "/eksport"]);
-    expect(NAV_ITEMS.filter((i) => i.soon).map((i) => i.to)).toEqual(["/projekty", "/eksport", "/nowosci"]);
+    expect(nav).not.toHaveTextContent("wkrótce");
+    expect(NAV_ITEMS.map((i) => i.to)).not.toEqual(expect.arrayContaining(["/projekty", "/eksport", "/nowosci"]));
   });
 
   it("sets the tab title per route, including the not-found page", async () => {

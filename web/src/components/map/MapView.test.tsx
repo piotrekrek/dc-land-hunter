@@ -624,11 +624,15 @@ describe("MapView coverage layer", () => {
     h.coverage = [];
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear(); // the layer panel remembers being open
+  });
 
   it("fetches the gmina coverage with shapes when the layer is switched on, and draws it", async () => {
     const fetchSpy = mockFetch({ "/api/coverage": { level: "gmina", item: "all", areas: [area, { ...area, teryt: "1425011", geometry: null }] } });
     render(<MapView />);
+    await userEvent.click(screen.getByRole("button", { name: "Warstwy mapy" }));
     await userEvent.click(screen.getByLabelText("Pokrycie danych"));
 
     await waitFor(() => expect(h.coverage.length).toBeGreaterThan(0));
@@ -642,6 +646,7 @@ describe("MapView coverage layer", () => {
   it("refetches for the chosen level and item", async () => {
     const fetchSpy = mockFetch({ "/api/coverage": { level: "gmina", item: "all", areas: [area] } });
     render(<MapView />);
+    await userEvent.click(screen.getByRole("button", { name: "Warstwy mapy" }));
     await userEvent.click(screen.getByLabelText("Pokrycie danych"));
     await userEvent.selectOptions(screen.getByLabelText("Wskaźnik"), "pen_soil_iii");
 
@@ -654,6 +659,7 @@ describe("MapView coverage layer", () => {
   it("says so when the coverage cannot be loaded", async () => {
     mockFetch({});
     render(<MapView />);
+    await userEvent.click(screen.getByRole("button", { name: "Warstwy mapy" }));
     await userEvent.click(screen.getByLabelText("Pokrycie danych"));
     expect(await screen.findByText("Nie udało się wczytać pokrycia danych.")).toBeInTheDocument();
   });
