@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { OpsJobs } from "@/api/client";
@@ -56,7 +56,10 @@ const ops: OpsJobs = {
 const admin = { email: "ala@example.org", role: "admin" };
 const member = { email: "ala@example.org", role: "member" };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
 describe("JobsPage", () => {
   it("shows the failing powiat, the counts and the recent jobs in Polish", async () => {
@@ -110,5 +113,41 @@ describe("navigation alert", () => {
     await screen.findByText("Mapa i lista");
     expect(screen.queryByRole("link", { name: /Zadania/ })).not.toBeInTheDocument();
     expect(screen.queryByTestId("jobs-attention")).not.toBeInTheDocument();
+  });
+});
+
+describe("navigation alert as a notification counter", () => {
+  it("clears after the Zadania page was opened and returns for a newer failure", async () => {
+    mockFetch({ "/api/ops/jobs": ops, "/api/auth/me": admin });
+    const first = renderWithProviders(
+      <>
+        <AppShell />
+        <JobsPage />
+      </>,
+    );
+    await screen.findByTestId("failing-powiat");
+    await waitFor(() => expect(screen.queryByTestId("jobs-attention")).not.toBeInTheDocument());
+    first.unmount();
+
+    // same failures after a reload: still seen
+    mockFetch({ "/api/ops/jobs": ops, "/api/auth/me": admin });
+    const second = renderWithProviders(<AppShell />);
+    await screen.findByText("Mapa i lista");
+    await screen.findByRole("link", { name: "Zadania" });
+    expect(screen.queryByTestId("jobs-attention")).not.toBeInTheDocument();
+    second.unmount();
+
+    // a failure after the visit brings the badge back
+    const newer: OpsJobs = {
+      ...ops,
+      attention: 4,
+      failing_powiats: [
+        ...ops.failing_powiats,
+        { teryt: "0203", name: "powiat X", failed_at: "2026-10-21T23:01:00Z", error: "boom" },
+      ],
+    };
+    mockFetch({ "/api/ops/jobs": newer, "/api/auth/me": admin });
+    renderWithProviders(<AppShell />);
+    expect((await screen.findAllByTestId("jobs-attention"))[0]).toHaveTextContent("4");
   });
 });

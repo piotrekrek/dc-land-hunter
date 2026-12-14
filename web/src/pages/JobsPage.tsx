@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, Clock, LoaderCircle, Lock, ServerCrash } from "lucide-react";
+import { useEffect } from "react";
 
 import type { JobItem, OpsJobs } from "@/api/client";
 import { EmptyState } from "@/components/EmptyState";
@@ -8,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { describeJobError } from "@/lib/jobErrors";
+import { useJobsSeen } from "@/lib/jobsSeen";
 import { useOpsJobs } from "@/lib/ops";
 
 const STATUS: Record<string, { label: string; variant: BadgeProps["variant"] }> = {
@@ -148,6 +150,11 @@ export function JobsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const { data, isPending, isError } = useOpsJobs(isAdmin);
+  const { markSeen } = useJobsSeen(user?.email);
+  // Opening the page counts as seeing every failure it lists, so the nav badge clears.
+  useEffect(() => {
+    if (data) markSeen(data);
+  }, [data, markSeen]);
 
   return (
     <PageScroll label="Zadania">
