@@ -46,6 +46,19 @@
   their next powiat search. Nothing was run. The timing change needs no rescore.
 - **Tests:** web needed no DB; the DB-backed tests (incl. `test_mcp_mount`) skip or fail locally without Postgres.
 
+## KIMPZP and KIUG sampled at the same time (14.12.2026)
+
+- **What:** a powiat search asks KIMPZP (mapy.geoportal.gov.pl) and KIUG (integracja.gugik.gov.pl) about the kept
+  sites on two threads instead of one after the other (`_sample_concurrently` in `search.py`). On the December runs
+  they took about 2100–3900 s and 3200–4900 s, so a search should get about 35–65 min shorter.
+- **Per-host rate unchanged:** `PoliteClient._throttle` reserves each host's next slot under a lock and sleeps
+  outside it; two threads on one host still go out `1/rate_limit_per_s` apart. The response cache's hit/miss
+  counters are locked. EGiB (also geoportal) runs before the sampling, never beside KIMPZP.
+- **Not parallel:** RU (`area_ru`) feeds the hard filters that pick the sampled sites, so it still runs first, with
+  its budget unchanged. Overlapping RU with the EGiB parcel download is possible but not done.
+- **Failures:** the first failure is raised after both threads end; the other sampler stops at its next point
+  (`SamplingAbortedError`). The night-window stop reaches both through `stop_sampling`. No DB access in the threads.
+
 ## One slow service can no longer eat the night window: RU budget and deadline checks (11.12.2026)
 
 - **What happened:** night of 11.12.2026, jobs 1578–1580 succeeded but 1580 (powiat gostyniński, 1404) took 3 h 53 min:

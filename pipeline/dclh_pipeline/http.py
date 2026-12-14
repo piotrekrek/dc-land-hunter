@@ -2,10 +2,15 @@
 
 Rules from the brief (section 4): identify with a User-Agent and contact email, keep to <= 1 request/s
 per host by default, honour robots.txt and retry transient failures with backoff.
+
+One client may be shared by threads (a powiat search samples KIMPZP and KIUG at the same time): the per-host
+interval is reserved under a lock, so two threads asking the same host still go out `min_interval_s` apart,
+while threads on different hosts never wait for each other.
 """
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -58,6 +63,8 @@ class PoliteClient:
         self._sleep = sleep
         self._last_request: dict[str, float] = {}
         self._robots: dict[str, RobotFileParser] = {}
+        self._throttle_lock = threading.Lock()  # guards `_last_request`; nobody sleeps while holding it
+        self._robots_lock = threading.Lock()  # one robots.txt fetch per origin, also with several threads
         self._client = httpx.Client(
             headers={"User-Agent": user_agent, "Accept-Language": "pl,en;q=0.5"},
             # Fail fast on unreachable hosts (connect), but let slow WFS responses finish (read).
@@ -136,10 +143,11 @@ class PoliteClient:
     def allowed(self, url: str) -> bool:
         parts = urlsplit(url)
         origin = f"{parts.scheme}://{parts.netloc}"
-        parser = self._robots.get(origin)
-        if parser is None:
-            parser = self._load_robots(origin)
-            self._robots[origin] = parser
+        with self._robots_lock:
+            parser = self._robots.get(origin)
+            if parser is None:
+                parser = self._load_robots(origin)
+                self._robots[origin] = parser
         return parser.can_fetch(self.user_agent, url)
 
     # -- internals ------------------------------------------------------------------------
@@ -164,12 +172,15 @@ class PoliteClient:
         return parser
 
     def _throttle(self, host: str) -> None:
-        last = self._last_request.get(host)
-        if last is not None:
-            wait = self.min_interval_s - (self._clock() - last)
-            if wait > 0:
-                self._sleep(wait)
-        self._last_request[host] = self._clock()
+        # Reserve this host's next slot under the lock, then sleep until it outside the lock: a second thread
+        # on the same host gets the slot after, and threads on other hosts are not held up by the sleep.
+        with self._throttle_lock:
+            now = self._clock()
+            last = self._last_request.get(host)
+            slot = now if last is None else max(now, last + self.min_interval_s)
+            self._last_request[host] = slot
+        if slot > now:
+            self._sleep(slot - now)
 
     def _send_with_retries(
         self, method: str, url: str, *, retries: int | None = None, **kwargs: Any

@@ -24,6 +24,7 @@ from __future__ import annotations
 import time
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -101,6 +102,10 @@ class SearchDeadlineError(RuntimeError):
         self.step = step
 
 
+class SamplingAbortedError(RuntimeError):
+    """Raised inside a sampler to stop it because the other sampler, running at the same time, failed."""
+
+
 @dataclass(frozen=True)
 class SearchResult:
     scored: list[ScoredSite]
@@ -146,6 +151,7 @@ def run_search(
     sample_soil: SoilSampler | None = None,
     should_stop: Callable[[], bool] | None = None,
     profiles: ProfilesConfig | None = None,
+    abort_sampling: Callable[[], None] | None = None,
 ) -> SearchResult:
     """Search `area` (EPSG:2180) and return every scored site with the funnel counts.
 
@@ -159,6 +165,11 @@ def run_search(
     With `profiles`, a kept site that is already red in every profile for a reason other than zoning is not
     sampled either (`red_whatever_the_samples`): no answer can change its verdict, and it costs about three
     KIMPZP and up to five KIUG requests at one per second. Its zoning and soil stay unknown.
+
+    KIMPZP (mapy.geoportal.gov.pl) and KIUG (integracja.gugik.gov.pl) are on different hosts and need only the
+    kept sites, so they run at the same time on two threads; each host keeps its own request interval. When
+    one sampler fails, `abort_sampling` is called so the other can stop at its next point (raising
+    `SamplingAbortedError`), both threads are waited for, and the first failure is raised.
     """
     if layers.grid is None:
         raise ValueError("search needs the grid layer: load OSM power first (dclh fetch osm_power)")
@@ -247,17 +258,20 @@ def run_search(
     if (kept or kept_small) and (sample_zoning is not None or sample_soil is not None):
         # Skipping KIMPZP and KIUG would store sites with unknown zoning and soil over better data.
         _checkpoint(should_stop, "KIMPZP and KIUG sampling")
+        to_sample = kept + kept_small
+        zoning_answer, soil_answer = _sample_concurrently(
+            None if sample_zoning is None else lambda: sample_zoning(to_sample),
+            None if sample_soil is None else lambda: sample_soil(to_sample),
+            report.seconds,
+            abort_sampling,
+        )
         sampled_layers = layers
-        if sample_zoning is not None:
-            started = time.monotonic()
-            sampled, report.kimpzp_answers = sample_zoning(kept + kept_small)
+        if zoning_answer is not None:
+            sampled, report.kimpzp_answers = zoning_answer
             sampled_layers = replace(sampled_layers, zoning=(sampled, *layers.zoning))
-            report.seconds["kimpzp"] = time.monotonic() - started
-        if sample_soil is not None:
-            started = time.monotonic()
-            soil, report.kiug_answers = sample_soil(kept + kept_small)
+        if soil_answer is not None:
+            soil, report.kiug_answers = soil_answer
             sampled_layers = replace(sampled_layers, soil_iii=soil)
-            report.seconds["kiug"] = time.monotonic() - started
         rescored = score_candidates(kept, sampled_layers, cfg, parcels_as_of=parcels_as_of)
         rescored += score_candidates(
             kept_small, sampled_layers, cfg, parcels_as_of=parcels_as_of, kind="small"
@@ -273,6 +287,48 @@ def run_search(
         )
     )
     return SearchResult(scored + scored_small, report)
+
+
+def _sample_concurrently[Z, S](
+    zoning: Callable[[], Z] | None,
+    soil: Callable[[], S] | None,
+    seconds: dict[str, float],
+    abort: Callable[[], None] | None,
+) -> tuple[Z | None, S | None]:
+    """Run the KIMPZP and KIUG samplers on two threads; time each into `seconds` ("kimpzp", "kiug").
+
+    Returns only after both threads have ended, so nothing keeps running once the search moves on. On a
+    failure `abort` tells the other sampler to stop, and the first exception (in finishing order) is raised:
+    the root cause, not the sibling's `SamplingAbortedError`.
+    """
+
+    def timed[T](name: str, fn: Callable[[], T]) -> Callable[[], T]:
+        def run() -> T:
+            started = time.monotonic()
+            try:
+                return fn()
+            finally:
+                seconds[name] = time.monotonic() - started
+
+        return run
+
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="sampling") as pool:
+        zoning_future = None if zoning is None else pool.submit(timed("kimpzp", zoning))
+        soil_future = None if soil is None else pool.submit(timed("kiug", soil))
+        futures: list[Future[Z] | Future[S]] = [f for f in (zoning_future, soil_future) if f is not None]
+        first_error: BaseException | None = None
+        for future in as_completed(futures):
+            error = future.exception()
+            if error is not None and first_error is None:
+                first_error = error
+                if abort is not None:
+                    abort()
+    if first_error is not None:
+        raise first_error
+    return (
+        None if zoning_future is None else zoning_future.result(),
+        None if soil_future is None else soil_future.result(),
+    )
 
 
 def _checkpoint(should_stop: Callable[[], bool] | None, step: str) -> None:
