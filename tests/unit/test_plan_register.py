@@ -281,6 +281,39 @@ def test_too_many_refused_acts_fail_the_fetch(tmp_path: Path, make_client: Clien
         )
 
 
+def silent_in(members: list[str], silent: set[str]):  # type: ignore[no-untyped-def]
+    """A register whose tiles in `silent` (by bbox prefix) answer 503 to everything."""
+    ok = serve(members)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bbox = request.url.params.get("bbox")
+        if bbox is not None and any(bbox.startswith(prefix) for prefix in silent):
+            return httpx.Response(503)
+        return ok(request)
+
+    return handler
+
+
+def test_a_silent_tile_keeps_the_last_list_and_is_named(tmp_path: Path, make_client: ClientFactory) -> None:
+    store = SnapshotStore(tmp_path)
+    old = [act(f"{i:06d}") for i in range(1, 4)]
+    connector = RuActRegisterConnector(SPEC)
+    store.mark_good(connector.fetch(make_client(serve(old)), store))
+    # Gmina 000001 is gone from the register; one tile is silent, so its acts may be among the old ones.
+    new = [*old[1:], act("000009")]
+    snapshot = connector.fetch(make_client(silent_in(new, {"100000.0,140000.0"}), retries=0), store)
+    assert len(connector.silent_tiles) == 1
+    assert set(connector.parse(snapshot)["teryt"]) == {"000001", "000002", "000003", "000009"}
+    assert len(connector.parse(snapshot)) == 4  # repeated rows are not doubled
+
+
+def test_all_tiles_silent_fails_the_fetch(tmp_path: Path, make_client: ClientFactory) -> None:
+    with pytest.raises(ValueError, match="56 tiles"):
+        RuActRegisterConnector(SPEC).fetch(
+            make_client(silent_in([act("000001")], {""}), retries=0), SnapshotStore(tmp_path)
+        )
+
+
 # --------------------------------------------------------------------------- the weekly refresh
 
 

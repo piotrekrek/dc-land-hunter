@@ -419,6 +419,7 @@ class RuMpzpConnector(_RuWfs):
 
 
 MAX_ACTS_SKIPPED = 5  # acts missing against the nationwide count before the fetch fails
+MAX_SILENT_TILES = 5  # tiles of the act list (of 56) that may stay silent before the fetch fails
 # Poland in EPSG:2180 (easting, northing), with a margin, and the side of the tiles the act list is asked in.
 POLAND_BBOX: BBox = (140_000.0, 100_000.0, 900_000.0, 800_000.0)
 ACT_TILE_M = 100_000.0
@@ -441,6 +442,11 @@ class RuActRegisterConnector(Source):
     (`teryt` = the six digits in `przestrzenNazw`, e.g. `PL.ZIPPZP.10434/080504-POG`; `status`; `tytul`;
     `obowiazujeOd`) as JSON. A gmina missing from the list would read as "no plan", so the fetch fails when
     more than `MAX_ACTS_SKIPPED` acts are missing.
+
+    A tile that gives no answer at all (every page and every single act refused) is recorded in
+    `silent_tiles` and the fetch goes on: the acts of the last good snapshot are kept next to the fresh ones,
+    so a silent tile never turns its gminas into "planless". More than `MAX_SILENT_TILES` silent tiles fail
+    the fetch.
     """
 
     id: ClassVar[str] = "ru_acts"
@@ -448,8 +454,13 @@ class RuActRegisterConnector(Source):
     layer: ClassVar[str] = "app-pog:AktPlanowaniaPrzestrzennego"
     columns: ClassVar[tuple[str, ...]] = ("teryt", "status", "title", "in_force_from")
 
+    def __init__(self, spec: SourceSpec) -> None:
+        super().__init__(spec)
+        self.silent_tiles: list[BBox] = []  # tiles of the last fetch that gave no answer
+
     def fetch(self, client: PoliteClient, store: SnapshotStore) -> Snapshot:
         acts: dict[str, dict[str, str]] = {}  # by gml:id: an act on a tile edge comes back from both tiles
+        self.silent_tiles = []
         for tile in tiles(POLAND_BBOX, ACT_TILE_M):
             start, matched = 0, None
             for _ in range(MAX_PAGES):
@@ -471,11 +482,22 @@ class RuActRegisterConnector(Source):
                         acts.update(_act_rows(one))
                 start += PAGE_SIZE
                 if matched is None:
-                    raise RuServiceError(
-                        f"RU: no answer for plan acts in tile {tile}; the list is incomplete"
-                    )
+                    log.warning("RU: no answer for plan acts in tile %s; keeping the last list for it", tile)
+                    self.silent_tiles.append(tile)
+                    break
                 if start >= matched:
                     break
+        if len(self.silent_tiles) > MAX_SILENT_TILES:
+            raise RuServiceError(
+                f"RU: no answer for plan acts in {len(self.silent_tiles)} tiles; the list is incomplete"
+            )
+        rows = [acts[k] for k in sorted(acts)]
+        previous = store.latest_good(self.id) if self.silent_tiles else None
+        if previous is not None:
+            # The old rows carry no gml:id or tile, so the whole last list is merged in; a row the fresh
+            # answers repeat is not doubled.
+            fresh = {tuple(r.values()) for r in rows}
+            rows += [r for r in json.loads(previous.path.read_bytes()) if tuple(r.values()) not in fresh]
         hits = self._get(
             client,
             {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": self.layer,
@@ -484,13 +506,13 @@ class RuActRegisterConnector(Source):
         if hits is None:
             raise RuServiceError("RU: no nationwide count of plan acts; cannot check the list is complete")
         total = _counts(hits)[0]
-        if total - len(acts) > MAX_ACTS_SKIPPED:
-            raise RuServiceError(f"RU: got {len(acts)} of {total} plan acts; the list is incomplete")
-        if len(acts) < total:
+        if total - len(rows) > MAX_ACTS_SKIPPED:
+            raise RuServiceError(f"RU: got {len(rows)} of {total} plan acts; the list is incomplete")
+        if len(rows) < total:
             log.warning(
-                "RU: got %d of %d plan acts; the gminas of the rest read as planless", len(acts), total
+                "RU: got %d of %d plan acts; the gminas of the rest read as planless", len(rows), total
             )
-        content = json.dumps([acts[k] for k in sorted(acts)], ensure_ascii=False, indent=0).encode()
+        content = json.dumps(rows, ensure_ascii=False, indent=0).encode()
         return store.save(self.id, content, suffix=".json", url=self.url, content_type="application/json")
 
     def _get(self, client: PoliteClient, params: dict[str, str | int]) -> bytes | None:
