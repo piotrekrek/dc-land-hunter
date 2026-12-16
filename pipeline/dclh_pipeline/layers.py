@@ -53,6 +53,7 @@ from dclh_pipeline.model.zoning import mpzp_outline_kind, plan_ogolny_kind
 from dclh_pipeline.scoring.types import Fact
 from dclh_pipeline.settings import Settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
+from dclh_pipeline.sources.airports import airport_layer
 from dclh_pipeline.sources.bdot10k import Bdot10kConnector
 from dclh_pipeline.sources.egib import BBox
 from dclh_pipeline.sources.gdos import GdosConnector, landscape_areas, protected_areas
@@ -128,6 +129,7 @@ class StaticLayers:
     plan_register: PlanRegister | None = None  # `dclh fetch ru_acts`
     telecom: Layer | None = None  # `dclh fetch uke`: SIIS fibre nodes
     pv_farms: PvFarmLayer | None = None  # OSM solar plants of 50 MW or more (B5.1)
+    airports: Layer | None = None  # `connectivity.airports` in scoring.yaml
     rail: Layer | None = None  # OSM railway lines in use (TAK 1.24, context only)
 
 
@@ -214,6 +216,7 @@ def load_static_layers(
         big_cities=big_city_layer(gminas, cfg.connectivity.cities, prg_snapshot.fetched_at),
         plan_register=load_plan_register(store, config.get("ru_acts")),
         telecom=telecom_node_layer(store, config.get("uke")),
+        airports=airport_layer(cfg.connectivity),
     )
 
 
@@ -486,6 +489,7 @@ def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer 
         big_cities=static.big_cities,
         res_clusters=static.res_clusters,
         pv_farms=static.pv_farms,
+        airports=static.airports,
         rail=static.rail,
     )
 

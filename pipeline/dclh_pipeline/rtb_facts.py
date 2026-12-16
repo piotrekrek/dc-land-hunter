@@ -127,6 +127,8 @@ FACT_SPECS: tuple[tuple[str, str, str | None, str], ...] = (
     ("dist_rail_km", "Odległość do linii kolejowej", "km", "osm_power"),
     ("dist_telecom_node_km", "Odległość do węzła telekomunikacyjnego", "km", "uke"),
     ("dist_big_city_km", "Odległość do dużego miasta", "km", "prg"),
+    ("airport_name", "Najbliższe lotnisko pasażerskie", None, "airports"),
+    ("dist_airport_km", "Odległość do lotniska (w linii prostej)", "km", "airports"),
     ("dist_heat_network_km", "Odległość do sieci ciepłowniczej", "km", "heat"),
     ("dist_res_cluster_km", "Odległość do skupiska OZE", "km", "osm_power"),
     ("dist_pv_farm_50mw_km", "Odległość do farmy PV ≥ 50 MW", "km", "osm_power"),

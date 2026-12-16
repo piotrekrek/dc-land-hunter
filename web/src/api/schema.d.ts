@@ -632,6 +632,20 @@ export interface components {
             /** On */
             on: boolean;
         };
+        /**
+         * Airport
+         * @description A passenger airport with scheduled traffic: IATA code, Polish short name and its OSM point (WGS84).
+         */
+        Airport: {
+            /** Iata */
+            iata: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
         /** AskingPriceBody */
         AskingPriceBody: {
             /** Zl M2 */
@@ -992,6 +1006,13 @@ export interface components {
             city_km_zero: number;
             /** Cities */
             cities: string[];
+            /**
+             * Airports
+             * @default []
+             */
+            airports: components["schemas"]["Airport"][];
+            /** Airports As Of */
+            airports_as_of?: string | null;
         };
         /** ConsentInfo */
         ConsentInfo: {
