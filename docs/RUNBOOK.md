@@ -262,11 +262,16 @@ Outside the nightly window and with no job running:
 ```bash
 docker exec dclh-api-1 dclh backfill-nature                       # dry run: how many sites would be written
 docker exec dclh-api-1 dclh backfill-nature --write --limit 30000 # repeat, vacuuming between, until 0 written
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # after every batch
 ```
+
+`(PARALLEL 0)` matters: a plain `VACUUM sites` uses parallel workers, which fail in the db container ("could not
+resize shared memory segment … No space left on device", 16.12.2026) because its `/dev/shm` is only 64 MB.
 
 Only sites whose stored distances differ are written, so a rerun continues where the last one stopped; vacuum `sites`
 after every batch, as for `rescore-all`. A distance stays missing when the nearest Polish area is farther than the
-border (the GDOŚ layers stop there); about one site in six has no national park distance for that reason.
+border (the GDOŚ layers stop there); about one site in six has no national park distance for that reason. A site with
+all four missing keeps no keys (about 1,000 of 282k), so the card hides the section.
 
 ## Context facts on stored sites (`backfill-rail`)
 
@@ -278,7 +283,7 @@ stored OSM extract, with no score change and nothing in `site_history`. Outside 
 docker exec dclh-api-1 dclh backfill-rail                           # dry run: how many sites would be written
 scripts/backup_db.sh
 docker exec dclh-api-1 dclh backfill-rail --write --limit 30000     # repeat until 0 written
-docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM sites"        # after every batch
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # after every batch
 ```
 
 Each written row rewrites its `detail`, so batch it and vacuum between batches, as for `rescore-all`. Only sites
