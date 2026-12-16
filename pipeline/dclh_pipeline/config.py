@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -43,6 +44,8 @@ class HardFilter(_Model):
     penalty_points: float = Field(ge=0)
     threshold_pct: float | None = Field(default=None, ge=0, le=100)
     threshold_m: float | None = Field(default=None, ge=0)
+    # An overlap under this many hectares is a geometry sliver and does not fire the filter (area known).
+    min_ha: float | None = Field(default=None, ge=0)
 
 
 class Weights(_Model):
@@ -117,12 +120,24 @@ class LandParams(_Model):
         return self
 
 
+class Airport(_Model):
+    """A passenger airport with scheduled traffic: IATA code, Polish short name and its OSM point (WGS84)."""
+
+    iata: str = Field(pattern=r"^[A-Z]{3}$")
+    name: str = Field(min_length=1)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
 class ConnectivityParams(_Model):
     telecom_node_km_full: float
     telecom_node_km_zero: float
     city_km_full: float
     city_km_zero: float
     cities: list[str]
+    # Informational, no points: `dist_airport_km` to the nearest of these (TAK question 1.26).
+    airports: list[Airport] = []
+    airports_as_of: date | None = None  # when the list and its points were last checked
 
     @model_validator(mode="after")
     def _ranges(self) -> ConnectivityParams:
@@ -203,6 +218,20 @@ class SmallSites(_Model):
         return self
 
 
+class AreaZone(_Model):
+    """A circle where a lower minimum area applies (TAK Partners checklist v1.6: 5 ha within about 50 km of
+    Warsaw). A standard site is in the zone when its centroid is within `radius_km` of `centre_2180`
+    (EPSG:2180, x = easting, y = northing; plain distance in the plane)."""
+
+    name: str
+    centre_2180: tuple[float, float]
+    radius_km: float = Field(gt=0)
+    ha_min: float = Field(gt=0)
+    # Density in the zone, so the target project still fits the smaller minimum (60 MW on 5 ha = 12 MW/ha).
+    # None keeps target.mw_per_ha.
+    mw_per_ha: float | None = Field(default=None, gt=0)
+
+
 class ConnectionCost(_Model):
     legal_basis: str
     verified: bool
@@ -281,6 +310,16 @@ class ScoringConfig(_Model):
     connection_cost: ConnectionCost
     connection_timing: ConnectionTiming = ConnectionTiming()
     rtb: Rtb = Rtb()
+    area_zones: tuple[AreaZone, ...] = ()
+
+    @model_validator(mode="after")
+    def _zones_below_minimum(self) -> ScoringConfig:
+        for z in self.area_zones:
+            if not self.search.min_parcel_ha <= z.ha_min <= self.target.ha_min:
+                raise ValueError(
+                    f"area_zones[{z.name}].ha_min must lie between search.min_parcel_ha and target.ha_min"
+                )
+        return self
 
 
 # --------------------------------------------------------------------------- sources.yaml
@@ -451,6 +490,7 @@ class ProfileSpec(_Model):
 
 class ProfileHard(_Model):
     protected_nature_pct_over: float = Field(ge=0, le=100)
+    protected_nature_min_ha: float = Field(ge=0)
     flood_pct_over: float = Field(ge=0, le=100)
     forest_pct_over: float = Field(ge=0, le=100)
     forest_min_ha: float = Field(ge=0)

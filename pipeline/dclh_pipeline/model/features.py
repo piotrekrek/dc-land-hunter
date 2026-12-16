@@ -558,6 +558,35 @@ def big_city_km_fact(site: BaseGeometry, cities: Layer | None) -> Fact[float] | 
     )
 
 
+def airport_facts(site: BaseGeometry, airports: Layer | None) -> dict[str, Fact[Any] | None]:
+    """The nearest passenger airport (`sources/airports.py`): straight-line km and its label.
+
+    Missing when the airport list is not configured. Information only, never points.
+    """
+    position = None if airports is None else airports.index.nearest_index(site)
+    if airports is None or position is None:
+        return {"dist_airport_km": None, "airport_name": None}
+    distance = site.distance(airports.index.geoms[position])
+    src, as_of, conf = airports.source_id, airports.as_of, airports.confidence
+    return {
+        "dist_airport_km": _fact(distance / M_PER_KM, src, as_of, conf),
+        "airport_name": _fact(airports.attrs[position]["label"], src, as_of, conf),
+    }
+
+
+def rail_line_km_fact(site: BaseGeometry, rail: Layer | None) -> Fact[float] | None:
+    """Distance in km to the nearest railway line in use (`sources/osm_rail.py`), 0 when one crosses the site.
+
+    Context only (TAK question 1.24): no points. Missing when the rail layer is not loaded.
+    """
+    if rail is None:
+        return None
+    distance = rail.index.nearest_distance_m(site)
+    return (
+        None if distance is None else _fact(distance / M_PER_KM, rail.source_id, rail.as_of, rail.confidence)
+    )
+
+
 def res_cluster_km_fact(site: BaseGeometry, res: Layer | None) -> Fact[float] | None:
     """Distance in km to the nearest wind or solar cluster (`sources/osm_res.py`), 0 when one touches it.
 
@@ -670,6 +699,38 @@ def nearest_point_km_fact(site: BaseGeometry, layer: PointLayer | None) -> Fact[
 
 
 @dataclass(frozen=True)
+class NatureDistanceLayer:
+    """GDOŚ areas by `SiteFeatures` distance field, and Poland's border, where the GDOŚ data stops."""
+
+    indexes: Mapping[str, GeomIndex]  # e.g. "dist_natura2000_km" -> Natura 2000 areas
+    border: GeomIndex  # pieces of the PRG country outline (the territorial sea included)
+    source_id: str
+    as_of: datetime | None = None
+    confidence: Confidence = Confidence.ESTIMATED
+
+
+def nature_distance_facts(
+    site: BaseGeometry, nature: NatureDistanceLayer | None
+) -> dict[str, Fact[float] | None]:
+    """Distance in km to the nearest area of each kind, 0 when the site touches one (TAK question 4.4).
+
+    The GDOŚ layers cover Poland only. When the nearest Polish area is farther than the border, an area abroad
+    may be nearer, so the distance is missing rather than a wrong "far". Informational: never scored.
+    """
+    if nature is None:
+        return {}
+    border_m = nature.border.nearest_distance_m(site)
+    out: dict[str, Fact[float] | None] = {}
+    for name, index in nature.indexes.items():
+        distance = index.nearest_distance_m(site)
+        if distance is None or (border_m is not None and distance > border_m):
+            out[name] = None
+        else:
+            out[name] = _fact(distance / M_PER_KM, nature.source_id, nature.as_of, nature.confidence)
+    return out
+
+
+@dataclass(frozen=True)
 class SiteLayers:
     """Everything a site's features come from. A None layer means "not loaded", so its facts are missing."""
 
@@ -689,8 +750,11 @@ class SiteLayers:
     telecom: Layer | None = None  # SIIS nodes with a fibre interface (UKE archive, data as of 31.12.2021)
     psi: PsiLayer | None = None  # regional aid rates by gmina (PSI map, regulation 2021 poz. 2422)
     big_cities: Layer | None = None  # `connectivity.cities`, placed by their PRG urban gmina
+    airports: Layer | None = None  # `connectivity.airports`: passenger airports, labelled "Katowice (KTW)"
     res_clusters: Layer | None = None  # wind and solar clusters from OSM (`sources/osm_res.py`)
     pv_farms: PvFarmLayer | None = None  # solar plants of 50 MW or more from OSM (`sources/osm_res.py`)
+    nature: NatureDistanceLayer | None = None  # GDOŚ areas for the nearest-area distances (TAK 4.4)
+    rail: Layer | None = None  # railway lines in use from OSM (`sources/osm_rail.py`)
     # Estimated class III soil share per site_id, sampled from KIUG for the sites the hard filters keep.
     soil_iii: dict[str, Fact[float]] = field(default_factory=dict)
     # Hectares of neighbouring EGiB parcels per site_id (`sites.expansion_ha`), from the fetched parcels.
@@ -723,8 +787,10 @@ def build_site_features(
     features["dist_telecom_node_km"] = telecom_node_km_fact(site.geom, layers.telecom)
     features["psi_aid_pts"] = psi_points_fact(site.geom, layers.psi, cfg)
     features["dist_big_city_km"] = big_city_km_fact(site.geom, layers.big_cities)
+    features.update(airport_facts(site.geom, layers.airports))
     features["dist_res_cluster_km"] = res_cluster_km_fact(site.geom, layers.res_clusters)
     features.update(pv_farm_facts(site.geom, layers.pv_farms))
+    features["dist_rail_km"] = rail_line_km_fact(site.geom, layers.rail)
     features["zoning"] = zoning_fact(site.geom, layers.zoning, layers.industrial)
     features.update(
         planning_facts(
@@ -741,6 +807,7 @@ def build_site_features(
         site.geom, layers.residential, cfg.hard_filters["residential_within_m"].threshold_m or 100.0
     )
     features.update(constraint_facts(site.geom, layers.constraints))
+    features.update(nature_distance_facts(site.geom, layers.nature))
     if site.site_id in layers.soil_iii:
         features["soil_class_iii_pct"] = layers.soil_iii[site.site_id]
     if site.site_id in layers.expansion_ha:

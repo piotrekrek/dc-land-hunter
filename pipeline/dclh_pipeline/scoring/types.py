@@ -84,6 +84,8 @@ class SiteFeatures:
     planning_path: Fact[str] | None = None  # mpzp_in_force | mpzp_or_zpi | wz_possible
     plan_ogolny_act: Fact[str] | None = None  # resolution number, e.g. "XXXIV/224/2026"
     plan_ogolny_from: Fact[str] | None = None  # ISO date the plan takes effect
+    # ISO date the newest MPZP over the site took effect (RU), for the planning-rent flag; any gmina.
+    mpzp_from: Fact[str] | None = None
     # in_force | none, from the nationwide act list (`ru_acts`); missing = the list was never fetched.
     gmina_plan_ogolny: Fact[str] | None = None
     zone_max_height_m: Fact[float] | None = None
@@ -92,9 +94,13 @@ class SiteFeatures:
     zone_max_intensity: Fact[float] | None = None
     dist_telecom_node_km: Fact[float] | None = None
     dist_big_city_km: Fact[float] | None = None
+    # Nearest passenger airport (`connectivity.airports`): straight-line km and "Katowice (KTW)". Not scored.
+    dist_airport_km: Fact[float] | None = None
+    airport_name: Fact[str] | None = None
     dist_heat_network_km: Fact[float] | None = None
     psi_aid_pts: Fact[float] | None = None
     dist_res_cluster_km: Fact[float] | None = None
+    dist_rail_km: Fact[float] | None = None  # nearest railway line in use (TAK 1.24), context only
     env_decision_found: Fact[bool] | None = None
     public_seller: Fact[bool] | None = None
     # constraints (share of the site area, 0..100, or booleans / metres)
@@ -115,6 +121,12 @@ class SiteFeatures:
     dist_public_road_m: Fact[float] | None = None  # distance to the nearest public road (profiles only)
     residential_clear_ha: Fact[float] | None = None  # largest part of the site beyond the housing threshold
     landscape_park_or_ochk: Fact[bool] | None = None
+    # Distance in km to the nearest area of each GDOŚ kind, 0 inside it (TAK question 4.4). Informational,
+    # not scored. Missing when the area could lie abroad: GDOŚ stops at the border (`nature_distance_facts`).
+    dist_natura2000_km: Fact[float] | None = None  # SOO or OSO
+    dist_nature_reserve_km: Fact[float] | None = None
+    dist_national_park_km: Fact[float] | None = None
+    dist_landscape_park_km: Fact[float] | None = None  # the park itself, not its buffer zone (otulina)
     gas_pipeline_zone: Fact[bool] | None = None
     airport_ols: Fact[bool] | None = None
 

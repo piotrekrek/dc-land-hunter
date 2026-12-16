@@ -253,6 +253,37 @@ docker exec dclh-api-1 dclh rescore-all --write --limit 30000   # repeat, vacuum
 Only sites whose stored score detail differs are written, so a rerun continues where the last one stopped. Rewriting
 all of `sites` at once (3.4 GB with TOAST) could fill the VPS disk; vacuum `sites` (see above) after every batch. Features, profile verdicts and `scored_at` stay; nothing goes to `site_history`.
 
+## Nature distances (`backfill-nature`)
+
+Fills the distance to the nearest Natura 2000 area, nature reserve, national park and landscape park (GDOŚ, TAK
+question 4.4) on every stored site, without a new search. Informational: no score, profile or `site_history` change.
+Outside the nightly window and with no job running:
+
+```bash
+docker exec dclh-api-1 dclh backfill-nature                       # dry run: how many sites would be written
+docker exec dclh-api-1 dclh backfill-nature --write --limit 30000 # repeat, vacuuming between, until 0 written
+```
+
+Only sites whose stored distances differ are written, so a rerun continues where the last one stopped; vacuum `sites`
+after every batch, as for `rescore-all`. A distance stays missing when the nearest Polish area is farther than the
+border (the GDOŚ layers stop there); about one site in six has no national park distance for that reason.
+
+## Context facts on stored sites (`backfill-rail`)
+
+`dist_rail_km`, the distance to the nearest railway line in use (TAK 1.24, OSM `railway=rail` without `service=*`
+or `usage=tourism`), scores no points. A search fills it; for stored sites it comes from their geometry and the
+stored OSM extract, with no score change and nothing in `site_history`. Outside the nightly window:
+
+```bash
+docker exec dclh-api-1 dclh backfill-rail                           # dry run: how many sites would be written
+scripts/backup_db.sh
+docker exec dclh-api-1 dclh backfill-rail --write --limit 30000     # repeat until 0 written
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM sites"        # after every batch
+```
+
+Each written row rewrites its `detail`, so batch it and vacuum between batches, as for `rescore-all`. Only sites
+whose stored distance differs are written, so a rerun continues where the last one stopped.
+
 ## Site snapshots (regression check around scoring changes)
 
 Two read-only commands; they never write to the database. Snapshot before and after a rescore, then diff:

@@ -25,9 +25,12 @@ export type SortKey = (typeof SORT_OPTIONS)[number]["value"];
 /** The grid badges a filter can pick; "Brak danych" is what remains, so it is not offered. */
 export const GRID_BADGE_OPTIONS = ["Opublikowana moc", "Bliskość sieci"] as const satisfies readonly GridBadge[];
 
-/** Brief 2.2: the target is 60 MW and 10 ha. The filters start there; the user can lower them. */
+/**
+ * Brief 2.2: the target is 60 MW. The minimum area is the scorer's job (10 ha, 5 ha within 50 km of Warsaw), so the
+ * area filter starts off: a default of 10 ha would hide the 5–10 ha sites near Warsaw.
+ */
 export const MW_OPTIONS = [0, 60, 100, 150] as const;
-export const HA_OPTIONS = [0, 10, 20, 30] as const;
+export const HA_OPTIONS = [0, 5, 10, 20, 30] as const;
 
 /** The investor profiles a site can be judged for ("" = no profile: the plain ranked list). */
 export const PROFILE_OPTIONS = [
@@ -61,7 +64,7 @@ export interface SiteFilters {
 export const DEFAULT_FILTERS: SiteFilters = {
   sort: "score",
   minMw: 60,
-  minHa: 10,
+  minHa: 0,
   includeExcluded: false,
   voivodeship: "",
   powiat: "",
@@ -142,7 +145,7 @@ export const isDefaultFilters = (filters: SiteFilters): boolean =>
 
 /**
  * The filters as a short Polish line above the list. Sort is not a filter, so it is left out.
- * The default line names only the MW filter: at the default 6 MW/ha, 60 MW and 10 ha select the same sites.
+ * The default line names only the MW filter: the area filter is off by default.
  */
 export function describeFilters(filters: SiteFilters): string {
   const filtersAtDefault =

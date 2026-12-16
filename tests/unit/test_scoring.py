@@ -418,7 +418,7 @@ def test_each_hard_filter_excludes_with_a_reason(
     "override",
     [
         dict(area_ha=F(10.0)),  # exactly the minimum is allowed
-        dict(protected_nature_pct=F(20.0)),
+        dict(protected_nature_pct=F(0.5)),  # 0.1 ha of 20 ha, but not over 0.5%: a geometry sliver
         dict(forest_pct=F(30.0)),
         dict(soil_class_i_ii_pct=F(30.0)),
         dict(residential_min_m=F(100.0)),
@@ -434,7 +434,7 @@ def test_thresholds_are_inclusive_on_the_safe_side(override: dict[str, object]) 
     [
         dict(area_ha=F(13.3), forest_pct=F(9.0)),  # Włocławek, 16.12.2026: 1.2 ha of forest, 12.1 ha left
         dict(area_ha=F(20.0), flood_10_or_1_pct=F(5.0)),
-        dict(area_ha=F(20.0), protected_nature_pct=F(25.0), mining_area_pct=F(25.0)),  # exactly 10 ha left
+        dict(area_ha=F(20.0), flood_10_or_1_pct=F(25.0), mining_area_pct=F(25.0)),  # exactly 10 ha left
         dict(area_ha=F(10.0), forest_pct=F(0.5)),  # 0.05 ha: a parcel-outline seam, not forest
     ],
 )
@@ -448,6 +448,36 @@ def test_overlaps_add_up_against_the_net_area() -> None:
     assert s.excluded
     assert {e.key for e in s.exclusions} == {"forest_pct_over", "flood_10_or_1_pct"}
     assert all("zostaje 8,0 ha (< 10 ha)" in e.reason_pl for e in s.exclusions)
+
+
+@pytest.mark.parametrize(
+    ("area", "pct"),
+    [
+        (50.0, 2.0),  # 1 ha of 50 ha: 49 ha left, still excluded (TAK Partners, 16.12.2026)
+        (20.0, 0.6),  # 0.12 ha: just past both sliver limits
+        (200.0, 15.0),  # a large site is not built around either
+    ],
+)
+def test_any_nature_overlap_past_a_sliver_excludes(area: float, pct: float) -> None:
+    s = score_site(full_features(area_ha=F(area), protected_nature_pct=F(pct)), CFG)
+    assert [e.key for e in s.exclusions] == ["protected_nature_pct_over"]
+    assert "wyklucza każde nakładanie się" in s.exclusions[0].reason_pl
+
+
+@pytest.mark.parametrize(
+    ("area", "pct"),
+    [
+        (10.0, 0.9),  # 0.09 ha: under 0.1 ha
+        (100.0, 0.5),  # 0.5 ha, but not over 0.5% of the site
+    ],
+)
+def test_a_nature_sliver_does_not_exclude(area: float, pct: float) -> None:
+    assert not score_site(full_features(area_ha=F(area), protected_nature_pct=F(pct)), CFG).excluded
+
+
+def test_nature_on_a_site_of_unknown_area_decides_on_the_share() -> None:
+    s = score_site(full_features(area_ha=None, protected_nature_pct=F(1.0)), CFG)
+    assert "protected_nature_pct_over" in {e.key for e in s.exclusions}
 
 
 def test_small_site_is_excluded_for_size() -> None:

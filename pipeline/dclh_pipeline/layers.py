@@ -40,6 +40,7 @@ from dclh_pipeline.model.features import (
     GeomIndex,
     GridIndex,
     Layer,
+    NatureDistanceLayer,
     PvFarmLayer,
     SiteLayers,
     ZoningLayer,
@@ -53,9 +54,10 @@ from dclh_pipeline.model.zoning import mpzp_outline_kind, plan_ogolny_kind
 from dclh_pipeline.scoring.types import Fact
 from dclh_pipeline.settings import Settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
+from dclh_pipeline.sources.airports import airport_layer
 from dclh_pipeline.sources.bdot10k import Bdot10kConnector
 from dclh_pipeline.sources.egib import BBox
-from dclh_pipeline.sources.gdos import GdosConnector, landscape_areas, protected_areas
+from dclh_pipeline.sources.gdos import GdosConnector, landscape_areas, nature_distance_layer, protected_areas
 from dclh_pipeline.sources.heat import heat_town_layer
 from dclh_pipeline.sources.isok import (
     PROBABILITY_02PCT,
@@ -70,6 +72,7 @@ from dclh_pipeline.sources.midas import MidasConnector
 from dclh_pipeline.sources.osm_industrial import industrial_layer, read_industrial
 from dclh_pipeline.sources.osm_infra import airport_ols_layer, gas_zone_layer, read_infra
 from dclh_pipeline.sources.osm_power import OsmPowerConnector, to_grid
+from dclh_pipeline.sources.osm_rail import rail_layer, read_rail
 from dclh_pipeline.sources.osm_res import pv_farm_layer, read_res, res_cluster_layer
 from dclh_pipeline.sources.prg import PrgConnector, big_city_layer
 from dclh_pipeline.sources.psi import load_psi_layer
@@ -127,6 +130,9 @@ class StaticLayers:
     plan_register: PlanRegister | None = None  # `dclh fetch ru_acts`
     telecom: Layer | None = None  # `dclh fetch uke`: SIIS fibre nodes
     pv_farms: PvFarmLayer | None = None  # OSM solar plants of 50 MW or more (B5.1)
+    nature: NatureDistanceLayer | None = None  # GDOŚ nearest-area distances (TAK 4.4)
+    airports: Layer | None = None  # `connectivity.airports` in scoring.yaml
+    rail: Layer | None = None  # OSM railway lines in use (TAK 1.24, context only)
 
 
 @dataclass(frozen=True)
@@ -177,6 +183,7 @@ def load_static_layers(
     res_objects = read_res(osm_snapshot.path)
     res_layer = res_cluster_layer(res_objects, osm_snapshot.fetched_at)
     pv_layer = pv_farm_layer(res_objects, osm_snapshot.fetched_at)
+    rail = rail_layer(read_rail(osm_snapshot.path), osm_snapshot.fetched_at)
     gdos = GdosConnector(config.get("gdos")).parse(gdos_snapshot)
     protected_layer = Layer(
         source_id="gdos",
@@ -191,6 +198,9 @@ def load_static_layers(
         as_of=gdos_snapshot.fetched_at,
         confidence=Confidence.VERIFIED,
     )
+    nature = nature_distance_layer(
+        gdos, admin[admin["level"] == "country"].geometry, gdos_snapshot.fetched_at
+    )
     # Bonus layers from saved snapshots; a source never fetched stays missing.
     gminas = admin[admin["level"] == "gmina"]
     return StaticLayers(
@@ -202,14 +212,17 @@ def load_static_layers(
         ols=ols_layer,
         res_clusters=res_layer,
         pv_farms=pv_layer,
+        rail=rail,
         capacity=grid_capacity,
         protected=protected_layer,
         landscape=landscape_layer,
+        nature=nature,
         heat=heat_town_layer(store, config.get("heat"), gminas),
         psi=load_psi_layer(store, config.get("psi"), gminas),
         big_cities=big_city_layer(gminas, cfg.connectivity.cities, prg_snapshot.fetched_at),
         plan_register=load_plan_register(store, config.get("ru_acts")),
         telecom=telecom_node_layer(store, config.get("uke")),
+        airports=airport_layer(cfg.connectivity),
     )
 
 
@@ -482,6 +495,9 @@ def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer 
         big_cities=static.big_cities,
         res_clusters=static.res_clusters,
         pv_farms=static.pv_farms,
+        nature=static.nature,
+        airports=static.airports,
+        rail=static.rail,
     )
 
 

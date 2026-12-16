@@ -187,6 +187,8 @@ file or calling the endpoint, as described here.
   - `…/app-mpzp/wfs`: `app-mpzp:AktPlanowaniaPrzestrzennego` = **MPZP outlines only** (3,951; 97 around Pruszków),
     no designations (P, PU…). They tell "a plan exists here", not what it allows. Their `status` (same code list)
     marks plans in procedure: around Pruszków 67 `legalForce`, 9 `elaboration`, 1 `adoption` in the first 77.
+    `obowiazujeOd` is the date the plan took effect (checked live, gm. Krzeszyce, 16.12.2026: `2000-10-13`); kept as
+    `in_force_from` for the planning-rent flag.
   - JSON: `POST https://rejestr-urbanistyczny.gov.pl/api/public/published/query` (criteria `parcelIdentifier`,
     `tercCodeList`, `plansGroup`). It works over plain HTTP. Reguły parcel `142104_2.0013.562/2` has no published MPZP.
 - **`kimpzp` ✓ MPZP designations, point queries only.** WMS GetFeatureInfo works with **version 1.1.1, `srs=EPSG:4326`,

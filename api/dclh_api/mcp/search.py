@@ -450,6 +450,18 @@ _GRID_KEYS = (
 )
 
 
+def airport_line(features: dict[str, Any] | None) -> str | None:
+    """The nearest passenger airport in Polish, e.g. `Lotnisko Katowice (KTW): 24 km` (straight line).
+
+    None for a site stored before the fact existed. Information only, no points.
+    """
+    km, name = _fact_value(features or {}, "dist_airport_km"), _fact_value(features or {}, "airport_name")
+    if km is None or not name:
+        return None
+    distance = f"{km:.1f}".replace(".", ",") if km < 10 else f"{km:.0f}"
+    return f"Lotnisko {name}: {distance} km"
+
+
 def _compare_extras(row: dict[str, Any]) -> dict[str, Any]:
     """What `compare_sites` adds to a line: the score by category and the grid facts behind it."""
     features = row["features"] or {}
@@ -465,4 +477,5 @@ def _compare_extras(row: dict[str, Any]) -> dict[str, Any]:
             for c in row["categories"] or []
         ],
         "grid": grid,
+        "airport": airport_line(features),
     }

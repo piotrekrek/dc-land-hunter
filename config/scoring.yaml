@@ -12,14 +12,25 @@ target:
   large_site_split_ha: 80 # above: flag "duży teren, do podziału" and suggest a 10–30 ha sub-site
   pue: 1.25               # IT power = project MW / PUE (TAK Partners: 60 MW -> 48 MW IT); shown only, no score impact
 
+# Lower minimum area near a city (TAK Partners investor checklist v1.6, 15.12.2026: 5 ha in Warsaw and up to about
+# 50 km from its centre; owner asked to align 16.12.2026). A standard site whose centroid lies within radius_km of
+# centre_2180 (EPSG:2180 [x easting, y northing], straight-line distance) uses this ha_min instead of target.ha_min
+# for the area filter, the net-area and housing filters, land size points and the built profile; the ideal range
+# starts at it. mw_per_ha keeps the 60 MW target on the smaller minimum (60 MW / 5 ha = 12 MW/ha, multi-storey).
+# Centre of Warsaw: Pałac Kultury i Nauki (52.2317 N, 21.0064 E).
+area_zones:
+  - {name: Warszawa, centre_2180: [636979, 486965], radius_km: 50, ha_min: 5, mw_per_ha: 12}
+
 # Hard filters (6.1). mode: exclude | penalty. In "penalty" mode the filter subtracts
 # penalty_points instead of excluding the site.
-# Nature, flood, mining area and forest decide on the net area: such a filter fires only when its share is over
-# threshold_pct AND less than target.ha_min is left outside all four layers (the part they cover is built around).
-# Forest under 0.10 ha is a parcel-outline seam, not forest. The profiles (profiles.yaml) use the same net area.
+# Flood, mining area and forest decide on the net area: such a filter fires only when its share is over
+# threshold_pct AND less than target.ha_min is left outside nature, flood, forest and mining area (the part they
+# cover is built around). Forest under 0.10 ha is a parcel-outline seam, not forest.
+# Natura 2000, national park and reserve exclude on any overlap, as TAK Partners does (owner, 16.12.2026): over
+# threshold_pct AND at least min_ha. Both only drop geometry slivers. The profiles (profiles.yaml) use the same rules.
 hard_filters:
-  area_below_min:            {mode: exclude, penalty_points: 30}  # uses target.ha_min
-  protected_nature_pct_over: {mode: exclude, threshold_pct: 0, penalty_points: 30}  # Natura 2000, national park, reserve (was 20%, 16.12.2026)
+  area_below_min:            {mode: exclude, penalty_points: 30}  # uses target.ha_min (area_zones near Warsaw)
+  protected_nature_pct_over: {mode: exclude, threshold_pct: 0.5, min_ha: 0.1, penalty_points: 30}  # Natura 2000, national park, reserve: any overlap (was 20%, 16.12.2026)
   flood_10_or_1_pct:         {mode: exclude, threshold_pct: 0, penalty_points: 30}
   mining_area_active:        {mode: exclude, threshold_pct: 0, penalty_points: 20}  # obszar górniczy
   forest_pct_over:           {mode: exclude, threshold_pct: 0, penalty_points: 20}  # was 30%, 16.12.2026
@@ -62,6 +73,26 @@ connectivity:
   city_km_full: 30
   city_km_zero: 120
   cities: [Poznań, Wrocław, Szczecin, Gdańsk, Katowice, Łódź, Kraków, Warszawa, Bydgoszcz, Opole, Zielona Góra]
+  # Passenger airports with scheduled traffic: every aerodrome in Poland that OSM tags with an IATA code
+  # (aeroway=aerodrome, aerodrome=international); points are the OSM airport area centres, checked 16.12.2026.
+  # The site card shows the straight-line km to the nearest one (TAK question 1.26). Information only, no points.
+  airports_as_of: 2026-12-16
+  airports:
+    - {iata: WAW, name: Warszawa-Chopin, lat: 52.1631, lon: 20.9636}
+    - {iata: WMI, name: Warszawa-Modlin, lat: 52.4517, lon: 20.6506}
+    - {iata: RDO, name: Warszawa-Radom, lat: 51.3888, lon: 21.2149}
+    - {iata: KRK, name: Kraków-Balice, lat: 50.0782, lon: 19.7859}
+    - {iata: KTW, name: Katowice, lat: 50.4761, lon: 19.0821}
+    - {iata: WRO, name: Wrocław, lat: 51.1037, lon: 16.8838}
+    - {iata: POZ, name: Poznań-Ławica, lat: 52.4205, lon: 16.8275}
+    - {iata: GDN, name: Gdańsk, lat: 54.3762, lon: 18.4729}
+    - {iata: SZZ, name: Szczecin-Goleniów, lat: 53.5843, lon: 14.9020}
+    - {iata: BZG, name: Bydgoszcz, lat: 53.0982, lon: 17.9778}
+    - {iata: LCJ, name: Łódź, lat: 51.7210, lon: 19.3935}
+    - {iata: IEG, name: Zielona Góra-Babimost, lat: 52.1387, lon: 15.7981}
+    - {iata: SZY, name: Olsztyn-Mazury, lat: 53.4812, lon: 20.9348}
+    - {iata: RZE, name: Rzeszów, lat: 50.1115, lon: 22.0201}
+    - {iata: LUZ, name: Lublin, lat: 51.2386, lon: 22.7166}
 
 # Bonus category: points are final-score points (the category is capped at weights.bonus).
 bonus: {heat_network_km: 5, heat_network_pts: 3, psi_aid_max_pts: 3, psi_aid_full_pct: 50, res_cluster_km: 10,

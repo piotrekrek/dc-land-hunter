@@ -14,6 +14,22 @@ distance ranges must be ordered). 54 tests, including property-based ones.
 3. **Penalties** are subtracted afterwards (floor 0).
 4. Every line of the breakdown is a `ScoreItem {points, max_points, confidence, source_id, as_of, explanation_pl}`.
 
+## Lower minimum area near Warsaw (`area_zones`, 16.12.2026)
+
+TAK Partners' investor checklist (v1.6, 15.12.2026) asks for 10 ha net, but 5 ha in Warsaw and up to about 50 km from
+its centre. `area_zones` in `config/scoring.yaml` holds such circles (`pipeline/dclh_pipeline/scoring/zones.py`):
+
+- **Centre of Warsaw** = Pałac Kultury i Nauki (52.2317 N, 21.0064 E), in EPSG:2180 `[636979, 486965]`. A standard
+  site is in the zone when its **centroid** is at most `radius_km` (50) from that point, straight-line in EPSG:2180.
+- In the zone `ha_min` (5) replaces `target.ha_min` for the area filter, the net-area filters (flood, forest,
+  mining), the housing clearance and the land size points; the ideal range becomes 5–30 ha. The built profile's
+  minimum drops to 5 ha too (container stays at 0.5 ha). Small plots keep their own range.
+- `mw_per_ha` (12) replaces the 6 MW/ha density, so 5 ha still carries the 60 MW target (multi-storey building near a
+  city). Without it a 5 ha site would show 30 MW and be hidden by every "od 60 MW" filter. `estimated_mw` and
+  `spare_ha` follow the zone density.
+- The search keeps clusters from the lowest minimum that can apply in the powiat and then holds each to its own zone.
+  `search.min_parcel_ha` (1 ha) is unchanged. The list's area filter is off by default (it was 10 ha).
+
 ## Interpretations (the brief does not fix these, so please confirm or change)
 
 The brief gives distances and bonus sizes but not how sub-criteria share a category. These are my choices:
@@ -39,12 +55,16 @@ The brief gives distances and bonus sizes but not how sub-criteria share a categ
 
 - The grid sub-criteria add up to 118 and are capped at 100: a site can reach the full grid score without every bonus.
 - "Closer is never worse" is enforced with property tests (line, GPZ, telecom, city, parcels, compactness, flood).
-- Hard filters on Natura 2000 / park / reserve, flood zones Q10/Q1, active mining area and forest decide on the
-  **net area**: the site area minus the shares of all four layers (added, not unioned, so it errs low; forest under
-  0.10 ha is a seam and does not count). A filter fires only when its share is over `threshold_pct` (0 for all four
-  since 16.12.2026; nature was 20%, forest 30%) **and** the net area is under `target.ha_min`. A 13 ha site with 1 ha
-  of forest is built around, not excluded. The profiles use the same net area (below), so the score and the verdicts
-  agree on these layers.
+- Hard filters on flood zones Q10/Q1, active mining area and forest decide on the **net area**: the site area minus
+  the shares of Natura 2000 / park / reserve and those three layers (added, not unioned, so it errs low; forest under
+  0.10 ha is a seam and does not count). A filter fires only when its share is over `threshold_pct` (0 for all three
+  since 16.12.2026; forest was 30%) **and** the net area is under `target.ha_min`. A 13 ha site with 1 ha of forest is
+  built around, not excluded. The profiles use the same net area (below), so the score and the verdicts agree.
+- **Natura 2000 / national park / reserve exclude on any overlap**, never built around, as the TAK Partners investor
+  checklist does (owner, 16.12.2026; was 20%, then net area). Only a geometry sliver passes: an overlap of 0.5% of the
+  site or less (`threshold_pct: 0.5`), or under 0.1 ha (`min_ha: 0.1`). Both limits are needed: 0.1 ha alone would
+  drop a 200 ha site for an edge seam, 0.5% alone would drop a 10 ha site for 0.05 ha. With the area unknown the share
+  alone decides.
 - A 110 kV-only station is not a GPZ (brief: GPZ = 110 kV plus a medium-voltage level).
 - N-1 counts **physical 110 kV lines**, not OSM ways (`physical_lines` in `model/features.py`). Ways that meet end to
   end at a node no other way touches are joined into one line; a joined line under 200 m in total is a busbar or
@@ -106,9 +126,11 @@ A lens on the same features as the score (`pipeline/dclh_pipeline/profiles.py`, 
 not change the score. Each profile gets a category: **green** (worth pursuing), **yellow** (conditional), **red** (a blocker
 or a low soft score) or **manual** (a missing answer decides it, mostly the zoning).
 
-- **Blockers** use data we have: area below the profile minimum (10 ha built, 0.5 ha container), heritage register,
-  and overlap with Natura 2000 / park / reserve, flood zones Q10/Q1, forest or mining area **when the net area left
-  outside those four layers is under the profile minimum** (same net area as the score). An overlap that leaves the
+- **Blockers** use data we have: area below the profile minimum (10 ha built, 5 ha within 50 km of Warsaw; 0.5 ha
+  container), heritage register,
+  any overlap with Natura 2000 / park / reserve past a sliver (`protected_nature_pct_over: 0.5`,
+  `protected_nature_min_ha: 0.1`, same as the score), and overlap with flood zones Q10/Q1, forest or mining area
+  **when the net area left outside the four layers is under the profile minimum** (same net area as the score). An overlap that leaves the
   minimum is built around: it caps the verdict at yellow and is listed to check with the hectares left. With the site
   area unknown, any overlap still blocks. `built` also blocks on a zoning
   that is neither production nor service; for `container` that is "to check" (we cannot tell U from other symbols yet).
@@ -132,6 +154,13 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   (the plot is frozen). `in_force`: the gmina has a plan, only the site's zone was not read. Both stay "do
   weryfikacji": an old MPZP may be missing from the register (incomplete until 30.11.2026), so "none" is `estimated`
   and never a blocker. The gmina is taken from the site's first parcel id (six TERYT digits).
+- **Planning rent** (`planning_rent`, TAK question 3.13, added 16.12.2026): when the newest MPZP in force over at
+  least 1% of the site took effect less than 5 years ago (`mpzp_from`, RU `obowiazujeOd`, `estimated`), "to check" says
+  "Możliwa renta planistyczna – plan (MPZP) obowiązuje od dd.mm.rrrr (do 30% wzrostu wartości przez 5 lat, …)". Art. 36
+  ust. 4 upzp: when adopting or changing a plan miejscowy (an MPZP or a ZPI) raised the value and the plot is sold within
+  5 years, the gmina may charge up to 30% of the increase. A plan ogólny is not a plan miejscowy, so a fresh plan ogólny
+  alone raises no flag. Never blocking, no score change. An MPZP known only from KIMPZP has no date and gets no flag;
+  sites scored before 16.12.2026 get the date at their next search.
 - **To check** is always shown: closed areas (MON), MPZP text (container and temporary-structure bans,
   minimum intensity and height), land register. A plan ogólny zone caps the result at yellow until OUZ is confirmed.
 - Not covered yet because no data feeds it: the raw MPZP symbol, MPZP text parsing, OUZ, closed areas,
