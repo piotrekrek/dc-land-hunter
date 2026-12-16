@@ -59,6 +59,28 @@ def ramp_down(value: float, full: float, zero: float) -> float:
     return (zero - value) / (zero - full)
 
 
+# A forest is at least 0.10 ha (ustawa o lasach, art. 3); a smaller overlap is a seam between EGiB parcels and
+# BDOT10k outlines. config/profiles.yaml (`hard.forest_min_ha`) holds the same number for the profiles.
+FOREST_MIN_HA = 0.10
+
+
+def net_area_ha(f: SiteFeatures, forest_min_ha: float = FOREST_MIN_HA) -> float | None:
+    """The part of the site outside nature protection, flood zones Q10/Q1, forest and mining areas: what can be built.
+
+    The shares are added, not unioned (forest often lies inside Natura 2000), so this errs low. A layer with no
+    data counts as no overlap here; its gap is reported on its own. None when the site area is unknown.
+    """
+    if f.area_ha is None:
+        return None
+    area = f.area_ha.value
+    shares = [
+        x.value for x in (f.protected_nature_pct, f.flood_10_or_1_pct, f.mining_area_pct) if x is not None
+    ]
+    if f.forest_pct is not None and area * f.forest_pct.value / 100 >= forest_min_ha:
+        shares.append(f.forest_pct.value)
+    return max(0.0, area * (1.0 - min(100.0, sum(shares)) / 100.0))
+
+
 def _plural(n: int, one: str, few: str, many: str) -> str:
     """Polish noun form for a count: 1 działka, 2-4 działki (but not 12-14), 5+ działek."""
     if n == 1:
@@ -676,15 +698,32 @@ def evaluate_hard_filters(f: SiteFeatures, cfg: ScoringConfig) -> tuple[list[Exc
             spec = hf[key]
             triggered.append(Exclusion(key, reason, spec.mode, spec.penalty_points))
 
-    def over(key: str, fact: Fact[float] | None, what: str) -> None:
+    ha_min = cfg.target.ha_min
+    area = f.area_ha
+    net = net_area_ha(f)
+
+    def over(key: str, fact: Fact[float] | None, what: str, *, net_area: bool = False) -> None:
+        """`net_area`: an overlap that leaves `ha_min` or more outside every such layer is built around, not
+        excluded. With the site area unknown the share alone decides."""
         threshold = hf[key].threshold_pct or 0.0
         reason = None
         if fact is not None and fact.value > threshold:
             reason = f"{what}: {_n(fact.value, 0)}% terenu (próg {_n(threshold, 0)}%)"
+            if net_area and net is not None:
+                tiny_forest = (
+                    key == "forest_pct_over"
+                    and area is not None
+                    and (area.value * fact.value / 100 < FOREST_MIN_HA)
+                )
+                if tiny_forest or net >= ha_min:
+                    reason = None
+                else:
+                    reason = (
+                        f"{what}: {_n(fact.value, 0)}% terenu; poza lasem, strefą zalewową, Naturą 2000 "
+                        f"i obszarem górniczym zostaje {_n(net)} ha (< {_n(ha_min, 0)} ha)"
+                    )
         record(key, fact is not None, reason)
 
-    ha_min = cfg.target.ha_min
-    area = f.area_ha
     # No area means the minimum cannot be shown to hold, so the site is excluded (missing area is not "small").
     area_reason = None
     if area is None:
@@ -692,10 +731,15 @@ def evaluate_hard_filters(f: SiteFeatures, cfg: ScoringConfig) -> tuple[list[Exc
     elif area.value < ha_min:
         area_reason = f"za mała powierzchnia ({_n(area.value, 3)} ha < {_n(ha_min, 0)} ha)"
     record("area_below_min", area is not None, area_reason)
-    over("protected_nature_pct_over", f.protected_nature_pct, "Natura 2000, park narodowy lub rezerwat")
-    over("flood_10_or_1_pct", f.flood_10_or_1_pct, "strefa zalewowa 10% lub 1%")
-    over("mining_area_active", f.mining_area_pct, "obszar górniczy")
-    over("forest_pct_over", f.forest_pct, "las")
+    over(
+        "protected_nature_pct_over",
+        f.protected_nature_pct,
+        "Natura 2000, park narodowy lub rezerwat",
+        net_area=True,
+    )
+    over("flood_10_or_1_pct", f.flood_10_or_1_pct, "strefa zalewowa 10% lub 1%", net_area=True)
+    over("mining_area_active", f.mining_area_pct, "obszar górniczy", net_area=True)
+    over("forest_pct_over", f.forest_pct, "las", net_area=True)
     over("soil_class_I_II_pct_over", f.soil_class_i_ii_pct, "gleby klas I–II")
     heritage = f.on_heritage_register
     record(

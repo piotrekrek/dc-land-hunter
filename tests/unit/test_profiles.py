@@ -54,10 +54,46 @@ def test_only_the_container_profile_is_told_about_container_bans_in_the_plan() -
         ("mining_area_pct", "mining"),
     ],
 )
-def test_overlap_with_protected_land_is_red_for_both(name: str, field: str, key: str) -> None:
-    v = verdict(name, **{field: F(15.0)})
+def test_overlap_that_leaves_too_little_land_is_red_for_both(name: str, field: str, key: str) -> None:
+    # 99% of the 20 ha site: 0.2 ha left, under both minimums (10 ha built, 0.5 ha container).
+    v = verdict(name, **{field: F(99.0)})
     assert v.category is Category.RED
-    assert key in keys(v.blockers)
+    (blocker,) = [b for b in v.blockers if b.key == key]
+    assert blocker.text_pl.endswith("poza wyłączeniami zostaje 0,2 ha")
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+@pytest.mark.parametrize(
+    ("field", "key"),
+    [
+        ("flood_10_or_1_pct", "flood"),
+        ("protected_nature_pct", "nature"),
+        ("forest_pct", "forest"),
+        ("mining_area_pct", "mining"),
+    ],
+)
+def test_overlap_that_leaves_enough_land_is_built_around(name: str, field: str, key: str) -> None:
+    # 15% of the 20 ha site: 17 ha left. Yellow at best, with the overlap to check.
+    v = verdict(name, **{field: F(15.0)})
+    assert v.category is Category.YELLOW
+    assert v.blockers == []
+    (check,) = [c for c in v.to_check if c.key == key]
+    assert not check.blocking
+    assert check.text_pl.endswith("wyłączyć z zabudowy, poza wyłączeniami zostaje 17,0 ha")
+
+
+def test_the_net_area_decides_between_profiles() -> None:
+    # 12 ha with 4 ha of forest: 8 ha left, too little to build on, but room for containers.
+    v = profile_verdicts(full_features(area_ha=F(12.0), forest_pct=F(100 / 3)), CFG)
+    assert v["built"].category is Category.RED
+    assert v["container"].category is Category.YELLOW
+
+
+def test_overlaps_add_up_against_the_net_area() -> None:
+    # 30% forest and 30% flood zone on 20 ha: each alone leaves 14 ha, together only 8 ha.
+    v = verdict("built", forest_pct=F(30.0), flood_10_or_1_pct=F(30.0))
+    assert v.category is Category.RED
+    assert {"forest", "flood"} <= keys(v.blockers)
 
 
 @pytest.mark.parametrize("name", ["built", "container"])
@@ -175,7 +211,7 @@ def test_verdicts_serialise_into_the_api_model() -> None:
     from dclh_api.schemas import ProfileVerdictOut
     from dclh_pipeline.scoring.run import to_jsonable
 
-    stored = to_jsonable(profile_verdicts(full_features(flood_10_or_1_pct=F(5.0)), CFG))
+    stored = to_jsonable(profile_verdicts(full_features(flood_10_or_1_pct=F(99.0)), CFG))
     assert set(stored) == {"built", "container"}
     for name, raw in stored.items():
         out = ProfileVerdictOut.model_validate(raw)
@@ -236,11 +272,13 @@ def test_a_forest_sliver_under_0_10_ha_does_not_exclude(name: str) -> None:
     assert "forest" not in keys(v.blockers)
 
 
-def test_forest_of_0_10_ha_or_more_excludes_and_says_how_much() -> None:
+def test_forest_of_0_10_ha_or_more_is_listed_with_how_much() -> None:
     v = verdict("built", area_ha=F(30.0), forest_pct=F(0.5))  # 0.15 ha
-    assert v.category is Category.RED
-    (forest,) = [b for b in v.blockers if b.key == "forest"]
-    assert forest.text_pl == "las: 0,15 ha (<1% terenu)"
+    assert v.category is Category.YELLOW
+    (forest,) = [c for c in v.to_check if c.key == "forest"]
+    assert (
+        forest.text_pl == "las: 0,15 ha (<1% terenu): wyłączyć z zabudowy, poza wyłączeniami zostaje 29,9 ha"
+    )
 
 
 def test_forest_on_a_site_of_unknown_area_still_excludes() -> None:
@@ -250,5 +288,5 @@ def test_forest_on_a_site_of_unknown_area_still_excludes() -> None:
 
 def test_a_small_overlap_is_shown_as_under_1_percent_not_0() -> None:
     v = verdict("built", flood_10_or_1_pct=F(0.2))
-    (flood,) = [b for b in v.blockers if b.key == "flood"]
-    assert flood.text_pl == "strefa zalewowa 10% lub 1%: <1% terenu"
+    (flood,) = [c for c in v.to_check if c.key == "flood"]
+    assert flood.text_pl.startswith("strefa zalewowa 10% lub 1%: <1% terenu:")

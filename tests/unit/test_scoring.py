@@ -390,10 +390,11 @@ def test_soil_class_iii_threshold() -> None:
     ("override", "key", "reason_fragment"),
     [
         (dict(area_ha=F(9.5)), "area_below_min", "za mała powierzchnia"),
-        (dict(protected_nature_pct=F(21.0)), "protected_nature_pct_over", "Natura 2000"),
-        (dict(flood_10_or_1_pct=F(1.0)), "flood_10_or_1_pct", "strefa zalewowa"),
-        (dict(mining_area_pct=F(5.0)), "mining_area_active", "obszar górniczy"),
-        (dict(forest_pct=F(31.0)), "forest_pct_over", "las"),
+        # 60% of the 20 ha site leaves 8 ha, under the 10 ha minimum.
+        (dict(protected_nature_pct=F(60.0)), "protected_nature_pct_over", "Natura 2000"),
+        (dict(flood_10_or_1_pct=F(60.0)), "flood_10_or_1_pct", "strefa zalewowa"),
+        (dict(mining_area_pct=F(60.0)), "mining_area_active", "obszar górniczy"),
+        (dict(forest_pct=F(60.0)), "forest_pct_over", "las"),
         (dict(soil_class_i_ii_pct=F(31.0)), "soil_class_I_II_pct_over", "gleby klas I–II"),
         (dict(on_heritage_register=F(True)), "heritage_register", "rejestrze zabytków"),
         (
@@ -428,6 +429,27 @@ def test_thresholds_are_inclusive_on_the_safe_side(override: dict[str, object]) 
     assert not score_site(full_features(**override), CFG).excluded
 
 
+@pytest.mark.parametrize(
+    "override",
+    [
+        dict(area_ha=F(13.3), forest_pct=F(9.0)),  # Włocławek, 16.12.2026: 1.2 ha of forest, 12.1 ha left
+        dict(area_ha=F(20.0), flood_10_or_1_pct=F(5.0)),
+        dict(area_ha=F(20.0), protected_nature_pct=F(25.0), mining_area_pct=F(25.0)),  # exactly 10 ha left
+        dict(area_ha=F(10.0), forest_pct=F(0.5)),  # 0.05 ha: a parcel-outline seam, not forest
+    ],
+)
+def test_an_overlap_that_leaves_the_minimum_is_built_around(override: dict[str, object]) -> None:
+    assert not score_site(full_features(**override), CFG).excluded
+
+
+def test_overlaps_add_up_against_the_net_area() -> None:
+    # 30% forest and 30% flood zone on 20 ha: each alone leaves 14 ha, together only 8 ha.
+    s = score_site(full_features(forest_pct=F(30.0), flood_10_or_1_pct=F(30.0)), CFG)
+    assert s.excluded
+    assert {e.key for e in s.exclusions} == {"forest_pct_over", "flood_10_or_1_pct"}
+    assert all("zostaje 8,0 ha (< 10 ha)" in e.reason_pl for e in s.exclusions)
+
+
 def test_small_site_is_excluded_for_size() -> None:
     """The brief's golden set: Data4 Jawczyce, Atman Duchnice and Switch Mory are under 10 ha."""
     s = score_site(full_features(area_ha=F(4.5)), CFG)
@@ -440,7 +462,7 @@ def test_penalty_mode_subtracts_instead_of_excluding() -> None:
     raw["hard_filters"]["forest_pct_over"]["penalty_points"] = 12
     cfg = ScoringConfig.model_validate(raw)
     clean = score_site(full_features(), cfg)
-    forest = score_site(full_features(forest_pct=F(50.0)), cfg)
+    forest = score_site(full_features(forest_pct=F(60.0)), cfg)
     assert not forest.excluded
     assert clean.score - forest.score == pytest.approx(12)
 

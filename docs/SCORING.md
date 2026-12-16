@@ -39,8 +39,12 @@ The brief gives distances and bonus sizes but not how sub-criteria share a categ
 
 - The grid sub-criteria add up to 118 and are capped at 100: a site can reach the full grid score without every bonus.
 - "Closer is never worse" is enforced with property tests (line, GPZ, telecom, city, parcels, compactness, flood).
-- Hard filters: "any part in a 10%/1% flood zone" and "inside an active mining area" use `threshold_pct: 0`
-  (any overlap); raise it in the config if overlap of a few percent should be tolerated.
+- Hard filters on Natura 2000 / park / reserve, flood zones Q10/Q1, active mining area and forest decide on the
+  **net area**: the site area minus the shares of all four layers (added, not unioned, so it errs low; forest under
+  0.10 ha is a seam and does not count). A filter fires only when its share is over `threshold_pct` (0 for all four
+  since 16.12.2026; nature was 20%, forest 30%) **and** the net area is under `target.ha_min`. A 13 ha site with 1 ha
+  of forest is built around, not excluded. The profiles use the same net area (below), so the score and the verdicts
+  agree on these layers.
 - A 110 kV-only station is not a GPZ (brief: GPZ = 110 kV plus a medium-voltage level).
 - N-1 counts **physical 110 kV lines**, not OSM ways (`physical_lines` in `model/features.py`). Ways that meet end to
   end at a node no other way touches are joined into one line; a joined line under 200 m in total is a busbar or
@@ -102,10 +106,13 @@ A lens on the same features as the score (`pipeline/dclh_pipeline/profiles.py`, 
 not change the score. Each profile gets a category: **green** (worth pursuing), **yellow** (conditional), **red** (a blocker
 or a low soft score) or **manual** (a missing answer decides it, mostly the zoning).
 
-- **Blockers** use data we have: area below the profile minimum (10 ha built, 0.5 ha container), overlap with Natura
-  2000 / park / reserve, flood zones Q10/Q1, forest, mining area, heritage register. `built` also blocks on a zoning
+- **Blockers** use data we have: area below the profile minimum (10 ha built, 0.5 ha container), heritage register,
+  and overlap with Natura 2000 / park / reserve, flood zones Q10/Q1, forest or mining area **when the net area left
+  outside those four layers is under the profile minimum** (same net area as the score). An overlap that leaves the
+  minimum is built around: it caps the verdict at yellow and is listed to check with the hectares left. With the site
+  area unknown, any overlap still blocks. `built` also blocks on a zoning
   that is neither production nor service; for `container` that is "to check" (we cannot tell U from other symbols yet).
-  Forest blocks only from 0.10 ha (`forest_min_ha`; a forest is at least 0.10 ha under ustawa o lasach, art. 3): smaller
+  Forest counts only from 0.10 ha (`forest_min_ha`; a forest is at least 0.10 ha under ustawa o lasach, art. 3): smaller
   overlaps are seams between EGiB parcels and BDOT10k outlines. The UI shows the legal basis of each blocker
   (`web/src/lib/legalBasis.ts`).
 - **Soft score** (0-100): distance to housing (400 m built, 150 m container, zero at 250/80 m), distance to a 110 kV GPZ,
