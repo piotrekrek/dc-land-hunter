@@ -32,6 +32,7 @@ from dclh_pipeline.check_sheet import build_sheet, sheet_bounds
 from dclh_pipeline.config import ConnectionCost, load_scoring
 from dclh_pipeline.rtb import PowerEvidence, propose_rag
 from dclh_pipeline.rtb_facts import facts_table, red_flags
+from dclh_pipeline.scoring.zones import area_zone, zoned_config
 
 router = APIRouter(tags=["rtb"], dependencies=[Depends(current_user)])
 
@@ -209,6 +210,8 @@ def get_rtb(site_id: str, session: Annotated[Session, Depends(db_session)]) -> R
     try:
         evidence_out = load_power_evidence(session, site_id)
         parcel = wkb.loads(row["geom"], hex=True)
+        # Near Warsaw the minimum area is lower (`area_zones`); the land and concept workstreams follow it.
+        cfg = zoned_config(cfg, area_zone(cfg, parcel))
         layers = _grid_layers(session, parcel)
         prices = site_prices(session, site_id)
     except SQLAlchemyError as exc:

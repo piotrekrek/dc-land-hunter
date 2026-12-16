@@ -1701,6 +1701,60 @@
         "title": "Airport",
         "description": "A passenger airport with scheduled traffic: IATA code, Polish short name and its OSM point (WGS84)."
       },
+      "AreaZone": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "centre_2180": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Centre 2180"
+          },
+          "radius_km": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Radius Km"
+          },
+          "ha_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Ha Min"
+          },
+          "mw_per_ha": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mw Per Ha"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "centre_2180",
+          "radius_km",
+          "ha_min"
+        ],
+        "title": "AreaZone",
+        "description": "A circle where a lower minimum area applies (TAK Partners checklist v1.6: 5 ha within about 50 km of\nWarsaw). A standard site is in the zone when its centroid is within `radius_km` of `centre_2180`\n(EPSG:2180, x = easting, y = northing; plain distance in the plane)."
+      },
       "AskingPriceBody": {
         "properties": {
           "zl_m2": {
@@ -5262,6 +5316,14 @@
               "soil_iii_yellow_pct": 30.0,
               "residential_yellow_m": 300.0
             }
+          },
+          "area_zones": {
+            "items": {
+              "$ref": "#/components/schemas/AreaZone"
+            },
+            "type": "array",
+            "title": "Area Zones",
+            "default": []
           }
         },
         "additionalProperties": false,

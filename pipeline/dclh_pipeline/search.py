@@ -6,8 +6,9 @@ Stages, each counted in the report so a real run shows where candidates drop out
    cut to the search area (usually one powiat). A parcel is kept only by the area holding its representative
    point, so neighbouring powiats never build a site from the same parcel.
 2. Parcels: fetched by 1 km tiles that touch the seed (`fetch_parcels` is injected, so tests stay offline).
-3. Clusters: adjacent parcels become sites. Clusters under `target.ha_min` are counted and dropped here;
-   scoring them would only add rows that the area hard filter excludes anyway.
+3. Clusters: adjacent parcels become sites. Clusters under `target.ha_min` (or under the minimum of the
+   `area_zones` circle they lie in) are counted and dropped here; scoring them would only add rows that the
+   area hard filter excludes anyway.
 4. Score: features from the loaded layers, hard filters, weighted score.
 5. Small plots: single parcels of `small.ha_min`–`small.ha_max` ha (not part of a site from step 3) inside the
    tighter grid buffers of `small.grid60`, scored with their own size range. Only those with a 60 MW grid tier
@@ -40,6 +41,7 @@ from dclh_pipeline.profiles import Category, profile_verdicts
 from dclh_pipeline.scoring.grid60 import Grid60Tier
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates
 from dclh_pipeline.scoring.types import Fact
+from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config, zoned_profiles
 from dclh_pipeline.sources.egib import TILE_M, BBox, tile_bbox
 
 M_PER_KM = 1000.0
@@ -206,15 +208,21 @@ def run_search(
         Parcel(str(pid), None, geom)
         for pid, geom in zip(big_enough["parcel_id"], big_enough.geometry, strict=True)
     ]
+    # Near a city with a lower minimum (`area_zones`) the cut keeps pieces from that size; each cluster is
+    # then held to the minimum of the zone its centroid lies in.
     sites = cluster_sites(
         parcels,
         mw_per_ha=cfg.target.mw_per_ha,
         split_suggestion_ha=cfg.target.large_site_split_ha,
         max_site_ha=cfg.target.large_site_split_ha,
-        min_piece_ha=cfg.target.ha_min,
+        min_piece_ha=lowest_ha_min(cfg, area),
     )
     report.clusters = len(sites)
-    big = [replace(s, flags=[*s.flags, "seed_grid"]) for s in sites if s.area_ha >= cfg.target.ha_min]
+    big = [
+        replace(s, flags=[*s.flags, "seed_grid"])
+        for s in sites
+        if s.area_ha >= zoned_config(cfg, area_zone(cfg, s.geom)).target.ha_min
+    ]
     report.clusters_below_min_area = len(sites) - len(big)
     # Expansion land: every fetched parcel counts, also the small lots and other powiats' parcels.
     expansion = expansion_ha(big, [str(p) for p in fetched["parcel_id"]], list(fetched.geometry))
@@ -342,7 +350,7 @@ def red_whatever_the_samples(s: ScoredSite, profiles: ProfilesConfig) -> bool:
     Zoning blockers do not count (a sampled plan can replace them); soil never blocks. What is left (area,
     protected land, flood, forest, mining, heritage) comes from layers that are already loaded.
     """
-    verdicts = profile_verdicts(s.features, profiles).values()
+    verdicts = profile_verdicts(s.features, zoned_profiles(profiles, s.zone)).values()
     return all(v.category is Category.RED and any(b.key != "zoning" for b in v.blockers) for v in verdicts)
 
 
