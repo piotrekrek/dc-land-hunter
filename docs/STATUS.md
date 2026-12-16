@@ -1,5 +1,18 @@
 # Status
 
+## Housing distance aligned with TAK Partners: exclude under 150 m, penalty under 400 m (16.12.2026)
+
+- **What:** TAK Partners investor checklist v1.6 (15.12.2026): nearest home over 400 m meets, 150–400 m is
+  conditional (noise screens), under 150 m needs a special assessment. Owner's request 16.12.2026.
+- **Changes:** `hard_filters.residential_within_m.threshold_m` 100 → 150 (the clear area `residential_clear_ha` is
+  measured at this distance); the 10-point penalty now applies below 400 m (`RESIDENTIAL_PENALTY_M` in `engine.py`,
+  was 300 m) and its key is `penalties.residential_near` (was `residential_100_300m`; Settings reads the YAML, no
+  stored overrides to migrate). RTB "Koncepcja" yellow line `rtb.residential_yellow_m` 300 → 400. The parcel check
+  buffer follows the engine constant. Profiles (`profiles.yaml`) are unchanged: "Budowane" already ramps 250–400 m.
+- **Stored sites:** `rescore-all` moves the penalty (it uses the stored `residential_min_m`), but the hard filter
+  reads `residential_clear_ha`, which stored sites have measured at 100 m. A site with 100–150 m housing is excluded
+  only at its powiat's next search.
+
 ## A short act list no longer fails the weekly plan-register refresh (15.12.2026)
 
 - **What happened:** job 1616 (14.12, 2 h 15 min, RU answering 504) failed on `got 1264 of 1272 plan acts`: no silent

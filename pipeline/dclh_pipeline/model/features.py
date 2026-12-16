@@ -738,7 +738,7 @@ def build_site_features(
     features["residential_min_m"] = residential_fact(site.geom, layers.residential)
     features["dist_public_road_m"] = public_road_fact(site.geom, layers.roads)
     features["residential_clear_ha"] = residential_clear_fact(
-        site.geom, layers.residential, cfg.hard_filters["residential_within_m"].threshold_m or 100.0
+        site.geom, layers.residential, cfg.hard_filters["residential_within_m"].threshold_m or 150.0
     )
     features.update(constraint_facts(site.geom, layers.constraints))
     if site.site_id in layers.soil_iii:

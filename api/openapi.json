@@ -3579,9 +3579,9 @@
             "type": "number",
             "title": "Soil Class Iii Pct Over 30"
           },
-          "residential_100_300m": {
+          "residential_near": {
             "type": "number",
-            "title": "Residential 100 300M"
+            "title": "Residential Near"
           },
           "gas_pipeline_zone": {
             "type": "number",
@@ -3600,7 +3600,7 @@
           "mining_terrain",
           "mineral_deposit",
           "soil_class_III_pct_over_30",
-          "residential_100_300m",
+          "residential_near",
           "gas_pipeline_zone",
           "airport_ols"
         ],
@@ -4540,7 +4540,7 @@
             "type": "number",
             "minimum": 0.0,
             "title": "Residential Yellow M",
-            "default": 300.0
+            "default": 400.0
           }
         },
         "additionalProperties": false,
@@ -5192,7 +5192,7 @@
               "parcels_yellow_over": 10,
               "forest_yellow_pct": 10.0,
               "soil_iii_yellow_pct": 30.0,
-              "residential_yellow_m": 300.0
+              "residential_yellow_m": 400.0
             }
           }
         },

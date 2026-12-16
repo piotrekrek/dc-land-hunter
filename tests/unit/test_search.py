@@ -107,8 +107,8 @@ def test_small_lots_do_not_chain_into_one_site() -> None:
 
 def test_flood_and_housing_layers_trigger_their_hard_filters() -> None:
     # The layers `dclh search` loads from isok and bdot10k: a flood zone over 24 of the 32 ha (8 ha left, under
-    # 10 ha), and a terrace of houses across the middle of the site that leaves two 7.6 ha strips clear of the
-    # 100 m zone.
+    # 10 ha), and a terrace of houses across the middle of the site that leaves two 3.6 ha strips clear of the
+    # 150 m zone (45 m x 800 m).
     from dclh_pipeline.model.features import GeomIndex, Layer
     from dclh_pipeline.model.provenance import Confidence
 
@@ -125,7 +125,7 @@ def test_flood_and_housing_layers_trigger_their_hard_filters() -> None:
     assert site.features.residential_min_m.source_id == "bdot10k"
     assert site.features.residential_min_m.value == pytest.approx(0.0)
     assert site.features.residential_clear_ha is not None
-    assert site.features.residential_clear_ha.value == pytest.approx(7.6)
+    assert site.features.residential_clear_ha.value == pytest.approx(3.6)
 
 
 def test_a_house_next_to_a_large_site_does_not_exclude_it() -> None:
