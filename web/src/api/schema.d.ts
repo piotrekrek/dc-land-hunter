@@ -789,6 +789,11 @@ export interface components {
             project_mw: number;
             /** Spare Ha */
             spare_ha: number;
+            /** It Mw */
+            it_mw: number;
+            /** Pue */
+            pue: number;
+            it_fact: components["schemas"]["FactOut"];
             /** Score */
             score: number;
             /** Upside Score */
@@ -1441,8 +1446,8 @@ export interface components {
             mineral_deposit: number;
             /** Soil Class Iii Pct Over 30 */
             soil_class_III_pct_over_30: number;
-            /** Residential 100 300M */
-            residential_100_300m: number;
+            /** Residential Near */
+            residential_near: number;
             /** Gas Pipeline Zone */
             gas_pipeline_zone: number;
             /** Airport Ols */
@@ -1814,7 +1819,7 @@ export interface components {
             soil_iii_yellow_pct: number;
             /**
              * Residential Yellow M
-             * @default 300
+             * @default 400
              */
             residential_yellow_m: number;
         };
@@ -2070,7 +2075,7 @@ export interface components {
              *       "parcels_yellow_over": 10,
              *       "forest_yellow_pct": 10,
              *       "soil_iii_yellow_pct": 30,
-             *       "residential_yellow_m": 300
+             *       "residential_yellow_m": 400
              *     }
              */
             rtb: components["schemas"]["Rtb"];
@@ -2131,6 +2136,11 @@ export interface components {
             project_mw: number;
             /** Spare Ha */
             spare_ha: number;
+            /** It Mw */
+            it_mw: number;
+            /** Pue */
+            pue: number;
+            it_fact: components["schemas"]["FactOut"];
             /** Score */
             score: number;
             /** Upside Score */
@@ -2254,6 +2264,11 @@ export interface components {
             project_mw: number;
             /** Spare Ha */
             spare_ha: number;
+            /** It Mw */
+            it_mw: number;
+            /** Pue */
+            pue: number;
+            it_fact: components["schemas"]["FactOut"];
             /** Score */
             score: number;
             /** Upside Score */
@@ -2443,6 +2458,11 @@ export interface components {
             large_campus_mw: number;
             /** Large Site Split Ha */
             large_site_split_ha: number;
+            /**
+             * Pue
+             * @default 1.25
+             */
+            pue: number;
         };
         /** TeamMember */
         TeamMember: {

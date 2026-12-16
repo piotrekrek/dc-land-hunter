@@ -97,6 +97,8 @@ async def test_search_returns_the_seeded_sites_best_first(seeded: None, mcp: Fas
     result = await call(mcp, "search_sites", min_mw=0)
     scores = [s["score"] for s in result["sites"]]
     assert result["total"] == len(scores) == 2 and scores == sorted(scores, reverse=True)
+    for line in result["sites"]:  # IT power is the project's connection power over PUE 1.25
+        assert line["pue"] == 1.25 and line["it_mw"] == round(line["project_mw"] / 1.25, 1)
 
 
 async def test_list_pipeline_returns_the_stage_and_never_the_note(seeded: None, mcp: FastMCP) -> None:
@@ -153,6 +155,8 @@ async def test_get_site_has_the_stage_but_no_geometry_map_or_note(seeded: None, 
     assert card["stage"] == "watching" and card["features"] and card["items"]
     assert {"geometry", "map", "project_note"}.isdisjoint(card)
     assert all({"source_id", "as_of", "confidence"} <= set(f) for f in card["features"].values())
+    assert card["it_mw"] == pytest.approx(card["project_mw"] / card["pue"]) and card["pue"] == 1.25
+    assert card["it_fact"]["confidence"] == "estimated"
 
 
 async def test_unknown_site_is_a_tool_error(seeded: None, mcp: FastMCP) -> None:

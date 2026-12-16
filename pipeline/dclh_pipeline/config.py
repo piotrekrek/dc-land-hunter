@@ -27,6 +27,7 @@ class Target(_Model):
     ha_ideal: tuple[float, float]
     large_campus_mw: float
     large_site_split_ha: float
+    pue: float = Field(default=1.25, ge=1)  # IT power = project MW / PUE (display only, no score impact)
 
     @model_validator(mode="after")
     def _ranges(self) -> Target:
@@ -168,7 +169,7 @@ class Penalties(_Model):
     mining_terrain: float
     mineral_deposit: float
     soil_class_III_pct_over_30: float
-    residential_100_300m: float
+    residential_near: float  # home closer than RESIDENTIAL_PENALTY_M (engine.py); was residential_100_300m
     gas_pipeline_zone: float
     airport_ols: float
 
@@ -288,7 +289,7 @@ class Rtb(_Model):
     parcels_yellow_over: int = Field(default=10, ge=1)  # land: more parcels than this is yellow
     forest_yellow_pct: float = Field(default=10.0, ge=0, le=100)  # environment: forest above this is yellow
     soil_iii_yellow_pct: float = Field(default=30.0, ge=0, le=100)  # environment: soil class III above this
-    residential_yellow_m: float = Field(default=300.0, ge=0)  # environment: housing closer than this
+    residential_yellow_m: float = Field(default=400.0, ge=0)  # environment: housing closer than this
 
 
 class ScoringConfig(_Model):

@@ -44,7 +44,7 @@ from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites, expansion_ha
 from dclh_pipeline.parcel_input import InputIssue, ParcelInput, ParsedInputs
 from dclh_pipeline.profiles import ProfileVerdict, penalty_flags, profile_verdicts
-from dclh_pipeline.scoring.engine import evaluate_hard_filters
+from dclh_pipeline.scoring.engine import RESIDENTIAL_PENALTY_M, evaluate_hard_filters
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates
 from dclh_pipeline.scoring.types import Fact, SiteFeatures, SiteScore
 from dclh_pipeline.scoring.zones import zoned_profiles
@@ -60,10 +60,10 @@ from dclh_pipeline.sources.uldk import (
 )
 
 # How far around the parcel the area layers reach, and the margin of the sheet. It must cover every distance
-# the scorer looks at: the housing hard filter (`residential_within_m`) and the 100–300 m penalty band.
+# the scorer looks at: the housing hard filter (`residential_within_m`) and the penalty band
+# (`RESIDENTIAL_PENALTY_M`).
 CHECK_MARGIN_M = 500.0
 NEIGHBOUR_MARGIN_M = 100.0  # EGiB neighbours only matter within `EXPANSION_GAP_M` (20 m) of the parcel
-HOUSING_PENALTY_BAND_M = 300.0
 
 # The order in which `evaluate_hard_filters` reports whether each filter's input data was available.
 HARD_FILTER_ORDER = (
@@ -234,7 +234,7 @@ class ParcelCheck:
 def check_buffer_m(cfg: ScoringConfig) -> float:
     """Distance around the parcel the area layers must cover. Never below what the scorer looks at."""
     hf = cfg.hard_filters
-    needed = max(HOUSING_PENALTY_BAND_M, hf["residential_within_m"].threshold_m or 0.0)
+    needed = max(RESIDENTIAL_PENALTY_M, hf["residential_within_m"].threshold_m or 0.0)
     return max(CHECK_MARGIN_M, needed)
 
 

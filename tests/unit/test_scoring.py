@@ -370,12 +370,27 @@ def test_penalties_reduce_the_score() -> None:
     assert item(s, "pen_residential").explanation_pl.startswith("Zabudowa mieszkaniowa w odległości 200 m")
 
 
-def test_housing_closer_than_100_m_is_penalised_when_the_site_is_not_excluded() -> None:
+def test_housing_closer_than_150_m_is_penalised_when_the_site_is_not_excluded() -> None:
     # A house on the edge of a site with 20 ha clear of housing: not excluded, but residents are a risk.
     s = score_site(full_features(residential_min_m=F(3.0)), CFG)
     assert s.exclusions == []
     assert item(s, "pen_residential").points == -10
     assert item(s, "pen_residential").explanation_pl.startswith("Zabudowa mieszkaniowa w odległości 3 m")
+
+
+@pytest.mark.parametrize(("metres", "points"), [(150.0, -10), (399.0, -10), (400.0, 0), (420.0, 0)])
+def test_housing_penalty_band_ends_at_400_m(metres: float, points: float) -> None:
+    # TAK Partners checklist v1.6: 150-400 m is conditional (noise screens), over 400 m meets the criterion.
+    s = score_site(full_features(residential_min_m=F(metres)), CFG)
+    assert item(s, "pen_residential").points == points
+    assert item(s, "pen_residential").label_pl == "Zabudowa mieszkaniowa do 400 m"
+
+
+def test_housing_hard_filter_is_150_m() -> None:
+    assert CFG.hard_filters["residential_within_m"].threshold_m == 150
+    s = score_site(full_features(residential_min_m=F(120.0), residential_clear_ha=F(9.0)), CFG)
+    assert [e.key for e in s.exclusions] == ["residential_within_m"]
+    assert "dalej niż 150 m" in s.exclusions[0].reason_pl
 
 
 def test_soil_class_iii_threshold() -> None:

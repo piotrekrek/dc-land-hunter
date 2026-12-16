@@ -39,6 +39,7 @@ describe("RtbPage", () => {
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     }
     expect(screen.getByTestId("sheet")).toBeInTheDocument();
+    expect(screen.getByText(/Moc projektu 60\sMW · szacowana moc IT 48\sMW \(PUE 1,25, szacunek\)/)).toBeInTheDocument();
   });
 
   it("without evidence the power is yellow and the level reads Plotka", async () => {

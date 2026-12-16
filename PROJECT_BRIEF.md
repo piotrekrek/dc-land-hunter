@@ -183,7 +183,7 @@ A site is excluded with a reason shown, unless the owner switches a filter to "p
 - More than 30% forest (Ls).
 - More than 30% soil class I–II.
 - On the heritage register.
-- Residential building within 100 m.
+- Residential building within 150 m (TAK Partners checklist, 16.12.2026; was 100 m).
 
 ### 6.2 Weighted criteria
 
@@ -219,7 +219,7 @@ penalties:
   landscape_park_or_ochk: 8
   mining_terrain: 8
   soil_class_III_pct_over_30: 8
-  residential_100_300m: 10
+  residential_near: 10
   gas_pipeline_zone: 5
   airport_ols: 5
 ```
