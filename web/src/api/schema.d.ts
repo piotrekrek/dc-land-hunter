@@ -633,6 +633,20 @@ export interface components {
             on: boolean;
         };
         /**
+         * Airport
+         * @description A passenger airport with scheduled traffic: IATA code, Polish short name and its OSM point (WGS84).
+         */
+        Airport: {
+            /** Iata */
+            iata: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
+        /**
          * AreaZone
          * @description A circle where a lower minimum area applies (TAK Partners checklist v1.6: 5 ha within about 50 km of
          *     Warsaw). A standard site is in the zone when its centroid is within `radius_km` of `centre_2180`
@@ -1013,6 +1027,13 @@ export interface components {
             city_km_zero: number;
             /** Cities */
             cities: string[];
+            /**
+             * Airports
+             * @default []
+             */
+            airports: components["schemas"]["Airport"][];
+            /** Airports As Of */
+            airports_as_of?: string | null;
         };
         /** ConsentInfo */
         ConsentInfo: {

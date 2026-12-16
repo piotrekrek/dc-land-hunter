@@ -26,6 +26,23 @@ READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
 
+
+def context_pl(features: dict[str, Any]) -> list[str]:
+    """Facts that score no points, as Polish lines ("Linia kolejowa: 2,3 km"); unknown ones are left out.
+
+    The facts themselves, with source, date and confidence, are in `features`.
+    """
+    lines: list[str] = []
+    rail = features.get("dist_rail_km")
+    if rail is not None and isinstance(rail.get("value"), int | float):
+        km = f"{rail['value']:.1f}".removesuffix(".0").replace(".", ",")  # like the card: "2,3", "0"
+        lines.append(f"Linia kolejowa: {km} km")
+    airport = search.airport_line(features)  # "Lotnisko Katowice (KTW): 24 km"
+    if airport is not None:
+        lines.append(airport)
+    return lines
+
+
 MAX_SITES = 50  # the routers' own cap is 200; a page that big would fill Claude's context
 SITE_DETAIL_DROPPED = {"geometry", "map", "project_note"}
 POWER_EVIDENCE_SHARED = ("level", "document_date", "conditions_expiry", "recorded")
@@ -194,10 +211,11 @@ def register(mcp: FastMCP, public_url: str) -> None:
     ) -> dict[str, Any]:
         """One site's card: score breakdown, both profile verdicts with blockers, and every fact with its
         source, date and confidence (verified, estimated or missing), `price_comparables` (RCN land
-        transaction prices in zł/m² near the site, the asking price if set; informational) and
-        `power_evidence.level`: how firmly the power is documented (rumour, informal_opinion,
-        application_filed, conditions_issued, agreement_signed; typed in by the team, read only). With
-        `site_ids` it returns
+        transaction prices in zł/m² near the site, the asking price if set; informational), `context_pl`
+        (Polish lines for facts that score no points, e.g. "Linia kolejowa: 2,3 km", the nearest railway line
+        in use, a risk item) and `power_evidence.level`: how firmly the power is documented (rumour,
+        informal_opinion, application_filed, conditions_issued, agreement_signed; typed in by the team, read
+        only). With `site_ids` it returns
         `{sites: [...cards], not_found: [...]}`; to compare sites side by side use `compare_sites`."""
         if (site_id is None) == (site_ids is None):
             raise ToolError("Podaj site_id albo site_ids (jedno z dwóch).")
@@ -207,6 +225,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
             out = detail.model_dump(mode="json", exclude=SITE_DETAIL_DROPPED)
             prices = site_prices(session, one)  # RCN land-price comparables; informational, no score impact
             out["price_comparables"] = compact(prices) if prices else None
+            out["context_pl"] = context_pl(out["features"])  # informational, no score impact
             # Read only, and without the document link: it may point at a private file.
             evidence = out["power_evidence"]
             out["power_evidence"] = {k: evidence[k] for k in POWER_EVIDENCE_SHARED}
