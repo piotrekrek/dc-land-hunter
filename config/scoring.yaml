@@ -36,7 +36,7 @@ hard_filters:
   forest_pct_over:           {mode: exclude, threshold_pct: 0, penalty_points: 20}  # was 30%, 16.12.2026
   soil_class_I_II_pct_over:  {mode: exclude, threshold_pct: 30, penalty_points: 20}
   heritage_register:         {mode: exclude, penalty_points: 20}
-  residential_within_m:      {mode: exclude, threshold_m: 100, penalty_points: 20}
+  residential_within_m:      {mode: exclude, threshold_m: 150, penalty_points: 20}  # was 100 m; TAK Partners checklist v1.6, 16.12.2026
 
 # Weighted criteria (6.2). Weights must sum to 100.
 weights: {grid: 45, zoning: 25, land: 15, connectivity: 5, bonus: 10}
@@ -106,7 +106,7 @@ penalties:
   mining_terrain: 8
   mineral_deposit: 8       # documented deposit (MIDAS layer 0) under the site; any overlap, no hard filter
   soil_class_III_pct_over_30: 8
-  residential_100_300m: 10
+  residential_near: 10     # nearest home under 400 m (engine.py RESIDENTIAL_PENALTY_M), TAK; was residential_100_300m (16.12.2026)
   gas_pipeline_zone: 5
   airport_ols: 5
 
@@ -203,4 +203,4 @@ rtb:
   parcels_yellow_over: 10       # land: more parcels than this means many owners (yellow)
   forest_yellow_pct: 10         # environment: more forest than this is yellow (the hard filter excludes above 30%)
   soil_iii_yellow_pct: 30
-  residential_yellow_m: 300
+  residential_yellow_m: 400   # TAK Partners: 150-400 m is conditional (noise screens); was 300
