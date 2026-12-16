@@ -515,6 +515,34 @@ def backfill_nature_cmd(
     )
 
 
+@app.command("backfill-rail")
+def backfill_rail_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Fill the distance to the nearest railway line (TAK 1.24) on every stored site, from the stored OSM
+    extract (no new search, no score change). Dry run by default; see `backfill.py`."""
+    from dclh_pipeline.backfill import backfill_fact
+    from dclh_pipeline.model.features import rail_line_km_fact
+    from dclh_pipeline.sources.osm_rail import rail_layer, read_rail
+
+    snapshot = SnapshotStore(get_settings().raw_dir).latest("osm_power")
+    if snapshot is None:
+        console.print("[red]brak zapisanego wyciągu OSM; uruchom `dclh fetch osm_power`[/red]")
+        raise typer.Exit(1)
+    layer = rail_layer(read_rail(snapshot.path), snapshot.fetched_at)
+    if layer is None:
+        console.print("[red]wyciąg OSM nie zawiera linii kolejowych; nic nie zapisano[/red]")
+        raise typer.Exit(1)
+    st = backfill_fact(
+        "dist_rail_km", lambda geom: rail_line_km_fact(geom, layer), dry_run=not write, limit=limit
+    )
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+        f"do zapisu: {st.written}, bez odległości: {st.missing}"
+    )
+
+
 @app.command("compact-egib")
 def compact_egib_cmd() -> None:
     """Gzip the EGiB pages stored before pages were kept gzipped (about 14x smaller); not during a search."""

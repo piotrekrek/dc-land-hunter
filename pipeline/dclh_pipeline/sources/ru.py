@@ -11,7 +11,8 @@ Verified 19.10.2026 (docs/SOURCES.md, "Hard filters and zoning"):
   its extent), and `StrefaPlanistyczna` carries `maksWysokoscZabudowy`, `maksUdzialPowierzchniZabudowy`,
   `minUdzialPowierzchniBiologicznieCzynnej` and `maksNadziemnaIntensywnoscZabudowy`.
 - `app-mpzp/wfs`, layer `app-mpzp:AktPlanowaniaPrzestrzennego`: MPZP outlines only, no designations. Its
-  `status` tells a plan in force (`legalForce`) from one in procedure (`elaboration`, `adoption`).
+  `status` tells a plan in force (`legalForce`) from one in procedure (`elaboration`, `adoption`), and
+  `obowiazujeOd` gives the date the plan took effect (checked live, gm. Krzeszyce, 16.12.2026).
 
 Both answer EPSG:2180 northing-first and return at most 10 features per request whatever `count` asks (the
 server's CountDefault), so the connector pages with startIndex over one bbox (a powiat) and checks the total
@@ -447,7 +448,8 @@ class RuPlanActConnector(_RuWfs):
 
 
 class RuMpzpConnector(_RuWfs):
-    """MPZP outlines: one row per plan with its status (code-list href). No designations."""
+    """MPZP outlines: one row per plan with its status (code-list href) and the date it took effect. No
+    designations."""
 
     path = "app-mpzp/wfs"
     layer = "app-mpzp:AktPlanowaniaPrzestrzennego"
@@ -455,7 +457,9 @@ class RuMpzpConnector(_RuWfs):
         "plan_id": "przestrzenNazw",
         "local_id": "lokalnyId",
         "status_href": "status_href",
+        "in_force_from": "obowiazujeOd",
     }
+    optional: ClassVar[frozenset[str]] = frozenset({"in_force_from"})
 
 
 MAX_ACTS_SKIPPED = 5  # acts missing against the nationwide count before the fetch fails

@@ -117,3 +117,12 @@ def test_they_are_rows_of_the_rtb_facts_table() -> None:
     assert (row.label_pl, row.value, row.unit) == ("Odległość do obszaru Natura 2000", 2.5, "km")
     missing = rows["dist_national_park_km"]
     assert (missing.value, missing.source_id, missing.confidence) == (None, "gdos", "missing")
+
+
+def test_mcp_lists_them_in_polish_and_leaves_out_a_missing_one() -> None:
+    from dclh_api.mcp.tools_read import context_pl
+
+    fact = {"value": 0.0, "source_id": "gdos", "as_of": AS_OF.isoformat(), "confidence": "verified"}
+    lines = context_pl({"dist_natura2000_km": fact, "dist_landscape_park_km": {**fact, "value": 12.34}})
+    assert lines == ["Natura 2000: 0 km", "Park krajobrazowy: 12,3 km"]
+    assert context_pl({"dist_national_park_km": None}) == []

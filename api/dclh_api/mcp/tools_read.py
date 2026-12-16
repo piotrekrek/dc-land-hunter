@@ -26,6 +26,31 @@ READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
 
+
+# Context facts in km (feature key, Polish label), in the order of `context_pl`.
+CONTEXT_KM: tuple[tuple[str, str], ...] = (
+    ("dist_rail_km", "Linia kolejowa"),
+    ("dist_natura2000_km", "Natura 2000"),  # 0 inside an area (TAK 4.4)
+    ("dist_nature_reserve_km", "Rezerwat przyrody"),
+    ("dist_national_park_km", "Park narodowy"),
+    ("dist_landscape_park_km", "Park krajobrazowy"),
+)
+
+
+def context_pl(features: dict[str, Any]) -> list[str]:
+    """Facts that score no points, as Polish lines ("Linia kolejowa: 2,3 km"); unknown ones are left out.
+
+    The facts themselves, with source, date and confidence, are in `features`.
+    """
+    lines: list[str] = []
+    for key, label in CONTEXT_KM:
+        fact = features.get(key)
+        if fact is not None and isinstance(fact.get("value"), int | float):
+            km = f"{fact['value']:.1f}".removesuffix(".0").replace(".", ",")  # like the card: "2,3", "0"
+            lines.append(f"{label}: {km} km")
+    return lines
+
+
 MAX_SITES = 50  # the routers' own cap is 200; a page that big would fill Claude's context
 SITE_DETAIL_DROPPED = {"geometry", "map", "project_note"}
 POWER_EVIDENCE_SHARED = ("level", "document_date", "conditions_expiry", "recorded")
@@ -194,12 +219,13 @@ def register(mcp: FastMCP, public_url: str) -> None:
     ) -> dict[str, Any]:
         """One site's card: score breakdown, both profile verdicts with blockers, and every fact with its
         source, date and confidence (verified, estimated or missing), `price_comparables` (RCN land
-        transaction prices in zł/m² near the site, the asking price if set; informational) and
-        `power_evidence.level`: how firmly the power is documented (rumour, informal_opinion,
-        application_filed, conditions_issued, agreement_signed; typed in by the team, read only). Features
-        `dist_natura2000_km`, `dist_nature_reserve_km`, `dist_national_park_km` and `dist_landscape_park_km`
-        give the distance in km to the nearest such area (0 inside it; null when the nearest may lie abroad,
-        since GDOŚ data stops at the border); informational, not scored. With
+        transaction prices in zł/m² near the site, the asking price if set; informational), `context_pl`
+        (Polish lines for facts that score no points, e.g. "Linia kolejowa: 2,3 km", the nearest railway line
+        in use, a risk item) and `power_evidence.level`: how firmly the power is documented (rumour,
+        informal_opinion, application_filed, conditions_issued, agreement_signed; typed in by the team, read
+        only). Features `dist_natura2000_km`, `dist_nature_reserve_km`, `dist_national_park_km` and
+        `dist_landscape_park_km` give the distance in km to the nearest such area (0 inside it; null when the
+        nearest may lie abroad, since GDOŚ data stops at the border); informational, not scored. With
         `site_ids` it returns
         `{sites: [...cards], not_found: [...]}`; to compare sites side by side use `compare_sites`."""
         if (site_id is None) == (site_ids is None):
@@ -210,6 +236,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
             out = detail.model_dump(mode="json", exclude=SITE_DETAIL_DROPPED)
             prices = site_prices(session, one)  # RCN land-price comparables; informational, no score impact
             out["price_comparables"] = compact(prices) if prices else None
+            out["context_pl"] = context_pl(out["features"])  # informational, no score impact
             # Read only, and without the document link: it may point at a private file.
             evidence = out["power_evidence"]
             out["power_evidence"] = {k: evidence[k] for k in POWER_EVIDENCE_SHARED}

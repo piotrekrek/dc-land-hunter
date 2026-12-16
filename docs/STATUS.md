@@ -5,7 +5,8 @@
 - **What:** four facts, `dist_natura2000_km` (SOO or OSO), `dist_nature_reserve_km`, `dist_national_park_km`,
   `dist_landscape_park_km` (the park, not its buffer zone): km in EPSG:2180 to the nearest area, 0 inside it,
   `gdos`, `verified`, `as_of` = the GDOŚ snapshot. Informational, no score change. Shown on the site card
-  ("Odległość od form ochrony przyrody"), in the RTB facts table and in MCP `get_site` features.
+  ("Odległość od form ochrony przyrody"), in the RTB facts table and in MCP `get_site` (`features`, and Polish
+  lines in `context_pl`).
 - **Extent:** the GDOŚ layers are loaded nationwide from one snapshot (not per searched powiat), so only the
   national border can cut them. When the nearest Polish area is farther than the border (the PRG country outline,
   territorial sea included), an area abroad may be nearer, so the fact is `missing`. On 3,000 random stored sites:
