@@ -475,6 +475,21 @@ def rescore_telecom_cmd(
     console.print(f"odległość do węzła światłowodowego uzupełniona dla {done} lokalizacji")
 
 
+@app.command("backfill-airports")
+def backfill_airports_cmd(
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Fill the nearest passenger airport distance on every stored site (no new search, no score change).
+
+    The airports are `connectivity.airports` in config/scoring.yaml. A rerun skips sites already filled, so a
+    large first run can go in batches (`--limit`) with a vacuum between them.
+    """
+    from dclh_pipeline.rescore import backfill_airports
+
+    seen, written = backfill_airports(limit=limit)
+    console.print(f"odległość do lotniska: przejrzano {seen} lokalizacji, zapisano {written}")
+
+
 @app.command("rescore-all")
 def rescore_all_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the new scores (default: dry run)")] = False,

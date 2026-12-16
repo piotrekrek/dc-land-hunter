@@ -558,6 +558,22 @@ def big_city_km_fact(site: BaseGeometry, cities: Layer | None) -> Fact[float] | 
     )
 
 
+def airport_facts(site: BaseGeometry, airports: Layer | None) -> dict[str, Fact[Any] | None]:
+    """The nearest passenger airport (`sources/airports.py`): straight-line km and its label.
+
+    Missing when the airport list is not configured. Information only, never points.
+    """
+    position = None if airports is None else airports.index.nearest_index(site)
+    if airports is None or position is None:
+        return {"dist_airport_km": None, "airport_name": None}
+    distance = site.distance(airports.index.geoms[position])
+    src, as_of, conf = airports.source_id, airports.as_of, airports.confidence
+    return {
+        "dist_airport_km": _fact(distance / M_PER_KM, src, as_of, conf),
+        "airport_name": _fact(airports.attrs[position]["label"], src, as_of, conf),
+    }
+
+
 def rail_line_km_fact(site: BaseGeometry, rail: Layer | None) -> Fact[float] | None:
     """Distance in km to the nearest railway line in use (`sources/osm_rail.py`), 0 when one crosses the site.
 
@@ -734,6 +750,7 @@ class SiteLayers:
     telecom: Layer | None = None  # SIIS nodes with a fibre interface (UKE archive, data as of 31.12.2021)
     psi: PsiLayer | None = None  # regional aid rates by gmina (PSI map, regulation 2021 poz. 2422)
     big_cities: Layer | None = None  # `connectivity.cities`, placed by their PRG urban gmina
+    airports: Layer | None = None  # `connectivity.airports`: passenger airports, labelled "Katowice (KTW)"
     res_clusters: Layer | None = None  # wind and solar clusters from OSM (`sources/osm_res.py`)
     pv_farms: PvFarmLayer | None = None  # solar plants of 50 MW or more from OSM (`sources/osm_res.py`)
     nature: NatureDistanceLayer | None = None  # GDOŚ areas for the nearest-area distances (TAK 4.4)
@@ -770,6 +787,7 @@ def build_site_features(
     features["dist_telecom_node_km"] = telecom_node_km_fact(site.geom, layers.telecom)
     features["psi_aid_pts"] = psi_points_fact(site.geom, layers.psi, cfg)
     features["dist_big_city_km"] = big_city_km_fact(site.geom, layers.big_cities)
+    features.update(airport_facts(site.geom, layers.airports))
     features["dist_res_cluster_km"] = res_cluster_km_fact(site.geom, layers.res_clusters)
     features.update(pv_farm_facts(site.geom, layers.pv_farms))
     features["dist_rail_km"] = rail_line_km_fact(site.geom, layers.rail)

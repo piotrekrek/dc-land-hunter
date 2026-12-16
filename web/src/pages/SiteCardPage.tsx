@@ -12,6 +12,7 @@ import { NatureDistances } from "@/components/site/NatureDistances";
 import { PlanningPath } from "@/components/site/PlanningPath";
 import { RailDistance } from "@/components/site/RailDistance";
 import { ConnectionCostCalculator } from "@/components/site/ConnectionCostCalculator";
+import { NearestAirport } from "@/components/site/NearestAirport";
 import { ParcelIds } from "@/components/site/ParcelIds";
 import { PriceComparables } from "@/components/site/PriceComparables";
 import { PowerEvidenceEditor } from "@/components/site/PowerEvidenceEditor";
@@ -111,6 +112,7 @@ function SiteCard({ site }: { site: SiteDetail }) {
       <PlanningPath features={site.features} />
       <BackupGpz features={site.features} />
       <NatureDistances features={site.features} />
+      <NearestAirport features={site.features} />
       <RailDistance features={site.features} />
 
       <dl className="grid grid-cols-3 gap-3">

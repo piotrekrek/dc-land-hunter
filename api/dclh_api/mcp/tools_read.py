@@ -48,6 +48,9 @@ def context_pl(features: dict[str, Any]) -> list[str]:
         if fact is not None and isinstance(fact.get("value"), int | float):
             km = f"{fact['value']:.1f}".removesuffix(".0").replace(".", ",")  # like the card: "2,3", "0"
             lines.append(f"{label}: {km} km")
+    airport = search.airport_line(features)  # "Lotnisko Katowice (KTW): 24 km"
+    if airport is not None:
+        lines.append(airport)
     return lines
 
 

@@ -16,6 +16,19 @@
 - **Existing sites:** `dclh backfill-nature` (RUNBOOK); new searches compute the facts themselves.
 - **Tests:** `tests/unit/test_nature_distance.py`; web `NatureDistances.test.tsx`.
 
+## Distance to the nearest passenger airport (16.12.2026)
+
+- **What:** every site gets `dist_airport_km` and `airport_name` (TAK question 1.26): straight-line km in EPSG:2180
+  to the nearest of 15 airports with scheduled traffic in `connectivity.airports` (scoring.yaml). The list is every
+  Polish aerodrome OSM tags with an IATA code; the points are the OSM airport centres, checked 16.12.2026. Confidence
+  `estimated` (a centre point, not the terminal). Shown on the site card ("Najbliższe lotnisko"), in the RTB facts
+  table, in MCP `get_site` `context_pl` and `compare_sites` `airport` ("Lotnisko Katowice (KTW): 24 km"). No points.
+- **Stored sites:** `dclh backfill-airports [--limit N]` merges the two facts into `detail.features`; scores,
+  verdicts and `site_history` stay untouched, and a rerun skips filled sites.
+- **Not done:** travel time. It needs a road router: a public routing API has usage limits or costs, and a
+  self-hosted OSRM with the Poland extract needs several GB of RAM on the VPS. Foreign airports (Berlin BER near
+  the western border) are not in the list; add them to `connectivity.airports` if wanted.
+
 ## Natura 2000, park and reserve exclude on any overlap (16.12.2026)
 
 - **Why:** the TAK Partners investor checklist (v1.6) treats any location in Natura 2000 as a blocker. Since #247 a
