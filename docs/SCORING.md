@@ -132,6 +132,13 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   (the plot is frozen). `in_force`: the gmina has a plan, only the site's zone was not read. Both stay "do
   weryfikacji": an old MPZP may be missing from the register (incomplete until 30.11.2026), so "none" is `estimated`
   and never a blocker. The gmina is taken from the site's first parcel id (six TERYT digits).
+- **Planning rent** (`planning_rent`, TAK question 3.13, added 16.12.2026): when the newest MPZP in force over at
+  least 1% of the site took effect less than 5 years ago (`mpzp_from`, RU `obowiazujeOd`, `estimated`), "to check" says
+  "Możliwa renta planistyczna – plan (MPZP) obowiązuje od dd.mm.rrrr (do 30% wzrostu wartości przez 5 lat, …)". Art. 36
+  ust. 4 upzp: when adopting or changing a plan miejscowy (an MPZP or a ZPI) raised the value and the plot is sold within
+  5 years, the gmina may charge up to 30% of the increase. A plan ogólny is not a plan miejscowy, so a fresh plan ogólny
+  alone raises no flag. Never blocking, no score change. An MPZP known only from KIMPZP has no date and gets no flag;
+  sites scored before 16.12.2026 get the date at their next search.
 - **To check** is always shown: closed areas (MON), MPZP text (container and temporary-structure bans,
   minimum intensity and height), land register. A plan ogólny zone caps the result at yellow until OUZ is confirmed.
 - Not covered yet because no data feeds it: the raw MPZP symbol, MPZP text parsing, OUZ, closed areas,

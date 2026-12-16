@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import geopandas as gpd
@@ -19,7 +20,7 @@ from dclh_pipeline.model.planning import (
     planning_facts,
     resolution_number,
 )
-from dclh_pipeline.profiles import profile_verdict
+from dclh_pipeline.profiles import planning_rent_check, profile_verdict
 from dclh_pipeline.scoring import score_site
 from dclh_pipeline.scoring.types import (
     PATH_MPZP_IN_FORCE,
@@ -125,6 +126,8 @@ def tables(
     *,
     ouz: list[object] | None = None,
     mpzp: list[object] | None = None,
+    mpzp_from: list[str] | None = None,
+    no_acts: bool = False,
     zone_params: tuple[str, str, str] = ("20.0", "70.0", "20.0"),
 ) -> PlanOgolnyLayer:
     """A plan ogólny act over 0..1000 m with one zone over it; OUZ and MPZP outlines as given."""
@@ -151,7 +154,10 @@ def tables(
         resolution_href=[RESOLUTION],
     )
     assert cols
-    return build_plan_layer(zones, frame(ouz or []), acts, frame(mpzp or []), None)
+    mpzp_extra = {"in_force_from": mpzp_from} if mpzp_from is not None else {}
+    return build_plan_layer(
+        zones, frame(ouz or []), acts.iloc[:0] if no_acts else acts, frame(mpzp or [], **mpzp_extra), None
+    )
 
 
 SITE = box(100, 100, 200, 200)
@@ -281,3 +287,74 @@ def test_without_register_data_the_ouz_question_stays_and_nothing_is_bad() -> No
     checks = keys(full_features(zoning=F(ZoningKind.PLAN_OGOLNY_SG)))
     assert "ouz" in checks
     assert "planning_path" not in checks and "plan_validity" not in checks
+
+
+# --------------------------------------------------------------------------- planning rent (renta planistyczna)
+
+
+def test_the_newest_mpzp_over_the_site_gives_its_date_as_an_estimated_fact() -> None:
+    layer = tables(
+        mpzp=[box(0, 0, 500, 500), box(150, 150, 400, 400), box(800, 800, 900, 900)],
+        mpzp_from=["2001-05-10", "2024-03-01", "2026-01-01"],  # the last one lies off the site
+    )
+    fact = planning_facts(SITE, layer, mpzp_from_kimpzp=False)["mpzp_from"]
+    assert (fact.value, fact.source_id, fact.confidence.value) == ("2024-03-01", "ru", "estimated")
+
+
+def test_the_mpzp_date_comes_without_a_plan_ogolny_too() -> None:
+    layer = tables(mpzp=[box(0, 0, 500, 500)], mpzp_from=["2024-03-01"], no_acts=True)
+    facts = planning_facts(SITE, layer, mpzp_from_kimpzp=False)
+    assert facts["mpzp_from"].value == "2024-03-01"
+    assert "planning_path" not in facts  # without the plan ogólny the path stays "do sprawdzenia"
+
+
+def test_no_mpzp_date_no_fact() -> None:
+    assert "mpzp_from" not in planning_facts(SITE, tables(mpzp=[box(0, 0, 500, 500)]), mpzp_from_kimpzp=False)
+    undated = tables(mpzp=[box(0, 0, 500, 500)], mpzp_from=[""])  # an old snapshot or an empty field
+    assert "mpzp_from" not in planning_facts(SITE, undated, mpzp_from_kimpzp=False)
+    sliver = tables(mpzp=[box(199.5, 100, 300, 200)], mpzp_from=["2024-03-01"])  # 0.5% of the site
+    assert "mpzp_from" not in planning_facts(SITE, sliver, mpzp_from_kimpzp=False)
+
+
+TODAY = date(2026, 12, 16)
+
+
+def rent(since: str | None, today: date = TODAY):  # type: ignore[no-untyped-def]
+    return planning_rent_check(full_features(mpzp_from=F(since) if since else None), today)
+
+
+def test_an_mpzp_under_5_years_old_raises_the_planning_rent_check() -> None:
+    check = rent("2024-03-01")
+    assert check is not None and check.key == "planning_rent" and not check.blocking
+    assert check.text_pl.startswith("Możliwa renta planistyczna – plan (MPZP) obowiązuje od 01.03.2024 ")
+    assert "do 30% wzrostu wartości przez 5 lat, do 01.03.2029" in check.text_pl
+
+
+def test_the_5_years_end_on_the_anniversary() -> None:
+    assert rent("2021-12-17") is not None  # one day left
+    assert rent("2021-12-16") is None  # five years to the day
+    assert rent("2001-05-10") is None
+    assert rent("2027-01-01") is not None  # adopted, takes effect soon
+    assert rent("2024-02-29", date(2029, 2, 27)) is not None  # leap day: ends 28.02
+    assert rent("2024-02-29", date(2029, 2, 28)) is None
+
+
+def test_no_mpzp_date_or_a_plan_ogolny_alone_raises_nothing() -> None:
+    assert rent(None) is None
+    assert rent("bez daty") is None
+    # a fresh plan ogólny is not a plan miejscowy: no renta from it alone
+    f = sg(PATH_MPZP_OR_ZPI, plan_ogolny_act=F("XXXIV/224/2026"), plan_ogolny_from=F("2026-09-11"))
+    assert "planning_rent" not in keys(f)
+
+
+def test_the_planning_rent_check_is_listed_but_changes_neither_score_nor_verdict() -> None:
+    recent = datetime.now(UTC).date().replace(day=1).isoformat()
+    base = full_features(zoning=F(ZoningKind.MPZP_PRODUCTION), planning_path=F(PATH_MPZP_IN_FORCE))
+    flagged = full_features(
+        zoning=F(ZoningKind.MPZP_PRODUCTION), planning_path=F(PATH_MPZP_IN_FORCE), mpzp_from=F(recent)
+    )
+    assert "planning_rent" in keys(flagged, "container") and "planning_rent" in keys(flagged)
+    for name in ("built", "container"):
+        a, b = profile_verdict(base, name, PROFILES), profile_verdict(flagged, name, PROFILES)
+        assert (a.category, a.score) == (b.category, b.score)
+    assert score_site(base, SCORING).score == score_site(flagged, SCORING).score

@@ -104,6 +104,7 @@ FACT_SPECS: tuple[tuple[str, str, str | None, str], ...] = (
     ("in_ouz", "Obszar uzupełnienia zabudowy (OUZ)", None, "ru"),
     ("plan_ogolny_act", "Uchwała planu ogólnego", None, "ru"),
     ("plan_ogolny_from", "Plan ogólny obowiązuje od", None, "ru"),
+    ("mpzp_from", "MPZP obowiązuje od", None, "ru"),
     ("zone_max_height_m", "Maksymalna wysokość zabudowy", "m", "ru"),
     ("zone_max_build_up_pct", "Maksymalna powierzchnia zabudowy", "%", "ru"),
     ("zone_min_pbc_pct", "Minimalny udział powierzchni biologicznie czynnej", "%", "ru"),
