@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -116,12 +117,24 @@ class LandParams(_Model):
         return self
 
 
+class Airport(_Model):
+    """A passenger airport with scheduled traffic: IATA code, Polish short name and its OSM point (WGS84)."""
+
+    iata: str = Field(pattern=r"^[A-Z]{3}$")
+    name: str = Field(min_length=1)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
 class ConnectivityParams(_Model):
     telecom_node_km_full: float
     telecom_node_km_zero: float
     city_km_full: float
     city_km_zero: float
     cities: list[str]
+    # Informational, no points: `dist_airport_km` to the nearest of these (TAK question 1.26).
+    airports: list[Airport] = []
+    airports_as_of: date | None = None  # when the list and its points were last checked
 
     @model_validator(mode="after")
     def _ranges(self) -> ConnectivityParams:

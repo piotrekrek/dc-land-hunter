@@ -92,6 +92,9 @@ class SiteFeatures:
     zone_max_intensity: Fact[float] | None = None
     dist_telecom_node_km: Fact[float] | None = None
     dist_big_city_km: Fact[float] | None = None
+    # Nearest passenger airport (`connectivity.airports`): straight-line km and "Katowice (KTW)". Not scored.
+    dist_airport_km: Fact[float] | None = None
+    airport_name: Fact[str] | None = None
     dist_heat_network_km: Fact[float] | None = None
     psi_aid_pts: Fact[float] | None = None
     dist_res_cluster_km: Fact[float] | None = None

@@ -61,6 +61,26 @@ connectivity:
   city_km_full: 30
   city_km_zero: 120
   cities: [Poznań, Wrocław, Szczecin, Gdańsk, Katowice, Łódź, Kraków, Warszawa, Bydgoszcz, Opole, Zielona Góra]
+  # Passenger airports with scheduled traffic: every aerodrome in Poland that OSM tags with an IATA code
+  # (aeroway=aerodrome, aerodrome=international); points are the OSM airport area centres, checked 16.12.2026.
+  # The site card shows the straight-line km to the nearest one (TAK question 1.26). Information only, no points.
+  airports_as_of: 2026-12-16
+  airports:
+    - {iata: WAW, name: Warszawa-Chopin, lat: 52.1631, lon: 20.9636}
+    - {iata: WMI, name: Warszawa-Modlin, lat: 52.4517, lon: 20.6506}
+    - {iata: RDO, name: Warszawa-Radom, lat: 51.3888, lon: 21.2149}
+    - {iata: KRK, name: Kraków-Balice, lat: 50.0782, lon: 19.7859}
+    - {iata: KTW, name: Katowice, lat: 50.4761, lon: 19.0821}
+    - {iata: WRO, name: Wrocław, lat: 51.1037, lon: 16.8838}
+    - {iata: POZ, name: Poznań-Ławica, lat: 52.4205, lon: 16.8275}
+    - {iata: GDN, name: Gdańsk, lat: 54.3762, lon: 18.4729}
+    - {iata: SZZ, name: Szczecin-Goleniów, lat: 53.5843, lon: 14.9020}
+    - {iata: BZG, name: Bydgoszcz, lat: 53.0982, lon: 17.9778}
+    - {iata: LCJ, name: Łódź, lat: 51.7210, lon: 19.3935}
+    - {iata: IEG, name: Zielona Góra-Babimost, lat: 52.1387, lon: 15.7981}
+    - {iata: SZY, name: Olsztyn-Mazury, lat: 53.4812, lon: 20.9348}
+    - {iata: RZE, name: Rzeszów, lat: 50.1115, lon: 22.0201}
+    - {iata: LUZ, name: Lublin, lat: 51.2386, lon: 22.7166}
 
 # Bonus category: points are final-score points (the category is capped at weights.bonus).
 bonus: {heat_network_km: 5, heat_network_pts: 3, psi_aid_max_pts: 3, psi_aid_full_pct: 50, res_cluster_km: 10,

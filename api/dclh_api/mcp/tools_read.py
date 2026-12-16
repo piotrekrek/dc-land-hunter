@@ -207,6 +207,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
             out = detail.model_dump(mode="json", exclude=SITE_DETAIL_DROPPED)
             prices = site_prices(session, one)  # RCN land-price comparables; informational, no score impact
             out["price_comparables"] = compact(prices) if prices else None
+            out["airport"] = search.airport_line(out["features"])  # "Lotnisko Katowice (KTW): 24 km"
             # Read only, and without the document link: it may point at a private file.
             evidence = out["power_evidence"]
             out["power_evidence"] = {k: evidence[k] for k in POWER_EVIDENCE_SHARED}
