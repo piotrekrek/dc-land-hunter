@@ -25,6 +25,9 @@ const detail: SiteDetail = {
   estimated_mw: 192,
   project_mw: 60,
   spare_ha: 22,
+  it_mw: 48,
+  pue: 1.25,
+  it_fact: { value: 48, source_id: "egib", as_of: "2026-10-10T06:00:00+00:00", confidence: "estimated" },
   score: 81.4,
   upside_score: 84,
   completeness: 0.75,
@@ -85,6 +88,15 @@ const detail: SiteDetail = {
 afterEach(() => vi.restoreAllMocks());
 
 describe("SiteCardPage", () => {
+  it("shows the estimated IT power apart from the project power", async () => {
+    mockFetch({ "/api/sites/site-a": detail });
+    renderCard("/lokalizacje/site-a");
+    const it_ = await screen.findByTestId("it-mw");
+    expect(it_).toHaveTextContent("Szacowana moc IT: 48 MW (PUE 1,25)");
+    expect(within(it_).getByText("Szacunek")).toBeInTheDocument();
+    expect(screen.getByTestId("project-mw")).toHaveTextContent(/^60\sMW$/);
+  });
+
   it("names the weakest factor when there is one", async () => {
     mockFetch({ "/api/sites/site-a": { ...detail, weakest_label_pl: "Węzeł 220/400 kV PSE w pobliżu" } });
     renderCard("/lokalizacje/site-a");

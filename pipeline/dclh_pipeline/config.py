@@ -26,6 +26,7 @@ class Target(_Model):
     ha_ideal: tuple[float, float]
     large_campus_mw: float
     large_site_split_ha: float
+    pue: float = Field(default=1.25, ge=1)  # IT power = project MW / PUE (display only, no score impact)
 
     @model_validator(mode="after")
     def _ranges(self) -> Target:

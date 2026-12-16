@@ -97,6 +97,11 @@ def summary(site_id: str = "site-1") -> SiteSummary:
         estimated_mw=74.07,
         project_mw=60.0,
         spare_ha=2.3,
+        it_mw=48.0,
+        pue=1.25,
+        it_fact=FactOut(
+            value=48.0, source_id="egib", as_of=datetime(2026, 11, 1, tzinfo=UTC), confidence="estimated"
+        ),
         score=71.83,
         upside_score=60,
         completeness=0.5,

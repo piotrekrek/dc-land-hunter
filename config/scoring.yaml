@@ -10,6 +10,7 @@ target:
   ha_ideal: [10, 30]
   large_campus_mw: 150    # when target_mw is above: flag "duży kampus", needs 220/400 kV
   large_site_split_ha: 80 # above: flag "duży teren, do podziału" and suggest a 10–30 ha sub-site
+  pue: 1.25               # IT power = project MW / PUE (TAK Partners: 60 MW -> 48 MW IT); shown only, no score impact
 
 # Hard filters (6.1). mode: exclude | penalty. In "penalty" mode the filter subtracts
 # penalty_points instead of excluding the site.
