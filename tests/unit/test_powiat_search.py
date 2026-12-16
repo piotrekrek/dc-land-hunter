@@ -120,7 +120,7 @@ def test_a_search_stops_before_it_starts_when_the_disk_is_short(
 ) -> None:
     from dclh_pipeline import powiat_search
 
-    free = {"bytes": 5 * 1024**3}
+    free = {"bytes": 2 * 1024**3}
     monkeypatch.setattr(
         powiat_search.shutil,
         "disk_usage",
@@ -129,7 +129,7 @@ def test_a_search_stops_before_it_starts_when_the_disk_is_short(
     settings = Settings(data_dir=tmp_path, contact_email="test@example.org")
     with pytest.raises(OSError) as raised:
         make_room(settings)
-    assert raised.value.errno == errno.ENOSPC and "10 GB" in str(raised.value)
+    assert raised.value.errno == errno.ENOSPC and "3 GB" in str(raised.value)
     free["bytes"] = 20 * 1024**3
     make_room(settings)  # enough room: no error
 

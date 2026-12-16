@@ -55,9 +55,14 @@ WINDOW_END_HOUR = 7
 # Answers are reused this long, so a monthly refresh reads last month's downloads instead of asking again.
 SEARCH_CACHE_TTL = timedelta(days=40)
 # The cache grew about 1.5 GB a night and filled the VPS disk on 30.10.2026; older answers go first.
-SEARCH_CACHE_MAX_BYTES = 4 * 1024**3
-# A search of a large powiat wrote about 8 GB of temporary files before it failed on 30.10.2026.
-MIN_FREE_DISK_GB = 10
+# Measured 15/16.12.2026: a search adds 0.01-0.33 GB (about 0.17 GB on average) and only 1-3% of its requests
+# hit the cache, so 1.5 GB keeps roughly the last 8 powiats' answers. That covers a resumed powiat from the
+# night before; a monthly re-search downloads again (it did at the old 4 GB cap too).
+SEARCH_CACHE_MAX_BYTES = 3 * 1024**3 // 2
+# 30.10.2026: a search wrote about 8 GB of plain EGiB pages to disk (they are gzipped since). Measured
+# 15/16.12.2026 over 6 searches: free space fell by at most 0.33 GB during a search, temp files peaked at
+# 12 MB. 3 GB is about 9 times that peak.
+MIN_FREE_DISK_GB = 3
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
