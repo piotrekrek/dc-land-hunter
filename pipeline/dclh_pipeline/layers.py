@@ -71,6 +71,7 @@ from dclh_pipeline.sources.midas import MidasConnector
 from dclh_pipeline.sources.osm_industrial import industrial_layer, read_industrial
 from dclh_pipeline.sources.osm_infra import airport_ols_layer, gas_zone_layer, read_infra
 from dclh_pipeline.sources.osm_power import OsmPowerConnector, to_grid
+from dclh_pipeline.sources.osm_rail import rail_layer, read_rail
 from dclh_pipeline.sources.osm_res import pv_farm_layer, read_res, res_cluster_layer
 from dclh_pipeline.sources.prg import PrgConnector, big_city_layer
 from dclh_pipeline.sources.psi import load_psi_layer
@@ -129,6 +130,7 @@ class StaticLayers:
     telecom: Layer | None = None  # `dclh fetch uke`: SIIS fibre nodes
     pv_farms: PvFarmLayer | None = None  # OSM solar plants of 50 MW or more (B5.1)
     airports: Layer | None = None  # `connectivity.airports` in scoring.yaml
+    rail: Layer | None = None  # OSM railway lines in use (TAK 1.24, context only)
 
 
 @dataclass(frozen=True)
@@ -179,6 +181,7 @@ def load_static_layers(
     res_objects = read_res(osm_snapshot.path)
     res_layer = res_cluster_layer(res_objects, osm_snapshot.fetched_at)
     pv_layer = pv_farm_layer(res_objects, osm_snapshot.fetched_at)
+    rail = rail_layer(read_rail(osm_snapshot.path), osm_snapshot.fetched_at)
     gdos = GdosConnector(config.get("gdos")).parse(gdos_snapshot)
     protected_layer = Layer(
         source_id="gdos",
@@ -204,6 +207,7 @@ def load_static_layers(
         ols=ols_layer,
         res_clusters=res_layer,
         pv_farms=pv_layer,
+        rail=rail,
         capacity=grid_capacity,
         protected=protected_layer,
         landscape=landscape_layer,
@@ -486,6 +490,7 @@ def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer 
         res_clusters=static.res_clusters,
         pv_farms=static.pv_farms,
         airports=static.airports,
+        rail=static.rail,
     )
 
 

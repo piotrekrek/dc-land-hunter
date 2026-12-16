@@ -84,6 +84,8 @@ class SiteFeatures:
     planning_path: Fact[str] | None = None  # mpzp_in_force | mpzp_or_zpi | wz_possible
     plan_ogolny_act: Fact[str] | None = None  # resolution number, e.g. "XXXIV/224/2026"
     plan_ogolny_from: Fact[str] | None = None  # ISO date the plan takes effect
+    # ISO date the newest MPZP over the site took effect (RU), for the planning-rent flag; any gmina.
+    mpzp_from: Fact[str] | None = None
     # in_force | none, from the nationwide act list (`ru_acts`); missing = the list was never fetched.
     gmina_plan_ogolny: Fact[str] | None = None
     zone_max_height_m: Fact[float] | None = None
@@ -98,6 +100,7 @@ class SiteFeatures:
     dist_heat_network_km: Fact[float] | None = None
     psi_aid_pts: Fact[float] | None = None
     dist_res_cluster_km: Fact[float] | None = None
+    dist_rail_km: Fact[float] | None = None  # nearest railway line in use (TAK 1.24), context only
     env_decision_found: Fact[bool] | None = None
     public_seller: Fact[bool] | None = None
     # constraints (share of the site area, 0..100, or booleans / metres)

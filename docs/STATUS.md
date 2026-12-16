@@ -6,12 +6,19 @@
   to the nearest of 15 airports with scheduled traffic in `connectivity.airports` (scoring.yaml). The list is every
   Polish aerodrome OSM tags with an IATA code; the points are the OSM airport centres, checked 16.12.2026. Confidence
   `estimated` (a centre point, not the terminal). Shown on the site card ("Najbliższe lotnisko"), in the RTB facts
-  table and in MCP `get_site` / `compare_sites` as `airport` ("Lotnisko Katowice (KTW): 24 km"). No points.
+  table, in MCP `get_site` `context_pl` and `compare_sites` `airport` ("Lotnisko Katowice (KTW): 24 km"). No points.
 - **Stored sites:** `dclh backfill-airports [--limit N]` merges the two facts into `detail.features`; scores,
   verdicts and `site_history` stay untouched, and a rerun skips filled sites.
 - **Not done:** travel time. It needs a road router: a public routing API has usage limits or costs, and a
   self-hosted OSRM with the Poland extract needs several GB of RAM on the VPS. Foreign airports (Berlin BER near
   the western border) are not in the list; add them to `connectivity.airports` if wanted.
+
+## Natura 2000, park and reserve exclude on any overlap (16.12.2026)
+
+- **Why:** the TAK Partners investor checklist (v1.6) treats any location in Natura 2000 as a blocker. Since #247 a
+  nature overlap that left 10 ha was built around; the owner chose to exclude instead ("A: wyklucza zawsze").
+- **Rule:** score and both profiles exclude / go red on a Natura 2000, national park or reserve overlap over 0.5% of
+  the site and at least 0.1 ha (smaller is a geometry sliver). Flood, forest and mining keep the net-area rule.
 
 ## A short act list no longer fails the weekly plan-register refresh (15.12.2026)
 
