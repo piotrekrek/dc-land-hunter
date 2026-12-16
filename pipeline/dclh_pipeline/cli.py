@@ -514,6 +514,22 @@ def rescore_all_cmd(
     )
 
 
+@app.command("backfill-nature")
+def backfill_nature_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Fill the distances to the nearest Natura 2000 area, reserve, national and landscape park on every
+    stored site (no new search, no score change). Dry run by default; see `nature_backfill.py`."""
+    from dclh_pipeline.nature_backfill import backfill_nature
+
+    st = backfill_nature(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+        f"do zapisu: {st.written}, odległości bez danych (obszar może leżeć za granicą): {st.missing}"
+    )
+
+
 @app.command("backfill-rail")
 def backfill_rail_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,

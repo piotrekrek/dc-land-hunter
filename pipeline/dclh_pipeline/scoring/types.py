@@ -121,6 +121,12 @@ class SiteFeatures:
     dist_public_road_m: Fact[float] | None = None  # distance to the nearest public road (profiles only)
     residential_clear_ha: Fact[float] | None = None  # largest part of the site beyond the housing threshold
     landscape_park_or_ochk: Fact[bool] | None = None
+    # Distance in km to the nearest area of each GDOŚ kind, 0 inside it (TAK question 4.4). Informational,
+    # not scored. Missing when the area could lie abroad: GDOŚ stops at the border (`nature_distance_facts`).
+    dist_natura2000_km: Fact[float] | None = None  # SOO or OSO
+    dist_nature_reserve_km: Fact[float] | None = None
+    dist_national_park_km: Fact[float] | None = None
+    dist_landscape_park_km: Fact[float] | None = None  # the park itself, not its buffer zone (otulina)
     gas_pipeline_zone: Fact[bool] | None = None
     airport_ols: Fact[bool] | None = None
 
