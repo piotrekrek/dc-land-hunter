@@ -124,8 +124,8 @@ describe("SiteCardPage", () => {
 
   it("shows both profile cards when the site has profiles, and none when it has not", async () => {
     const profiles = {
-      built: { profile: "built", category: "yellow", score: 66, blockers: [], to_check: [], positives: [] },
-      container: { profile: "container", category: "green", score: 81, blockers: [], to_check: [], positives: [] },
+      built: { profile: "built", category: "yellow", score: 66, blockers: [], to_check: [], positives: [], red_flags: [] },
+      container: { profile: "container", category: "green", score: 81, blockers: [], to_check: [], positives: [], red_flags: [] },
     };
     mockFetch({ "/api/sites/site-a": { ...detail, profiles } });
     renderCard("/lokalizacje/site-a");

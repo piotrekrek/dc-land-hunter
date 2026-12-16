@@ -28,15 +28,17 @@ area_zones:
 # cover is built around). Forest under 0.10 ha is a parcel-outline seam, not forest.
 # Natura 2000, national park and reserve exclude on any overlap, as TAK Partners does (owner, 16.12.2026): over
 # threshold_pct AND at least min_ha. Both only drop geometry slivers. The profiles (profiles.yaml) use the same rules.
+# mode penalty (TAK rule, owner 16.12.2026): the site stays on the list with a red flag, its score loses
+# penalty_points and its profile verdicts are capped at yellow. Flood, Natura 2000 and mining still exclude.
 hard_filters:
-  area_below_min:            {mode: exclude, penalty_points: 30}  # uses target.ha_min (area_zones near Warsaw)
+  area_below_min:            {mode: penalty, penalty_points: 30}  # uses target.ha_min (area_zones near Warsaw)
   protected_nature_pct_over: {mode: exclude, threshold_pct: 0.5, min_ha: 0.1, penalty_points: 30}  # Natura 2000, national park, reserve: any overlap (was 20%, 16.12.2026)
   flood_10_or_1_pct:         {mode: exclude, threshold_pct: 0, penalty_points: 30}
   mining_area_active:        {mode: exclude, threshold_pct: 0, penalty_points: 20}  # obszar górniczy
-  forest_pct_over:           {mode: exclude, threshold_pct: 0, penalty_points: 20}  # was 30%, 16.12.2026
-  soil_class_I_II_pct_over:  {mode: exclude, threshold_pct: 30, penalty_points: 20}
-  heritage_register:         {mode: exclude, penalty_points: 20}
-  residential_within_m:      {mode: exclude, threshold_m: 150, penalty_points: 20}  # was 100 m; TAK Partners checklist v1.6, 16.12.2026
+  forest_pct_over:           {mode: penalty, threshold_pct: 0, penalty_points: 20}  # was 30%, 16.12.2026
+  soil_class_I_II_pct_over:  {mode: penalty, threshold_pct: 30, penalty_points: 20}
+  heritage_register:         {mode: penalty, penalty_points: 20}
+  residential_within_m:      {mode: penalty, threshold_m: 150, penalty_points: 20}  # was 100 m; TAK Partners checklist v1.6, 16.12.2026
 
 # Weighted criteria (6.2). Weights must sum to 100.
 weights: {grid: 45, zoning: 25, land: 15, connectivity: 5, bonus: 10}

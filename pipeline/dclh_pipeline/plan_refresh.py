@@ -13,7 +13,7 @@ from dclh_pipeline.config import load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.model.planning import gmina_plan_fact
-from dclh_pipeline.profiles import features_from_detail, profile_verdicts
+from dclh_pipeline.profiles import features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.run import to_jsonable
 from dclh_pipeline.scoring.zones import area_zone, zoned_profiles
 from dclh_pipeline.settings import get_settings
@@ -38,12 +38,13 @@ def reprofile_sites() -> int:
             rows = session.execute(
                 text(
                     "SELECT site_id, detail -> 'features', parcel_ids[1], kind, "
-                    "ST_AsBinary(ST_Centroid(geom)) FROM sites WHERE site_id > :last "
+                    "ST_AsBinary(ST_Centroid(geom)), detail -> 'score' -> 'exclusions' "
+                    "FROM sites WHERE site_id > :last "
                     "ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": REPROFILE_PAGE},
             ).all()
-            for site_id, stored, parcel_id, kind, centroid in rows:
+            for site_id, stored, parcel_id, kind, centroid, exclusions in rows:
                 features = features_from_detail(stored)
                 if register is not None:
                     features = replace(features, gmina_plan_ogolny=gmina_plan_fact(parcel_id or "", register))
@@ -52,7 +53,9 @@ def reprofile_sites() -> int:
                     if kind == "small" or centroid is None
                     else area_zone(scoring, wkb.loads(bytes(centroid)))
                 )
-                verdicts = profile_verdicts(features, zoned_profiles(cfg, zone))
+                verdicts = profile_verdicts(
+                    features, zoned_profiles(cfg, zone), penalty_flags(exclusions or [])
+                )
                 session.execute(
                     text(
                         "UPDATE sites SET profiles = CAST(:p AS jsonb), verdict_built = :b, "

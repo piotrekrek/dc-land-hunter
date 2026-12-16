@@ -7,6 +7,7 @@ See docs/SCORING.md.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, fields, replace
 from datetime import date, datetime
 from enum import StrEnum
@@ -21,6 +22,7 @@ from dclh_pipeline.scoring.types import (
     GMINA_PLAN_NONE,
     IN_OUZ_PARTIAL,
     PATH_MPZP_OR_ZPI,
+    Exclusion,
     Fact,
     SiteFeatures,
     ZoningKind,
@@ -66,6 +68,8 @@ class ProfileVerdict:
     blockers: list[Reason] = field(default_factory=list)
     to_check: list[ToCheck] = field(default_factory=list)
     positives: list[Reason] = field(default_factory=list)
+    # Hard filters in penalty mode that fired (a former deal-killer): the site stays listed, never green.
+    red_flags: list[Reason] = field(default_factory=list)
 
 
 # Checks no data feed covers yet. Always shown, never blocking (docs/SCORING.md, "Profiles").
@@ -97,7 +101,25 @@ def _ramp_up(value: float, zero: float, full: float) -> float:
     return 1.0 - ramp_down(value, zero, full)
 
 
-def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileVerdict:
+def penalty_flags(exclusions: Iterable[Exclusion | dict[str, Any]]) -> list[Reason]:
+    """The score's hard filters that fired in penalty mode, as red-flag reasons (also from stored JSON)."""
+    out = []
+    for e in exclusions:
+        key, mode, text = (
+            (e.key, e.mode, e.reason_pl)
+            if isinstance(e, Exclusion)
+            else (e["key"], e["mode"], e["reason_pl"])
+        )
+        if mode == "penalty":
+            out.append(Reason(key, text))
+    return out
+
+
+def profile_verdict(
+    f: SiteFeatures, name: str, cfg: ProfilesConfig, flags: Sequence[Reason] = ()
+) -> ProfileVerdict:
+    """`flags`: `penalty_flags` of the site's score. Each one caps the verdict at yellow (TAK rule: a former
+    deal-killer is shown, never decided automatically, and never reads "Warto")."""
     spec = cfg.profiles[name]  # type: ignore[index]
     blockers: list[Reason] = []
     to_check: list[ToCheck] = [
@@ -309,12 +331,12 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
     elif any(c.blocking for c in to_check):
         category = Category.MANUAL
     elif score >= cfg.thresholds.green:
-        category = Category.YELLOW if cap_yellow else Category.GREEN
+        category = Category.YELLOW if cap_yellow or flags else Category.GREEN
     elif score >= cfg.thresholds.yellow:
         category = Category.YELLOW
     else:
         category = Category.RED
-    return ProfileVerdict(name, category, round(score, 1), blockers, to_check, positives[:3])
+    return ProfileVerdict(name, category, round(score, 1), blockers, to_check, positives[:3], list(flags))
 
 
 def planning_rent_check(f: SiteFeatures, today: date) -> ToCheck | None:
@@ -383,8 +405,10 @@ def features_from_detail(stored: dict[str, Any]) -> SiteFeatures:
     return SiteFeatures(**built)
 
 
-def profile_verdicts(f: SiteFeatures, cfg: ProfilesConfig) -> dict[str, ProfileVerdict]:
-    return {name: profile_verdict(f, name, cfg) for name in ("built", "container")}
+def profile_verdicts(
+    f: SiteFeatures, cfg: ProfilesConfig, flags: Sequence[Reason] = ()
+) -> dict[str, ProfileVerdict]:
+    return {name: profile_verdict(f, name, cfg, flags) for name in ("built", "container")}
 
 
 __all__ = [
@@ -394,6 +418,7 @@ __all__ = [
     "Reason",
     "ToCheck",
     "features_from_detail",
+    "penalty_flags",
     "profile_verdict",
     "profile_verdicts",
 ]

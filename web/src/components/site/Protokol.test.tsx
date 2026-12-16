@@ -58,7 +58,7 @@ describe("Protokol", () => {
     expect(gates.compareDocumentPosition(screen.getAllByTestId("breakdown-group")[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(gates).getByText("niespełnione: 2")).toBeInTheDocument();
     expect(within(gates).getByText("Wyklucza lokalizację")).toBeInTheDocument();
-    expect(within(gates).getByText("Kara punktowa")).toBeInTheDocument();
+    expect(within(gates).getByText("Czerwona flaga (kara punktowa)")).toBeInTheDocument();
     expect(within(gates).getByText("−12 pkt")).toBeInTheDocument();
     expect(within(gates).getAllByRole("img", { name: "nie spełnia warunku" })).toHaveLength(2);
   });

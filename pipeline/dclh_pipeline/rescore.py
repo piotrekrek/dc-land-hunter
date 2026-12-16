@@ -31,7 +31,7 @@ from sqlalchemy import text
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import Layer, airport_facts, telecom_node_km_fact
-from dclh_pipeline.profiles import features_from_detail, profile_verdicts
+from dclh_pipeline.profiles import features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.run import small_site_config, to_jsonable
 from dclh_pipeline.scoring.types import SiteScore
@@ -89,7 +89,7 @@ def patch_site(
     at = next((n for n, i in enumerate(stored_score["items"]) if i["key"] == KEY), len(items))
     score["items"] = [*items[:at], new_item, *items[at:]]
     score["categories"] = [_moved(c, before, after) for c in stored_score["categories"]]
-    verdicts = profile_verdicts(features, profiles)
+    verdicts = profile_verdicts(features, profiles, penalty_flags(stored_score.get("exclusions", [])))
     return {
         "score": score["score"],
         "upside_score": score["upside_score"],
