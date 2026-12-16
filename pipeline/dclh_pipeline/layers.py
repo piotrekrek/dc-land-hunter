@@ -40,6 +40,7 @@ from dclh_pipeline.model.features import (
     GeomIndex,
     GridIndex,
     Layer,
+    NatureDistanceLayer,
     PvFarmLayer,
     SiteLayers,
     ZoningLayer,
@@ -55,7 +56,7 @@ from dclh_pipeline.settings import Settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
 from dclh_pipeline.sources.bdot10k import Bdot10kConnector
 from dclh_pipeline.sources.egib import BBox
-from dclh_pipeline.sources.gdos import GdosConnector, landscape_areas, protected_areas
+from dclh_pipeline.sources.gdos import GdosConnector, landscape_areas, nature_distance_layer, protected_areas
 from dclh_pipeline.sources.heat import heat_town_layer
 from dclh_pipeline.sources.isok import (
     PROBABILITY_02PCT,
@@ -127,6 +128,7 @@ class StaticLayers:
     plan_register: PlanRegister | None = None  # `dclh fetch ru_acts`
     telecom: Layer | None = None  # `dclh fetch uke`: SIIS fibre nodes
     pv_farms: PvFarmLayer | None = None  # OSM solar plants of 50 MW or more (B5.1)
+    nature: NatureDistanceLayer | None = None  # GDOŚ nearest-area distances (TAK 4.4)
 
 
 @dataclass(frozen=True)
@@ -191,6 +193,9 @@ def load_static_layers(
         as_of=gdos_snapshot.fetched_at,
         confidence=Confidence.VERIFIED,
     )
+    nature = nature_distance_layer(
+        gdos, admin[admin["level"] == "country"].geometry, gdos_snapshot.fetched_at
+    )
     # Bonus layers from saved snapshots; a source never fetched stays missing.
     gminas = admin[admin["level"] == "gmina"]
     return StaticLayers(
@@ -205,6 +210,7 @@ def load_static_layers(
         capacity=grid_capacity,
         protected=protected_layer,
         landscape=landscape_layer,
+        nature=nature,
         heat=heat_town_layer(store, config.get("heat"), gminas),
         psi=load_psi_layer(store, config.get("psi"), gminas),
         big_cities=big_city_layer(gminas, cfg.connectivity.cities, prg_snapshot.fetched_at),
@@ -482,6 +488,7 @@ def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer 
         big_cities=static.big_cities,
         res_clusters=static.res_clusters,
         pv_farms=static.pv_farms,
+        nature=static.nature,
     )
 
 

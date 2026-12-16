@@ -1,5 +1,20 @@
 # Status
 
+## Distance to protected nature areas: TAK question 4.4 (16.12.2026)
+
+- **What:** four facts, `dist_natura2000_km` (SOO or OSO), `dist_nature_reserve_km`, `dist_national_park_km`,
+  `dist_landscape_park_km` (the park, not its buffer zone): km in EPSG:2180 to the nearest area, 0 inside it,
+  `gdos`, `verified`, `as_of` = the GDOŚ snapshot. Informational, no score change. Shown on the site card
+  ("Odległość od form ochrony przyrody"), in the RTB facts table and in MCP `get_site` features.
+- **Extent:** the GDOŚ layers are loaded nationwide from one snapshot (not per searched powiat), so only the
+  national border can cut them. When the nearest Polish area is farther than the border (the PRG country outline,
+  territorial sea included), an area abroad may be nearer, so the fact is `missing`. On 3,000 random stored sites:
+  national park missing 16%, landscape park 3%, reserve 2%, Natura 2000 0.5%.
+- **Not done:** ecological corridors. GDOŚ publishes `GDOS:korytarzeEkologiczne` on the same WFS, but our `gdos`
+  snapshot does not include it.
+- **Existing sites:** `dclh backfill-nature` (RUNBOOK); new searches compute the facts themselves.
+- **Tests:** `tests/unit/test_nature_distance.py`; web `NatureDistances.test.tsx`.
+
 ## A short act list no longer fails the weekly plan-register refresh (15.12.2026)
 
 - **What happened:** job 1616 (14.12, 2 h 15 min, RU answering 504) failed on `got 1264 of 1272 plan acts`: no silent

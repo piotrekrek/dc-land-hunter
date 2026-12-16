@@ -196,7 +196,10 @@ def register(mcp: FastMCP, public_url: str) -> None:
         source, date and confidence (verified, estimated or missing), `price_comparables` (RCN land
         transaction prices in zł/m² near the site, the asking price if set; informational) and
         `power_evidence.level`: how firmly the power is documented (rumour, informal_opinion,
-        application_filed, conditions_issued, agreement_signed; typed in by the team, read only). With
+        application_filed, conditions_issued, agreement_signed; typed in by the team, read only). Features
+        `dist_natura2000_km`, `dist_nature_reserve_km`, `dist_national_park_km` and `dist_landscape_park_km`
+        give the distance in km to the nearest such area (0 inside it; null when the nearest may lie abroad,
+        since GDOŚ data stops at the border); informational, not scored. With
         `site_ids` it returns
         `{sites: [...cards], not_found: [...]}`; to compare sites side by side use `compare_sites`."""
         if (site_id is None) == (site_ids is None):
