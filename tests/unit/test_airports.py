@@ -77,7 +77,10 @@ def test_the_facts_table_lists_the_airport() -> None:
     assert rows["airport_name"].value == "Katowice (KTW)"
     assert rows["dist_airport_km"].unit == "km" and rows["dist_airport_km"].confidence == "estimated"
     missing = {r.key: r for r in facts_table({})}
-    assert missing["dist_airport_km"].confidence == "missing" and missing["dist_airport_km"].source_id == "airports"
+    assert (
+        missing["dist_airport_km"].confidence == "missing"
+        and missing["dist_airport_km"].source_id == "airports"
+    )
 
 
 def test_the_mcp_line_reads_in_polish() -> None:

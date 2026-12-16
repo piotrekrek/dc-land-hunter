@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { NearestAirport } from "./NearestAirport";
 
-const fact = (value: unknown) => ({ value, source_id: "airports", as_of: "2026-12-16T00:00:00+00:00", confidence: "estimated" as const });
+const fact = (value: string | number) => ({ value, source_id: "airports", as_of: "2026-12-16T00:00:00+00:00", confidence: "estimated" as const });
 
 describe("NearestAirport", () => {
   it("renders nothing for a site stored before the fact existed", () => {
