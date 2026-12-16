@@ -27,16 +27,27 @@ READ_ONLY = ToolAnnotations(
 )
 
 
+# Context facts in km (feature key, Polish label), in the order of `context_pl`.
+CONTEXT_KM: tuple[tuple[str, str], ...] = (
+    ("dist_rail_km", "Linia kolejowa"),
+    ("dist_natura2000_km", "Natura 2000"),  # 0 inside an area (TAK 4.4)
+    ("dist_nature_reserve_km", "Rezerwat przyrody"),
+    ("dist_national_park_km", "Park narodowy"),
+    ("dist_landscape_park_km", "Park krajobrazowy"),
+)
+
+
 def context_pl(features: dict[str, Any]) -> list[str]:
     """Facts that score no points, as Polish lines ("Linia kolejowa: 2,3 km"); unknown ones are left out.
 
     The facts themselves, with source, date and confidence, are in `features`.
     """
     lines: list[str] = []
-    rail = features.get("dist_rail_km")
-    if rail is not None and isinstance(rail.get("value"), int | float):
-        km = f"{rail['value']:.1f}".removesuffix(".0").replace(".", ",")  # like the card: "2,3", "0"
-        lines.append(f"Linia kolejowa: {km} km")
+    for key, label in CONTEXT_KM:
+        fact = features.get(key)
+        if fact is not None and isinstance(fact.get("value"), int | float):
+            km = f"{fact['value']:.1f}".removesuffix(".0").replace(".", ",")  # like the card: "2,3", "0"
+            lines.append(f"{label}: {km} km")
     airport = search.airport_line(features)  # "Lotnisko Katowice (KTW): 24 km"
     if airport is not None:
         lines.append(airport)
@@ -215,7 +226,10 @@ def register(mcp: FastMCP, public_url: str) -> None:
         (Polish lines for facts that score no points, e.g. "Linia kolejowa: 2,3 km", the nearest railway line
         in use, a risk item) and `power_evidence.level`: how firmly the power is documented (rumour,
         informal_opinion, application_filed, conditions_issued, agreement_signed; typed in by the team, read
-        only). With `site_ids` it returns
+        only). Features `dist_natura2000_km`, `dist_nature_reserve_km`, `dist_national_park_km` and
+        `dist_landscape_park_km` give the distance in km to the nearest such area (0 inside it; null when the
+        nearest may lie abroad, since GDOŚ data stops at the border); informational, not scored. With
+        `site_ids` it returns
         `{sites: [...cards], not_found: [...]}`; to compare sites side by side use `compare_sites`."""
         if (site_id is None) == (site_ids is None):
             raise ToolError("Podaj site_id albo site_ids (jedno z dwóch).")
