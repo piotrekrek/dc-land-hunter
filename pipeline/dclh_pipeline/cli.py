@@ -475,6 +475,21 @@ def rescore_telecom_cmd(
     console.print(f"odległość do węzła światłowodowego uzupełniona dla {done} lokalizacji")
 
 
+@app.command("backfill-airports")
+def backfill_airports_cmd(
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Fill the nearest passenger airport distance on every stored site (no new search, no score change).
+
+    The airports are `connectivity.airports` in config/scoring.yaml. A rerun skips sites already filled, so a
+    large first run can go in batches (`--limit`) with a vacuum between them.
+    """
+    from dclh_pipeline.rescore import backfill_airports
+
+    seen, written = backfill_airports(limit=limit)
+    console.print(f"odległość do lotniska: przejrzano {seen} lokalizacji, zapisano {written}")
+
+
 @app.command("rescore-all")
 def rescore_all_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the new scores (default: dry run)")] = False,
@@ -496,6 +511,34 @@ def rescore_all_cmd(
         f"duży kampus {st.large_campus_before} → {st.large_campus_after}, "
         f"wykluczone {st.excluded_before} → {st.excluded_after}\n"
         f"spadek poniżej 60: {st.fell_below_60}, wzrost do 60+: {st.rose_to_60}"
+    )
+
+
+@app.command("backfill-rail")
+def backfill_rail_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Fill the distance to the nearest railway line (TAK 1.24) on every stored site, from the stored OSM
+    extract (no new search, no score change). Dry run by default; see `backfill.py`."""
+    from dclh_pipeline.backfill import backfill_fact
+    from dclh_pipeline.model.features import rail_line_km_fact
+    from dclh_pipeline.sources.osm_rail import rail_layer, read_rail
+
+    snapshot = SnapshotStore(get_settings().raw_dir).latest("osm_power")
+    if snapshot is None:
+        console.print("[red]brak zapisanego wyciągu OSM; uruchom `dclh fetch osm_power`[/red]")
+        raise typer.Exit(1)
+    layer = rail_layer(read_rail(snapshot.path), snapshot.fetched_at)
+    if layer is None:
+        console.print("[red]wyciąg OSM nie zawiera linii kolejowych; nic nie zapisano[/red]")
+        raise typer.Exit(1)
+    st = backfill_fact(
+        "dist_rail_km", lambda geom: rail_line_km_fact(geom, layer), dry_run=not write, limit=limit
+    )
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+        f"do zapisu: {st.written}, bez odległości: {st.missing}"
     )
 
 

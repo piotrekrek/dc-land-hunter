@@ -1665,6 +1665,42 @@
         ],
         "title": "AccessIn"
       },
+      "Airport": {
+        "properties": {
+          "iata": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Iata"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "lat": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lon"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "iata",
+          "name",
+          "lat",
+          "lon"
+        ],
+        "title": "Airport",
+        "description": "A passenger airport with scheduled traffic: IATA code, Polish short name and its OSM point (WGS84)."
+      },
       "AskingPriceBody": {
         "properties": {
           "zl_m2": {
@@ -2615,6 +2651,26 @@
             },
             "type": "array",
             "title": "Cities"
+          },
+          "airports": {
+            "items": {
+              "$ref": "#/components/schemas/Airport"
+            },
+            "type": "array",
+            "title": "Airports",
+            "default": []
+          },
+          "airports_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Airports As Of"
           }
         },
         "additionalProperties": false,
