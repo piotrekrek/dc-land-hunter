@@ -3200,6 +3200,18 @@
               }
             ],
             "title": "Threshold M"
+          },
+          "min_ha": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Ha"
           }
         },
         "additionalProperties": false,

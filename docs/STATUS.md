@@ -5,8 +5,8 @@
 - **Why:** TAK Partners' investor checklist (v1.6, 15.12.2026) asks for 10 ha net, but 5 ha in Warsaw and up to about
   50 km from its centre. The owner asked to align (16.12.2026).
 - **What:** `area_zones` in `config/scoring.yaml` (one zone: centre Pałac Kultury i Nauki, EPSG:2180 `[636979, 486965]`,
-  50 km from the site centroid, 5 ha, 12 MW/ha so 5 ha still carries 60 MW). Applies to the area, net-area and housing
-  filters, land size points, the built profile, the search's cluster minimum, the RTB land and concept workstreams,
+  50 km from the site centroid, 5 ha, 12 MW/ha so 5 ha still carries 60 MW). Applies to the area, net-area (flood,
+  forest, mining) and housing filters, land size points, the built profile, the search's cluster minimum, the RTB land and concept workstreams,
   `dclh rescore-all` and `dclh reprofile`. Details in `docs/SCORING.md`. The list's default area filter is now off
   (it was 10 ha, which would hide the 5–10 ha sites); Settings shows the zone.
 - **Data:** stored sites keep their old scores until `dclh rescore-all --write` and `dclh reprofile` run. 5–10 ha clusters
@@ -14,6 +14,13 @@
   piaseczyński, warszawski zachodni, grodziski, żyrardowski, nowodworski, Warszawa, pruszkowski, sochaczewski (and the
   edges of płoński, otwocki, legionowski, skierniewicki). Their last searches took about 13 hours together (KIMPZP and
   KIUG sampling of the new sites comes on top).
+
+## Natura 2000, park and reserve exclude on any overlap (16.12.2026)
+
+- **Why:** the TAK Partners investor checklist (v1.6) treats any location in Natura 2000 as a blocker. Since #247 a
+  nature overlap that left 10 ha was built around; the owner chose to exclude instead ("A: wyklucza zawsze").
+- **Rule:** score and both profiles exclude / go red on a Natura 2000, national park or reserve overlap over 0.5% of
+  the site and at least 0.1 ha (smaller is a geometry sliver). Flood, forest and mining keep the net-area rule.
 
 ## A short act list no longer fails the weekly plan-register refresh (15.12.2026)
 

@@ -22,12 +22,14 @@ area_zones:
 
 # Hard filters (6.1). mode: exclude | penalty. In "penalty" mode the filter subtracts
 # penalty_points instead of excluding the site.
-# Nature, flood, mining area and forest decide on the net area: such a filter fires only when its share is over
-# threshold_pct AND less than target.ha_min is left outside all four layers (the part they cover is built around).
-# Forest under 0.10 ha is a parcel-outline seam, not forest. The profiles (profiles.yaml) use the same net area.
+# Flood, mining area and forest decide on the net area: such a filter fires only when its share is over
+# threshold_pct AND less than target.ha_min is left outside nature, flood, forest and mining area (the part they
+# cover is built around). Forest under 0.10 ha is a parcel-outline seam, not forest.
+# Natura 2000, national park and reserve exclude on any overlap, as TAK Partners does (owner, 16.12.2026): over
+# threshold_pct AND at least min_ha. Both only drop geometry slivers. The profiles (profiles.yaml) use the same rules.
 hard_filters:
   area_below_min:            {mode: exclude, penalty_points: 30}  # uses target.ha_min (area_zones near Warsaw)
-  protected_nature_pct_over: {mode: exclude, threshold_pct: 0, penalty_points: 30}  # Natura 2000, national park, reserve (was 20%, 16.12.2026)
+  protected_nature_pct_over: {mode: exclude, threshold_pct: 0.5, min_ha: 0.1, penalty_points: 30}  # Natura 2000, national park, reserve: any overlap (was 20%, 16.12.2026)
   flood_10_or_1_pct:         {mode: exclude, threshold_pct: 0, penalty_points: 30}
   mining_area_active:        {mode: exclude, threshold_pct: 0, penalty_points: 20}  # obszar górniczy
   forest_pct_over:           {mode: exclude, threshold_pct: 0, penalty_points: 20}  # was 30%, 16.12.2026

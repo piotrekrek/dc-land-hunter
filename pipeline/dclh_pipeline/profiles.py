@@ -130,9 +130,9 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
         ("forest", f.forest_pct, hard.forest_pct_over, "las", "lasów"),
         ("mining", f.mining_area_pct, hard.mining_area_pct_over, "obszar górniczy", "obszaru górniczego"),
     )  # fmt: skip
-    # An overlap is built around while the net area (outside all four layers) still meets the profile minimum:
-    # then it caps the verdict at yellow and is listed to check. Below the minimum, or with the area unknown,
-    # it blocks.
+    # Flood, forest, mining: an overlap is built around while the net area (outside all four layers) still
+    # meets the profile minimum: then it caps the verdict at yellow and is listed to check. Below the minimum,
+    # or with the area unknown, it blocks. Nature always blocks (below).
     net = net_area_ha(f, hard.forest_min_ha)
     for key, fact, limit, what, missing_what in overlaps:
         if fact is None:
@@ -140,6 +140,15 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
             cap_yellow = True
         elif fact.value > limit:
             text = f"{what}: {_pct(fact.value)} terenu"
+            if key == "nature":
+                # Any overlap past a sliver blocks and is never built around (TAK Partners, owner 16.12.2026).
+                if area is not None:
+                    nature_ha = area.value * fact.value / 100
+                    if nature_ha < hard.protected_nature_min_ha:
+                        continue
+                    text = f"{what}: {_n(nature_ha, 2)} ha ({_pct(fact.value)} terenu)"
+                blockers.append(reason(key, text, fact))
+                continue
             if key == "forest" and area is not None:
                 forest_ha = area.value * fact.value / 100
                 if forest_ha < hard.forest_min_ha:
