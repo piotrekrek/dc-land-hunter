@@ -489,3 +489,12 @@ def test_context_pl_leaves_out_a_missing_distance() -> None:
     assert tools_read.context_pl({}) == []
     assert tools_read.context_pl({"dist_rail_km": None}) == []
     assert tools_read.context_pl({"dist_rail_km": {"value": 0.0}}) == ["Linia kolejowa: 0 km"]
+
+
+def test_context_pl_names_the_nearest_airport() -> None:
+    features = {
+        "dist_rail_km": {"value": 2.3},
+        "dist_airport_km": {"value": 24.2},
+        "airport_name": {"value": "Katowice (KTW)"},
+    }
+    assert tools_read.context_pl(features) == ["Linia kolejowa: 2,3 km", "Lotnisko Katowice (KTW): 24 km"]
