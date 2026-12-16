@@ -15,6 +15,13 @@
 - **Existing sites:** `dclh backfill-nature` (RUNBOOK); new searches compute the facts themselves.
 - **Tests:** `tests/unit/test_nature_distance.py`; web `NatureDistances.test.tsx`.
 
+## Natura 2000, park and reserve exclude on any overlap (16.12.2026)
+
+- **Why:** the TAK Partners investor checklist (v1.6) treats any location in Natura 2000 as a blocker. Since #247 a
+  nature overlap that left 10 ha was built around; the owner chose to exclude instead ("A: wyklucza zawsze").
+- **Rule:** score and both profiles exclude / go red on a Natura 2000, national park or reserve overlap over 0.5% of
+  the site and at least 0.1 ha (smaller is a geometry sliver). Flood, forest and mining keep the net-area rule.
+
 ## A short act list no longer fails the weekly plan-register refresh (15.12.2026)
 
 - **What happened:** job 1616 (14.12, 2 h 15 min, RU answering 504) failed on `got 1264 of 1272 plan acts`: no silent
