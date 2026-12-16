@@ -26,9 +26,9 @@ describe("filter summary and reset", () => {
     expect(describeFilters({ ...DEFAULT_FILTERS, minMw: 100, minHa: 20 })).toBe("Filtry: od 100 MW, powierzchnia od 20 ha");
   });
 
-  it("keeps the area minimum in the line while the power filter is open", () => {
-    expect(describeFilters({ ...DEFAULT_FILTERS, minMw: 0, includeExcluded: true })).toBe(
-      "Filtry: moc dowolna, powierzchnia od 10 ha, z wykluczonymi",
+  it("keeps a chosen area minimum in the line while the power filter is open", () => {
+    expect(describeFilters({ ...DEFAULT_FILTERS, minMw: 0, minHa: 5, includeExcluded: true })).toBe(
+      "Filtry: moc dowolna, powierzchnia od 5 ha, z wykluczonymi",
     );
   });
 });
@@ -45,15 +45,16 @@ describe("uniqueBySiteId", () => {
 });
 
 describe("site filters in the URL", () => {
-  it("starts from the brief's target (60 MW, 10 ha) when the URL is clean", () => {
+  it("starts from the brief's 60 MW with the area filter off (5 ha sites near Warsaw) when the URL is clean", () => {
+    expect(DEFAULT_FILTERS.minHa).toBe(0);
     expect(parseFilters(new URLSearchParams())).toEqual(DEFAULT_FILTERS);
     expect(toParams(DEFAULT_FILTERS).toString()).toBe("");
   });
 
   it("round-trips a non-default filter state", () => {
-    const filters = { sort: "area" as const, minMw: 150, minHa: 0, includeExcluded: true, voivodeship: "", powiat: "" };
+    const filters = { sort: "area" as const, minMw: 150, minHa: 10, includeExcluded: true, voivodeship: "", powiat: "" };
     const params = toParams({ ...DEFAULT_FILTERS, ...filters });
-    expect(params.toString()).toBe("sort=area&minMw=150&minHa=0&excluded=1");
+    expect(params.toString()).toBe("sort=area&minMw=150&minHa=10&excluded=1");
     expect(parseFilters(params)).toEqual({ ...DEFAULT_FILTERS, ...filters });
   });
 
@@ -79,7 +80,7 @@ describe("site filters in the URL", () => {
     const params = toParams(filters);
     expect(params.get("wezel")).toBe("12.5");
     expect(parseFilters(params)).toEqual(filters);
-    expect(describeFilters(filters)).toBe("Filtry: od 60 MW, powierzchnia od 10 ha, węzeł 220/400 kV PSE do 12,5 km");
+    expect(describeFilters(filters)).toBe("Filtry: od 60 MW, węzeł 220/400 kV PSE do 12,5 km");
     expect(isDefaultFilters(filters)).toBe(false);
   });
 
@@ -133,7 +134,7 @@ describe("profile filters", () => {
 
   it("names the profile in the filter line", () => {
     expect(describeFilters({ ...DEFAULT_FILTERS, profile: "built", hideRed: true })).toBe(
-      "Filtry: od 60 MW, powierzchnia od 10 ha, profil budowane, bez odrzuconych",
+      "Filtry: od 60 MW, profil budowane, bez odrzuconych",
     );
   });
 });

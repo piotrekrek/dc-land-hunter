@@ -202,6 +202,20 @@ class SmallSites(_Model):
         return self
 
 
+class AreaZone(_Model):
+    """A circle where a lower minimum area applies (TAK Partners checklist v1.6: 5 ha within about 50 km of
+    Warsaw). A standard site is in the zone when its centroid is within `radius_km` of `centre_2180`
+    (EPSG:2180, x = easting, y = northing; plain distance in the plane)."""
+
+    name: str
+    centre_2180: tuple[float, float]
+    radius_km: float = Field(gt=0)
+    ha_min: float = Field(gt=0)
+    # Density in the zone, so the target project still fits the smaller minimum (60 MW on 5 ha = 12 MW/ha).
+    # None keeps target.mw_per_ha.
+    mw_per_ha: float | None = Field(default=None, gt=0)
+
+
 class ConnectionCost(_Model):
     legal_basis: str
     verified: bool
@@ -280,6 +294,16 @@ class ScoringConfig(_Model):
     connection_cost: ConnectionCost
     connection_timing: ConnectionTiming = ConnectionTiming()
     rtb: Rtb = Rtb()
+    area_zones: tuple[AreaZone, ...] = ()
+
+    @model_validator(mode="after")
+    def _zones_below_minimum(self) -> ScoringConfig:
+        for z in self.area_zones:
+            if not self.search.min_parcel_ha <= z.ha_min <= self.target.ha_min:
+                raise ValueError(
+                    f"area_zones[{z.name}].ha_min must lie between search.min_parcel_ha and target.ha_min"
+                )
+        return self
 
 
 # --------------------------------------------------------------------------- sources.yaml

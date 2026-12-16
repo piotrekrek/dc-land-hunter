@@ -11,13 +11,22 @@ target:
   large_campus_mw: 150    # when target_mw is above: flag "duży kampus", needs 220/400 kV
   large_site_split_ha: 80 # above: flag "duży teren, do podziału" and suggest a 10–30 ha sub-site
 
+# Lower minimum area near a city (TAK Partners investor checklist v1.6, 15.12.2026: 5 ha in Warsaw and up to about
+# 50 km from its centre; owner asked to align 16.12.2026). A standard site whose centroid lies within radius_km of
+# centre_2180 (EPSG:2180 [x easting, y northing], straight-line distance) uses this ha_min instead of target.ha_min
+# for the area filter, the net-area and housing filters, land size points and the built profile; the ideal range
+# starts at it. mw_per_ha keeps the 60 MW target on the smaller minimum (60 MW / 5 ha = 12 MW/ha, multi-storey).
+# Centre of Warsaw: Pałac Kultury i Nauki (52.2317 N, 21.0064 E).
+area_zones:
+  - {name: Warszawa, centre_2180: [636979, 486965], radius_km: 50, ha_min: 5, mw_per_ha: 12}
+
 # Hard filters (6.1). mode: exclude | penalty. In "penalty" mode the filter subtracts
 # penalty_points instead of excluding the site.
 # Nature, flood, mining area and forest decide on the net area: such a filter fires only when its share is over
 # threshold_pct AND less than target.ha_min is left outside all four layers (the part they cover is built around).
 # Forest under 0.10 ha is a parcel-outline seam, not forest. The profiles (profiles.yaml) use the same net area.
 hard_filters:
-  area_below_min:            {mode: exclude, penalty_points: 30}  # uses target.ha_min
+  area_below_min:            {mode: exclude, penalty_points: 30}  # uses target.ha_min (area_zones near Warsaw)
   protected_nature_pct_over: {mode: exclude, threshold_pct: 0, penalty_points: 30}  # Natura 2000, national park, reserve (was 20%, 16.12.2026)
   flood_10_or_1_pct:         {mode: exclude, threshold_pct: 0, penalty_points: 30}
   mining_area_active:        {mode: exclude, threshold_pct: 0, penalty_points: 20}  # obszar górniczy

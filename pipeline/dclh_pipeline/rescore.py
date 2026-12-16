@@ -35,6 +35,7 @@ from dclh_pipeline.profiles import features_from_detail, profile_verdicts
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.run import small_site_config, to_jsonable
 from dclh_pipeline.scoring.types import SiteScore
+from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.sources.uke import telecom_node_layer
@@ -151,19 +152,15 @@ def rescore_telecom(previous: tuple[float, float] | None = None) -> int:
                 ),
                 {"last": last, "n": PAGE},
             ).all()
-            updates = [
-                {"site_id": site_id}
-                | patch_site(
-                    features,
-                    score,
-                    wkb.loads(bytes(geom)),
-                    layer,
-                    small_cfg if kind == "small" else cfg,
-                    profiles,
-                    old_small if kind == "small" else old,
-                )
-                for site_id, kind, features, score, geom in rows
-            ]
+            updates = []
+            for site_id, kind, features, score, geom in rows:
+                shape = wkb.loads(bytes(geom))
+                zone = None if kind == "small" else area_zone(cfg, shape)
+                site_cfg = small_cfg if kind == "small" else zoned_config(cfg, zone)
+                site_old = old_small if kind == "small" else (old and zoned_config(old, zone))
+                site_profiles = zoned_profiles(profiles, zone)
+                patch = patch_site(features, score, shape, layer, site_cfg, site_profiles, site_old)
+                updates.append({"site_id": site_id} | patch)
             if updates:
                 session.execute(_UPDATE, updates)
         if not rows:
@@ -265,13 +262,18 @@ def rescore_all(*, dry_run: bool, limit: int | None = None) -> RescoreStats:
             rows = session.execute(
                 text(
                     "SELECT site_id, kind, detail -> 'features', detail -> 'score', score, large_campus, "
-                    "excluded FROM sites WHERE site_id > :last ORDER BY site_id LIMIT :n"
+                    "excluded, ST_AsBinary(ST_Centroid(geom)) FROM sites WHERE site_id > :last "
+                    "ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": PAGE},
             ).all()
             updates = []
-            for site_id, kind, features, stored_score, score, large, excluded in rows:
-                new = rescored_row(features, small_cfg if kind == "small" else cfg)
+            for site_id, kind, features, stored_score, score, large, excluded, centroid in rows:
+                if kind == "small":
+                    site_cfg = small_cfg
+                else:
+                    site_cfg = zoned_config(cfg, area_zone(cfg, centroid and wkb.loads(bytes(centroid))))
+                new = rescored_row(features, site_cfg)
                 stats.add((score, large, excluded), new)
                 # Unchanged rows are skipped: rewriting all 225k (3.4 GB with TOAST) could fill the disk.
                 if needs_write(stored_score, new, (score, large, excluded)):
