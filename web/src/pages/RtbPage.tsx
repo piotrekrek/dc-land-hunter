@@ -245,7 +245,8 @@ function RtbDocument({ rtb }: { rtb: RtbExport }) {
           {place ? `, ${place}` : ""}
         </h1>
         <p className="mt-1 text-sm">
-          Moc projektu {formatMW(site.project_mw)} · pojemność terenu {formatMW(site.estimated_mw)} (szacunek) · punktacja{" "}
+          Moc projektu {formatMW(site.project_mw)} · szacowana moc IT {formatMW(site.it_mw)} (PUE{" "}
+          {formatNumber(site.pue, 2)}, szacunek) · pojemność terenu {formatMW(site.estimated_mw)} (szacunek) · punktacja{" "}
           {formatNumber(site.score, 0)} z 100 · działki: {rtb.parcel_ids.length}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">

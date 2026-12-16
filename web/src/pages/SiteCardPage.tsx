@@ -22,7 +22,7 @@ import { Protokol } from "@/components/site/Protokol";
 import { Ruler } from "@/components/site/Ruler";
 import { ToCheck } from "@/components/site/ToCheck";
 import { Badge } from "@/components/ui/badge";
-import { formatDate, formatHa, formatMW, formatPercent } from "@/lib/format";
+import { formatDate, formatHa, formatMW, formatNumber, formatPercent } from "@/lib/format";
 import { CONFIDENCE_LABEL, placeLine, type SiteDetail } from "@/lib/sites";
 
 function SiteCard({ site }: { site: SiteDetail }) {
@@ -35,6 +35,11 @@ function SiteCard({ site }: { site: SiteDetail }) {
           {placeLine(site, true) && <p className="mt-1 text-sm text-muted-foreground">{placeLine(site, true)}</p>}
           <p className="mt-1 text-lg font-medium" data-testid="project-mw">
             {formatMW(site.project_mw)}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm" data-testid="it-mw">
+            Szacowana moc IT: {formatMW(site.it_mw)} (PUE {formatNumber(site.pue, 2)})
+            <Badge variant="accent">{CONFIDENCE_LABEL[site.it_fact.confidence]}</Badge>
+            <span className="text-xs text-muted-foreground">moc projektu ÷ PUE, nie moc przyłączeniowa</span>
           </p>
           {site.spare_ha > 0 && (
             <p className="text-sm text-muted-foreground" data-testid="spare-ha">

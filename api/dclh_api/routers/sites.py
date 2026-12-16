@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
+from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -252,14 +254,39 @@ def project_capacity_of(row: Mapping[str, Any]) -> tuple[float, float]:
     return project_mw, spare_ha
 
 
+@lru_cache(maxsize=4)
+def _pue_at(path: Path, mtime_ns: int) -> float:
+    return load_scoring(path).target.pue
+
+
+def it_power_of(project_mw: float) -> tuple[float, float]:
+    """(IT MW, PUE): the project's connection power over the configured PUE. Display only, no score impact.
+
+    Read per row, so the parsed PUE is cached until scoring.yaml changes on disk.
+    """
+    path = get_settings().config_dir / "scoring.yaml"
+    pue = _pue_at(path, path.stat().st_mtime_ns)
+    return project_mw / pue, pue
+
+
 def _summary(row: Mapping[str, Any]) -> SiteSummary:
     # Parcel checks are not placed in a gmina: their rows carry no place columns.
     place_fields = ("gmina", "powiat", "voivodeship")
-    derived = ("mw_fact", "profile_categories", "weakest_label_pl", "project_mw", "spare_ha")
+    derived = (
+        "mw_fact",
+        "profile_categories",
+        "weakest_label_pl",
+        "project_mw",
+        "spare_ha",
+        "it_mw",
+        "pue",
+        "it_fact",
+    )
     fields = {
         k: row.get(k) if k in place_fields else row[k] for k in SiteSummary.model_fields if k not in derived
     }
     project_mw, spare_ha = project_capacity_of(row)
+    it_mw, pue = it_power_of(project_mw)
     built, container = row.get("verdict_built"), row.get("verdict_container")
     categories = {"built": built, "container": container} if built and container else None
     weakest = weakest_label(row["detail"]["score"]["items"])
@@ -267,6 +294,10 @@ def _summary(row: Mapping[str, Any]) -> SiteSummary:
         **fields,
         project_mw=project_mw,
         spare_ha=spare_ha,
+        it_mw=it_mw,
+        pue=pue,
+        # Same provenance as the land capacity: parcel area through config, so estimated.
+        it_fact=FactOut(value=it_mw, source_id="egib", as_of=row["scored_at"], confidence="estimated"),
         mw_fact=_mw_fact(row),
         profile_categories=categories,
         weakest_label_pl=weakest,

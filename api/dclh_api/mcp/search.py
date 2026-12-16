@@ -26,6 +26,7 @@ from dclh_api.routers.sites import (
     _PLACE_SOURCE,
     _SUMMARY_COLUMNS,
     SORT_COLUMNS,
+    it_power_of,
     project_capacity_of,
 )
 
@@ -253,6 +254,7 @@ def site_line(
     built, container = row["verdict_built"], row["verdict_container"]
     in_scope = (profile,) if profile else PROFILES
     project_mw, spare_ha = project_capacity_of(row)
+    it_mw, pue = it_power_of(project_mw)
     line: dict[str, Any] = {
         "site_id": row["site_id"],
         "url": site_url(public_url, row["site_id"]),
@@ -262,6 +264,8 @@ def site_line(
         "area_ha": round(row["area_ha"], 2),
         "project_mw": round(project_mw, 1),
         "spare_ha": round(spare_ha, 2),
+        "it_mw": round(it_mw, 1),  # estimated IT power: project_mw / pue, not connection power
+        "pue": pue,
         "estimated_mw": round(row["estimated_mw"], 1),
         "score": round(row["score"], 1),
         "verdicts": {"built": built, "container": container} if built and container else None,

@@ -2106,6 +2106,17 @@
             "type": "number",
             "title": "Spare Ha"
           },
+          "it_mw": {
+            "type": "number",
+            "title": "It Mw"
+          },
+          "pue": {
+            "type": "number",
+            "title": "Pue"
+          },
+          "it_fact": {
+            "$ref": "#/components/schemas/FactOut"
+          },
           "score": {
             "type": "number",
             "title": "Score"
@@ -2402,6 +2413,9 @@
           "estimated_mw",
           "project_mw",
           "spare_ha",
+          "it_mw",
+          "pue",
+          "it_fact",
           "score",
           "upside_score",
           "completeness",
@@ -5483,6 +5497,17 @@
             "type": "number",
             "title": "Spare Ha"
           },
+          "it_mw": {
+            "type": "number",
+            "title": "It Mw"
+          },
+          "pue": {
+            "type": "number",
+            "title": "Pue"
+          },
+          "it_fact": {
+            "$ref": "#/components/schemas/FactOut"
+          },
           "score": {
             "type": "number",
             "title": "Score"
@@ -5720,6 +5745,9 @@
           "estimated_mw",
           "project_mw",
           "spare_ha",
+          "it_mw",
+          "pue",
+          "it_fact",
           "score",
           "upside_score",
           "completeness",
@@ -5865,6 +5893,17 @@
             "type": "number",
             "title": "Spare Ha"
           },
+          "it_mw": {
+            "type": "number",
+            "title": "It Mw"
+          },
+          "pue": {
+            "type": "number",
+            "title": "Pue"
+          },
+          "it_fact": {
+            "$ref": "#/components/schemas/FactOut"
+          },
           "score": {
             "type": "number",
             "title": "Score"
@@ -5997,6 +6036,9 @@
           "estimated_mw",
           "project_mw",
           "spare_ha",
+          "it_mw",
+          "pue",
+          "it_fact",
           "score",
           "upside_score",
           "completeness",
@@ -6457,6 +6499,12 @@
           "large_site_split_ha": {
             "type": "number",
             "title": "Large Site Split Ha"
+          },
+          "pue": {
+            "type": "number",
+            "minimum": 1.0,
+            "title": "Pue",
+            "default": 1.25
           }
         },
         "additionalProperties": false,

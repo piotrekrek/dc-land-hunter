@@ -789,6 +789,11 @@ export interface components {
             project_mw: number;
             /** Spare Ha */
             spare_ha: number;
+            /** It Mw */
+            it_mw: number;
+            /** Pue */
+            pue: number;
+            it_fact: components["schemas"]["FactOut"];
             /** Score */
             score: number;
             /** Upside Score */
@@ -2126,6 +2131,11 @@ export interface components {
             project_mw: number;
             /** Spare Ha */
             spare_ha: number;
+            /** It Mw */
+            it_mw: number;
+            /** Pue */
+            pue: number;
+            it_fact: components["schemas"]["FactOut"];
             /** Score */
             score: number;
             /** Upside Score */
@@ -2249,6 +2259,11 @@ export interface components {
             project_mw: number;
             /** Spare Ha */
             spare_ha: number;
+            /** It Mw */
+            it_mw: number;
+            /** Pue */
+            pue: number;
+            it_fact: components["schemas"]["FactOut"];
             /** Score */
             score: number;
             /** Upside Score */
@@ -2438,6 +2453,11 @@ export interface components {
             large_campus_mw: number;
             /** Large Site Split Ha */
             large_site_split_ha: number;
+            /**
+             * Pue
+             * @default 1.25
+             */
+            pue: number;
         };
         /** TeamMember */
         TeamMember: {

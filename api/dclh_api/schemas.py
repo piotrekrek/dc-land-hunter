@@ -65,6 +65,11 @@ class SiteSummary(BaseModel):
     # The headline power: min(land capacity, target MW), and the land left beyond it for a second phase.
     project_mw: float
     spare_ha: float
+    # Estimated IT power: project_mw / pue (target.pue in config), kept apart from the connection power above.
+    # Shown only, no score impact; it_fact carries its provenance (always estimated).
+    it_mw: float
+    pue: float
+    it_fact: FactOut
     score: float
     upside_score: float
     completeness: float = Field(ge=0, le=1)
