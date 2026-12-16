@@ -42,6 +42,8 @@ class HardFilter(_Model):
     penalty_points: float = Field(ge=0)
     threshold_pct: float | None = Field(default=None, ge=0, le=100)
     threshold_m: float | None = Field(default=None, ge=0)
+    # An overlap under this many hectares is a geometry sliver and does not fire the filter (area known).
+    min_ha: float | None = Field(default=None, ge=0)
 
 
 class Weights(_Model):
@@ -450,6 +452,7 @@ class ProfileSpec(_Model):
 
 class ProfileHard(_Model):
     protected_nature_pct_over: float = Field(ge=0, le=100)
+    protected_nature_min_ha: float = Field(ge=0)
     flood_pct_over: float = Field(ge=0, le=100)
     forest_pct_over: float = Field(ge=0, le=100)
     forest_min_ha: float = Field(ge=0)

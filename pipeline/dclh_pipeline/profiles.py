@@ -8,9 +8,10 @@ See docs/SCORING.md.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields, replace
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from dclh_pipeline.config import ProfilesConfig, ProfileSpec
 from dclh_pipeline.model.provenance import Confidence
@@ -31,6 +32,8 @@ ROAD_FAR_M = 300.0  # beyond this a public road is no longer "near": access need
 HEIGHT_FLAG_M = 20.0  # a zone height limit at or below this may clash with generator stacks and cooling
 ZONING_FROZEN = "zoning_frozen"  # to-check key: no MPZP found and the gmina has no plan ogólny
 ROAD_UNKNOWN = "Dostęp do drogi publicznej (EGiB, księga wieczysta)"
+WARSAW = ZoneInfo("Europe/Warsaw")
+PLANNING_RENT_YEARS = 5  # art. 36 ust. 4 upzp: renta when the plot is sold within 5 years of the MPZP
 
 
 class Category(StrEnum):
@@ -130,9 +133,9 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
         ("forest", f.forest_pct, hard.forest_pct_over, "las", "lasów"),
         ("mining", f.mining_area_pct, hard.mining_area_pct_over, "obszar górniczy", "obszaru górniczego"),
     )  # fmt: skip
-    # An overlap is built around while the net area (outside all four layers) still meets the profile minimum:
-    # then it caps the verdict at yellow and is listed to check. Below the minimum, or with the area unknown,
-    # it blocks.
+    # Flood, forest, mining: an overlap is built around while the net area (outside all four layers) still
+    # meets the profile minimum: then it caps the verdict at yellow and is listed to check. Below the minimum,
+    # or with the area unknown, it blocks. Nature always blocks (below).
     net = net_area_ha(f, hard.forest_min_ha)
     for key, fact, limit, what, missing_what in overlaps:
         if fact is None:
@@ -140,6 +143,15 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
             cap_yellow = True
         elif fact.value > limit:
             text = f"{what}: {_pct(fact.value)} terenu"
+            if key == "nature":
+                # Any overlap past a sliver blocks and is never built around (TAK Partners, owner 16.12.2026).
+                if area is not None:
+                    nature_ha = area.value * fact.value / 100
+                    if nature_ha < hard.protected_nature_min_ha:
+                        continue
+                    text = f"{what}: {_n(nature_ha, 2)} ha ({_pct(fact.value)} terenu)"
+                blockers.append(reason(key, text, fact))
+                continue
             if key == "forest" and area is not None:
                 forest_ha = area.value * fact.value / 100
                 if forest_ha < hard.forest_min_ha:
@@ -245,6 +257,9 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
                 False,
             )
         )
+    rent = planning_rent_check(f, datetime.now(WARSAW).date())
+    if rent is not None:
+        to_check.append(rent)
     height = f.zone_max_height_m
     if height is not None and height.value <= HEIGHT_FLAG_M:
         to_check.append(
@@ -300,6 +315,36 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
     else:
         category = Category.RED
     return ProfileVerdict(name, category, round(score, 1), blockers, to_check, positives[:3])
+
+
+def planning_rent_check(f: SiteFeatures, today: date) -> ToCheck | None:
+    """The planning-rent warning while the newest MPZP over the site is less than 5 years in force.
+
+    Art. 36 ust. 4 upzp: when adopting or changing a plan miejscowy (MPZP, also a ZPI) raised the value and
+    the owner sells within 5 years of it taking effect, the gmina may charge up to 30% of the increase. A plan
+    ogólny is not a plan miejscowy, so it alone triggers nothing and is not checked here. Whether the value
+    rose, and the rate in the plan, are for the gmina: hence a check, never a score change.
+    """
+    fact = f.mpzp_from
+    if fact is None:
+        return None
+    try:
+        since = date.fromisoformat(str(fact.value)[:10])
+    except ValueError:
+        return None
+    try:
+        until = since.replace(year=since.year + PLANNING_RENT_YEARS)
+    except ValueError:  # 29 February
+        until = since.replace(year=since.year + PLANNING_RENT_YEARS, day=28)
+    if today >= until:
+        return None
+    return ToCheck(
+        "planning_rent",
+        f"Możliwa renta planistyczna – plan (MPZP) obowiązuje od {since:%d.%m.%Y} "
+        f"(do 30% wzrostu wartości przez {PLANNING_RENT_YEARS} lat, do {until:%d.%m.%Y}): sprawdź stawkę "
+        "w uchwale planu",
+        False,
+    )
 
 
 def _no_plan_text(f: SiteFeatures) -> str:

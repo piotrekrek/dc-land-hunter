@@ -83,6 +83,8 @@ class PlanOgolnyLayer:
     zones: tuple[PlanZone, ...]
     ouz: tuple[BaseGeometry, ...]
     mpzp_in_force: tuple[BaseGeometry, ...]
+    # ISO date each MPZP in `mpzp_in_force` took effect (`obowiazujeOd`), None when the register gives none.
+    mpzp_from: tuple[str | None, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "_zone_tree", STRtree([z.geom for z in self.zones]))
@@ -137,12 +139,20 @@ def build_plan_layer(
             continue
         params = {k: v for k in _PARAM_FACTS if (v := _number(getattr(row, k))) is not None}
         plan_zones.append(PlanZone(geom, params))
+    # A snapshot taken before the date was kept has no `in_force_from` column.
+    mpzp_dates = mpzp["in_force_from"] if "in_force_from" in mpzp.columns else [None] * len(mpzp)
+    mpzp_kept = [
+        (g, _text(d) if d is not None else None)
+        for s, g, d in zip(mpzp["status_href"], mpzp.geometry, mpzp_dates, strict=True)
+        if _in_force(s)
+    ]
     return PlanOgolnyLayer(
         as_of,
         plan_acts,
         tuple(plan_zones),
         tuple(g for s, g in zip(ouz["status_href"], ouz.geometry, strict=True) if _in_force(s)),
-        tuple(g for s, g in zip(mpzp["status_href"], mpzp.geometry, strict=True) if _in_force(s)),
+        tuple(g for g, _ in mpzp_kept),
+        tuple(d for _, d in mpzp_kept),
     )
 
 
@@ -164,19 +174,37 @@ def _dominant(site: BaseGeometry, tree: STRtree, geoms: Sequence[BaseGeometry]) 
     return None if best is None else best[1]
 
 
+def newest_mpzp_from(site: BaseGeometry, layer: PlanOgolnyLayer) -> str | None:
+    """ISO date the newest MPZP in force over the site took effect (an MPZP change is a new act, so the
+    newest one starts the planning-rent clock), or None when no dated MPZP covers `MIN_OVERLAP_SHARE`."""
+    dates = [
+        d
+        for g, d in zip(layer.mpzp_in_force, layer.mpzp_from, strict=False)
+        if d and g.intersects(site) and g.intersection(site).area >= site.area * MIN_OVERLAP_SHARE
+    ]
+    return max(dates) if dates else None
+
+
 def planning_facts(
     site: BaseGeometry, layer: PlanOgolnyLayer | None, *, mpzp_from_kimpzp: bool
 ) -> dict[str, Fact[Any] | None]:
-    """The planning facts of one site; empty when no plan ogólny in force covers it (stays "do sprawdzenia").
+    """The planning facts of one site. Without a plan ogólny in force over it, only the MPZP date (when the
+    register has one); the planning path then stays "do sprawdzenia".
 
     `mpzp_from_kimpzp` is True when the site's zoning fact came from an MPZP answer (KIMPZP).
     """
-    if layer is None or not layer.acts:
+    if layer is None:
         return {}
+    facts: dict[str, Fact[Any] | None] = {}
+    if since := newest_mpzp_from(site, layer):
+        # estimated: the outline is matched to the site by geometry, and the register may miss a newer change
+        facts["mpzp_from"] = Fact(since, SOURCE_ID, layer.as_of, Confidence.ESTIMATED)
+    if not layer.acts:
+        return facts
     acts_tree: STRtree = layer._act_tree  # type: ignore[attr-defined]
     act_i = _dominant(site, acts_tree, [a.extent for a in layer.acts])
     if act_i is None:
-        return {}
+        return facts
     act = layer.acts[act_i]
 
     def fact(value: Any, confidence: Confidence = Confidence.VERIFIED) -> Fact[Any]:
@@ -197,11 +225,9 @@ def planning_facts(
         path = PATH_WZ_POSSIBLE
     else:  # outside the OUZ, or only partly inside: a WZ cannot cover the whole site
         path = PATH_MPZP_OR_ZPI
-    facts: dict[str, Fact[Any] | None] = {
-        "in_ouz": fact(in_ouz),
-        "planning_path": fact(path, Confidence.ESTIMATED),
-        "plan_ogolny_act": fact(act.number or act.title),
-    }
+    facts["in_ouz"] = fact(in_ouz)
+    facts["planning_path"] = fact(path, Confidence.ESTIMATED)
+    facts["plan_ogolny_act"] = fact(act.number or act.title)
     if act.in_force_from:
         facts["plan_ogolny_from"] = fact(act.in_force_from)
     zones_tree: STRtree = layer._zone_tree  # type: ignore[attr-defined]

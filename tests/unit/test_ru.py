@@ -109,6 +109,7 @@ def test_live_mpzp_outline_has_a_status_and_no_designation(
     assert len(table) == 1
     assert table["status_href"].iloc[0].endswith("/elaboration")
     assert table["plan_id"].iloc[0] == "PL.ZIPPZP.1/022103-MPZP"
+    assert table["in_force_from"].iloc[0] == "2025-04-29"  # `obowiazujeOd`, for the planning-rent flag
     assert "symbol" not in table.columns
     assert table.geometry.iloc[0].area > 0
 

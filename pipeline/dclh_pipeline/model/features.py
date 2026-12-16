@@ -558,6 +558,19 @@ def big_city_km_fact(site: BaseGeometry, cities: Layer | None) -> Fact[float] | 
     )
 
 
+def rail_line_km_fact(site: BaseGeometry, rail: Layer | None) -> Fact[float] | None:
+    """Distance in km to the nearest railway line in use (`sources/osm_rail.py`), 0 when one crosses the site.
+
+    Context only (TAK question 1.24): no points. Missing when the rail layer is not loaded.
+    """
+    if rail is None:
+        return None
+    distance = rail.index.nearest_distance_m(site)
+    return (
+        None if distance is None else _fact(distance / M_PER_KM, rail.source_id, rail.as_of, rail.confidence)
+    )
+
+
 def res_cluster_km_fact(site: BaseGeometry, res: Layer | None) -> Fact[float] | None:
     """Distance in km to the nearest wind or solar cluster (`sources/osm_res.py`), 0 when one touches it.
 
@@ -691,6 +704,7 @@ class SiteLayers:
     big_cities: Layer | None = None  # `connectivity.cities`, placed by their PRG urban gmina
     res_clusters: Layer | None = None  # wind and solar clusters from OSM (`sources/osm_res.py`)
     pv_farms: PvFarmLayer | None = None  # solar plants of 50 MW or more from OSM (`sources/osm_res.py`)
+    rail: Layer | None = None  # railway lines in use from OSM (`sources/osm_rail.py`)
     # Estimated class III soil share per site_id, sampled from KIUG for the sites the hard filters keep.
     soil_iii: dict[str, Fact[float]] = field(default_factory=dict)
     # Hectares of neighbouring EGiB parcels per site_id (`sites.expansion_ha`), from the fetched parcels.
@@ -725,6 +739,7 @@ def build_site_features(
     features["dist_big_city_km"] = big_city_km_fact(site.geom, layers.big_cities)
     features["dist_res_cluster_km"] = res_cluster_km_fact(site.geom, layers.res_clusters)
     features.update(pv_farm_facts(site.geom, layers.pv_farms))
+    features["dist_rail_km"] = rail_line_km_fact(site.geom, layers.rail)
     features["zoning"] = zoning_fact(site.geom, layers.zoning, layers.industrial)
     features.update(
         planning_facts(
