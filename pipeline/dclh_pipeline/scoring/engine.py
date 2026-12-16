@@ -704,12 +704,21 @@ def evaluate_hard_filters(f: SiteFeatures, cfg: ScoringConfig) -> tuple[list[Exc
 
     def over(key: str, fact: Fact[float] | None, what: str, *, net_area: bool = False) -> None:
         """`net_area`: an overlap that leaves `ha_min` or more outside every such layer is built around, not
-        excluded. With the site area unknown the share alone decides."""
+        excluded. The filter's `min_ha`: a smaller overlap is a geometry sliver and does not fire. With the site
+        area unknown the share alone decides."""
         threshold = hf[key].threshold_pct or 0.0
+        min_ha = hf[key].min_ha
         reason = None
         if fact is not None and fact.value > threshold:
             reason = f"{what}: {_n(fact.value, 0)}% terenu (próg {_n(threshold, 0)}%)"
-            if net_area and net is not None:
+            if min_ha is not None and area is not None:
+                overlap_ha = area.value * fact.value / 100
+                reason = (
+                    None
+                    if overlap_ha < min_ha
+                    else f"{what}: {_n(overlap_ha, 2)} ha ({_n(fact.value)}% terenu), wyklucza każde nakładanie się"
+                )
+            if net_area and net is not None and reason is not None:
                 tiny_forest = (
                     key == "forest_pct_over"
                     and area is not None
@@ -731,12 +740,8 @@ def evaluate_hard_filters(f: SiteFeatures, cfg: ScoringConfig) -> tuple[list[Exc
     elif area.value < ha_min:
         area_reason = f"za mała powierzchnia ({_n(area.value, 3)} ha < {_n(ha_min, 0)} ha)"
     record("area_below_min", area is not None, area_reason)
-    over(
-        "protected_nature_pct_over",
-        f.protected_nature_pct,
-        "Natura 2000, park narodowy lub rezerwat",
-        net_area=True,
-    )
+    # Natura 2000, park, reserve: any overlap past a sliver excludes, never built around (TAK Partners, 16.12.2026).
+    over("protected_nature_pct_over", f.protected_nature_pct, "Natura 2000, park narodowy lub rezerwat")
     over("flood_10_or_1_pct", f.flood_10_or_1_pct, "strefa zalewowa 10% lub 1%", net_area=True)
     over("mining_area_active", f.mining_area_pct, "obszar górniczy", net_area=True)
     over("forest_pct_over", f.forest_pct, "las", net_area=True)

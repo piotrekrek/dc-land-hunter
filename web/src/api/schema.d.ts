@@ -1224,6 +1224,8 @@ export interface components {
             threshold_pct?: number | null;
             /** Threshold M */
             threshold_m?: number | null;
+            /** Min Ha */
+            min_ha?: number | null;
         };
         /** Health */
         Health: {

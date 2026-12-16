@@ -50,7 +50,6 @@ def test_only_the_container_profile_is_told_about_container_bans_in_the_plan() -
     ("field", "key"),
     [
         ("flood_10_or_1_pct", "flood"),
-        ("protected_nature_pct", "nature"),
         ("forest_pct", "forest"),
         ("mining_area_pct", "mining"),
     ],
@@ -68,7 +67,6 @@ def test_overlap_that_leaves_too_little_land_is_red_for_both(name: str, field: s
     ("field", "key"),
     [
         ("flood_10_or_1_pct", "flood"),
-        ("protected_nature_pct", "nature"),
         ("forest_pct", "forest"),
         ("mining_area_pct", "mining"),
     ],
@@ -81,6 +79,32 @@ def test_overlap_that_leaves_enough_land_is_built_around(name: str, field: str, 
     (check,) = [c for c in v.to_check if c.key == key]
     assert not check.blocking
     assert check.text_pl.endswith("wyłączyć z zabudowy, poza wyłączeniami zostaje 17,0 ha")
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+@pytest.mark.parametrize("pct", [0.6, 15.0, 99.0])
+def test_any_nature_overlap_past_a_sliver_is_red_for_both(name: str, pct: float) -> None:
+    """Natura 2000, park, reserve: never built around, however much land is left (TAK Partners, 16.12.2026)."""
+    v = verdict(name, protected_nature_pct=F(pct))
+    assert v.category is Category.RED
+    assert "nature" in keys(v.blockers)
+    assert "nature" not in keys(v.to_check)
+
+
+def test_nature_blocker_says_how_much() -> None:
+    (b,) = [b for b in verdict("built", protected_nature_pct=F(15.0)).blockers if b.key == "nature"]
+    assert b.text_pl == "Natura 2000, park, rezerwat: 3,00 ha (15% terenu)"
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+@pytest.mark.parametrize(("area", "pct"), [(10.0, 0.9), (100.0, 0.5)])  # 0.09 ha; 0.5 ha but not over 0.5%
+def test_a_nature_sliver_is_not_a_blocker(name: str, area: float, pct: float) -> None:
+    v = verdict(name, area_ha=F(area), protected_nature_pct=F(pct))
+    assert "nature" not in keys(v.blockers)
+
+
+def test_nature_on_a_site_of_unknown_area_still_blocks() -> None:
+    assert "nature" in keys(verdict("container", area_ha=None, protected_nature_pct=F(1.0)).blockers)
 
 
 def test_the_net_area_decides_between_profiles() -> None:
