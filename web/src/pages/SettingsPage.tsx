@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Fragment } from "react";
 import { LoaderCircle, ServerCrash } from "lucide-react";
 import { Link } from "react-router";
 
@@ -50,6 +51,17 @@ export function SettingsPage() {
                   <dd>{formatNumber(data.target.mw_per_ha)}&nbsp;MW/ha</dd>
                   <dt className="text-muted-foreground">Minimalna powierzchnia</dt>
                   <dd>{formatHa(data.target.ha_min)}</dd>
+                  {data.area_zones?.map((zone) => (
+                    <Fragment key={zone.name}>
+                      <dt className="text-muted-foreground">
+                        Minimalna powierzchnia: {zone.name} (do {formatKm(zone.radius_km)} od centrum)
+                      </dt>
+                      <dd>
+                        {formatHa(zone.ha_min)}
+                        {zone.mw_per_ha != null && <>, {formatNumber(zone.mw_per_ha)}&nbsp;MW/ha</>}
+                      </dd>
+                    </Fragment>
+                  ))}
                   <dt className="text-muted-foreground">„Duży kampus” powyżej</dt>
                   <dd>{formatMW(data.target.large_campus_mw)}</dd>
                   <dt className="text-muted-foreground">Linia 110 kV (pre-filtr)</dt>

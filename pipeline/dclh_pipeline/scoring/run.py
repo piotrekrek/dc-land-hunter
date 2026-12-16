@@ -18,7 +18,7 @@ from shapely import wkb
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from dclh_pipeline.config import ProfilesConfig, ScoringConfig, Target, load_profiles
+from dclh_pipeline.config import AreaZone, ProfilesConfig, ScoringConfig, Target, load_profiles
 from dclh_pipeline.model.features import SiteLayers, build_site_features
 from dclh_pipeline.model.sites import Site
 from dclh_pipeline.profiles import profile_verdicts
@@ -26,6 +26,7 @@ from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.grid60 import Grid60Tier, grid60_tier
 from dclh_pipeline.scoring.types import Fact, SiteFeatures, SiteScore
+from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
 
 SiteKind = Literal["standard", "small"]
 
@@ -37,6 +38,7 @@ class ScoredSite:
     score: SiteScore
     kind: SiteKind = "standard"  # "small": a plot of up to 2 ha where the grid carries the 60 MW
     grid60: Fact[Grid60Tier] | None = None  # set on small sites only
+    zone: AreaZone | None = None  # set on standard sites in an `area_zones` circle (lower minimum area)
 
 
 def small_site_config(cfg: ScoringConfig) -> ScoringConfig:
@@ -62,15 +64,18 @@ def score_candidates(
     """Compute features and score every site. Excluded sites are kept, to show them greyed out.
 
     Small sites are scored with `small_site_config` and get their grid tier; one without a tier is dropped.
+    A standard site in an area zone is scored with the zone's minimum area and density (`zones.py`).
     """
     out: list[ScoredSite] = []
-    scoring = small_site_config(cfg) if kind == "small" else cfg
+    small_cfg = small_site_config(cfg)
     for site in sites:
+        zone = None if kind == "small" else area_zone(cfg, site.geom)
+        scoring = small_cfg if kind == "small" else zoned_config(cfg, zone)
         features = build_site_features(site, layers, scoring, parcels_as_of=parcels_as_of)
         tier = grid60_tier(features, cfg) if kind == "small" else None
         if kind == "small" and tier is None:
             continue
-        out.append(ScoredSite(site, features, score_site(features, scoring), kind, tier))
+        out.append(ScoredSite(site, features, score_site(features, scoring), kind, tier, zone))
     return sorted(out, key=lambda s: s.site.site_id)
 
 
@@ -108,7 +113,7 @@ _INSERT = text(
 
 def _row(item: ScoredSite, scored_at: datetime, powiat: str, profiles: ProfilesConfig) -> dict[str, Any]:
     s, sc = item.site, item.score
-    verdicts = profile_verdicts(item.features, profiles)
+    verdicts = profile_verdicts(item.features, zoned_profiles(profiles, item.zone))
     detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features)}
     node = item.features.dist_node_220_400_km
     if item.grid60 is not None:

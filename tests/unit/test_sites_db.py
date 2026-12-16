@@ -15,10 +15,13 @@ from dclh_api.security import current_user
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.db.models import UserRow
 from dclh_pipeline.scoring.run import score_candidates, write_sites
-from tests.unit.test_scoring_run import CFG, layers, parcel_sites
+from tests.unit.test_scoring_run import CFG as RUN_CFG
+from tests.unit.test_scoring_run import layers, parcel_sites
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
 
+# The fixtures lie near Warsaw; the MW filters below are written for 6 MW/ha, so the Warsaw area zone (12 MW/ha) is off.
+CFG = RUN_CFG.model_copy(update={"area_zones": ()})
 SCORED_AT = datetime(2026, 10, 10, 6, 0, tzinfo=UTC)
 
 

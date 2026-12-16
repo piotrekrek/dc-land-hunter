@@ -137,12 +137,12 @@ def register(mcp: FastMCP, public_url: str) -> None:
         cursor: Annotated[str | None, Field(description="`next_cursor` of the previous page")] = None,
         detail: Detail = "short",
     ) -> dict[str, Any]:
-        """Ranked candidate sites of 10 ha or more, best first, each with why (blockers and what is left to
-        check, per profile), the nearest GPZ 110 kV (name, distance, confidence), parcel ids (for
-        `check_parcel`) and how many facts are verified, estimated or missing. `verdict_counts` gives the
-        sites per verdict under the other filters, so "how many are green" needs no paging. `powiat` and
-        `voivodeship` take a name or a TERYT code. Use `cursor` for the next page. For a 200 MW+ project
-        set `max_node_km` to 10-15 (near large PSE 220/400 kV stations)."""
+        """Ranked candidate sites of 10 ha or more (5 ha within 50 km of central Warsaw), best first, each
+        with why (blockers and what is left to check, per profile), the nearest GPZ 110 kV (name, distance,
+        confidence), parcel ids (for `check_parcel`) and how many facts are verified, estimated or missing.
+        `verdict_counts` gives the sites per verdict under the other filters, so "how many are green" needs no
+        paging. `powiat` and `voivodeship` take a name or a TERYT code. Use `cursor` for the next page. For a
+        200 MW+ project set `max_node_km` to 10-15 (near large PSE 220/400 kV stations)."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             powiat_code, voivodeship_code = _areas(session, powiat, voivodeship)

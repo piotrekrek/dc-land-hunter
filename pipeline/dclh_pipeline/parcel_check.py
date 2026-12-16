@@ -47,6 +47,7 @@ from dclh_pipeline.profiles import ProfileVerdict, profile_verdicts
 from dclh_pipeline.scoring.engine import RESIDENTIAL_PENALTY_M, evaluate_hard_filters
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates
 from dclh_pipeline.scoring.types import Fact, SiteFeatures, SiteScore
+from dclh_pipeline.scoring.zones import zoned_profiles
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.sources.egib import EgibConnector
 from dclh_pipeline.sources.uldk import (
@@ -651,7 +652,7 @@ def check_parcel(
         sheet=sheet,
         layer_ages=ages,
         outside_aoi=parcel.in_aoi is False,
-        profiles=profile_verdicts(scored.features, ctx.profiles),
+        profiles=profile_verdicts(scored.features, zoned_profiles(ctx.profiles, scored.zone)),
         failed_steps=failed,
     )
 

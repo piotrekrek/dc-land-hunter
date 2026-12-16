@@ -12,7 +12,8 @@ from dclh_pipeline.model.grid import SubstationClass
 from dclh_pipeline.search import grid_seed_area, run_search, seed_tiles
 from dclh_pipeline.sources.egib import BBox
 
-CFG = load_scoring()
+# These fixtures lie near Warsaw; they test the 10 ha rule, so the Warsaw area zone is off (test_area_zones.py).
+CFG = load_scoring().model_copy(update={"area_zones": ()})
 X0, Y0 = 640_000.0, 490_000.0
 AREA = box(X0 - 20_000, Y0 - 20_000, X0 + 20_000, Y0 + 20_000)
 
