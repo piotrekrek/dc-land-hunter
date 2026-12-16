@@ -3,7 +3,9 @@
 # Every number below is a practice assumption (see docs/SCORING.md), not a legal value. Tune freely.
 # Distances in km or m as named, areas in ha, percentages 0-100.
 
-# Hard filters shared by both profiles: a site is red when more than this share of it overlaps.
+# Hard filters shared by both profiles. An overlap over these shares is built around while the net area (outside
+# nature, flood, forest and mining area together) still meets the profile's min_area_ha: then the verdict is at most
+# yellow and the overlap is listed to check. Below that minimum it is red (docs/SCORING.md, "Profiles").
 hard:
   protected_nature_pct_over: 0   # Natura 2000, national park, reserve
   flood_pct_over: 0              # flood zones Q10 / Q1

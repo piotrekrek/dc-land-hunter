@@ -13,12 +13,15 @@ target:
 
 # Hard filters (6.1). mode: exclude | penalty. In "penalty" mode the filter subtracts
 # penalty_points instead of excluding the site.
+# Nature, flood, mining area and forest decide on the net area: such a filter fires only when its share is over
+# threshold_pct AND less than target.ha_min is left outside all four layers (the part they cover is built around).
+# Forest under 0.10 ha is a parcel-outline seam, not forest. The profiles (profiles.yaml) use the same net area.
 hard_filters:
   area_below_min:            {mode: exclude, penalty_points: 30}  # uses target.ha_min
-  protected_nature_pct_over: {mode: exclude, threshold_pct: 20, penalty_points: 30}  # Natura 2000, national park, reserve
-  flood_10_or_1_pct:         {mode: exclude, threshold_pct: 0, penalty_points: 30}  # exclude when more than this % overlaps (0 = any part)
-  mining_area_active:        {mode: exclude, threshold_pct: 0, penalty_points: 20}  # obszar górniczy; 0 = any part
-  forest_pct_over:           {mode: exclude, threshold_pct: 30, penalty_points: 20}
+  protected_nature_pct_over: {mode: exclude, threshold_pct: 0, penalty_points: 30}  # Natura 2000, national park, reserve (was 20%, 16.12.2026)
+  flood_10_or_1_pct:         {mode: exclude, threshold_pct: 0, penalty_points: 30}
+  mining_area_active:        {mode: exclude, threshold_pct: 0, penalty_points: 20}  # obszar górniczy
+  forest_pct_over:           {mode: exclude, threshold_pct: 0, penalty_points: 20}  # was 30%, 16.12.2026
   soil_class_I_II_pct_over:  {mode: exclude, threshold_pct: 30, penalty_points: 20}
   heritage_register:         {mode: exclude, penalty_points: 20}
   residential_within_m:      {mode: exclude, threshold_m: 100, penalty_points: 20}

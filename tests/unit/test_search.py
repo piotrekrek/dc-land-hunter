@@ -6,7 +6,7 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import LineString, Point, box
 
-from dclh_pipeline.config import load_scoring
+from dclh_pipeline.config import ScoringConfig, load_scoring
 from dclh_pipeline.model.features import Line, SiteLayers, Substation, build_grid_index
 from dclh_pipeline.model.grid import SubstationClass
 from dclh_pipeline.search import grid_seed_area, run_search, seed_tiles
@@ -106,12 +106,13 @@ def test_small_lots_do_not_chain_into_one_site() -> None:
 
 
 def test_flood_and_housing_layers_trigger_their_hard_filters() -> None:
-    # The layers `dclh search` loads from isok and bdot10k: a flood zone over the site, and a terrace of houses
-    # across the middle of the 800 x 400 m site that leaves two 7.6 ha strips clear of the 100 m zone.
+    # The layers `dclh search` loads from isok and bdot10k: a flood zone over 24 of the 32 ha (8 ha left, under
+    # 10 ha), and a terrace of houses across the middle of the site that leaves two 7.6 ha strips clear of the
+    # 100 m zone.
     from dclh_pipeline.model.features import GeomIndex, Layer
     from dclh_pipeline.model.provenance import Confidence
 
-    flood = Layer("isok", GeomIndex([box(X0, Y0, X0 + 100, Y0 + 100)]), confidence=Confidence.VERIFIED)
+    flood = Layer("isok", GeomIndex([box(X0, Y0, X0 + 600, Y0 + 400)]), confidence=Confidence.VERIFIED)
     houses = Layer(
         "bdot10k", GeomIndex([box(X0 - 10, Y0 + 195, X0 + 810, Y0 + 205)]), confidence=Confidence.VERIFIED
     )
@@ -196,7 +197,7 @@ def test_kimpzp_samples_only_kept_sites_and_outranks_the_register() -> None:
 
     # An excluded site is not sampled: its zoning comes from the register alone.
     asked.clear()
-    flood = Layer("isok", GeomIndex([box(X0, Y0, X0 + 100, Y0 + 100)]), confidence=Confidence.VERIFIED)
+    flood = Layer("isok", GeomIndex([box(X0, Y0, X0 + 600, Y0 + 400)]), confidence=Confidence.VERIFIED)
     layers = SiteLayers(grid=grid(), zoning=(pog,), constraints={"flood_10_or_1": flood})
     (excluded,) = run_search(AREA, layers, CFG, lambda t: parcels(), sample_zoning=sample).scored
     assert excluded.score.excluded and asked == []
@@ -225,7 +226,7 @@ def test_kiug_samples_only_kept_sites_and_feeds_the_class_iii_penalty() -> None:
 
     # An excluded site is not sampled, so its soil stays missing.
     asked.clear()
-    flood = Layer("isok", GeomIndex([box(X0, Y0, X0 + 100, Y0 + 100)]), confidence=Confidence.VERIFIED)
+    flood = Layer("isok", GeomIndex([box(X0, Y0, X0 + 600, Y0 + 400)]), confidence=Confidence.VERIFIED)
     layers = SiteLayers(grid=grid(), constraints={"flood_10_or_1": flood})
     (excluded,) = run_search(AREA, layers, CFG, lambda t: parcels(), sample_soil=sample).scored
     assert excluded.score.excluded and asked == []
@@ -250,20 +251,20 @@ def test_a_parcel_on_a_powiat_border_is_searched_by_one_powiat_only() -> None:
 
 
 def test_forest_triggers_its_hard_filter_only_on_the_forest_share() -> None:
-    # Forest covers the west half of the 800 × 400 m site (50%): over the 30% threshold, so excluded.
+    # Forest covers 640 × 400 m of the 800 × 400 m site (80%): 6.4 ha left, under 10 ha, so excluded.
     from dclh_pipeline.model.features import GeomIndex, Layer
     from dclh_pipeline.model.provenance import Confidence
 
-    forest = Layer("bdot10k", GeomIndex([box(X0, Y0, X0 + 400, Y0 + 400)]), confidence=Confidence.VERIFIED)
+    forest = Layer("bdot10k", GeomIndex([box(X0, Y0, X0 + 640, Y0 + 400)]), confidence=Confidence.VERIFIED)
     (site,) = run_search(
         AREA, SiteLayers(grid=grid(), constraints={"forest": forest}), CFG, lambda t: parcels()
     ).scored
-    assert site.features.forest_pct is not None and site.features.forest_pct.value == pytest.approx(50.0)
+    assert site.features.forest_pct is not None and site.features.forest_pct.value == pytest.approx(80.0)
     assert {e.key for e in site.score.exclusions} == {"forest_pct_over"}
 
 
-def test_forest_under_the_threshold_does_not_exclude() -> None:
-    # Forest covers 160 × 400 m of the 800 × 400 m site (20%): under the 30% threshold, so the site stays.
+def test_forest_that_leaves_enough_land_does_not_exclude() -> None:
+    # Forest covers 160 × 400 m of the 800 × 400 m site (20%): 25.6 ha are left, so the site stays.
     from dclh_pipeline.model.features import GeomIndex, Layer
     from dclh_pipeline.model.provenance import Confidence
 
@@ -355,8 +356,9 @@ def test_hard_filters_still_apply_to_small_plots() -> None:
     from dclh_pipeline.model.features import GeomIndex, Layer
     from dclh_pipeline.model.provenance import Confidence
 
+    # The flood zone covers all but 0.3 ha of the 1.5 ha plot: under small.ha_min (0.5 ha).
     flood = Layer(
-        "isok", GeomIndex([box(X0 + 500, Y0 - 300, X0 + 520, Y0 - 280)]), confidence=Confidence.VERIFIED
+        "isok", GeomIndex([box(X0 + 500, Y0 - 300, X0 + 580, Y0 - 150)]), confidence=Confidence.VERIFIED
     )
     layers = SiteLayers(grid=two_line_grid(), constraints={"flood_10_or_1": flood})
     (plot,) = run_search(AREA, layers, CFG, lambda tiles: plots()).scored
@@ -430,11 +432,21 @@ def test_a_site_red_in_every_profile_is_not_sampled_but_one_with_only_a_zoning_g
         return {}, {}
 
     profiles = load_profiles()
-    # 1 ha of forest on a 32 ha site: under the score's 30% hard filter, but a blocker of both profiles.
-    forest = Layer("bdot10k", GeomIndex([box(X0, Y0, X0 + 100, Y0 + 100)]), confidence=Confidence.VERIFIED)
+    # Forest over the whole 32 ha site: no land left for either profile. The score keeps the site only because
+    # its forest filter is in penalty mode here.
+    forest = Layer("bdot10k", GeomIndex([box(X0, Y0, X0 + 800, Y0 + 400)]), confidence=Confidence.VERIFIED)
+    raw = CFG.model_dump()
+    raw["hard_filters"]["forest_pct_over"]["mode"] = "penalty"
+    penalty_cfg = ScoringConfig.model_validate(raw)
     layers = SiteLayers(grid=grid(), constraints={"forest": forest})
     result = run_search(
-        AREA, layers, CFG, lambda t: parcels(), sample_zoning=zoning, sample_soil=soil, profiles=profiles
+        AREA,
+        layers,
+        penalty_cfg,
+        lambda t: parcels(),
+        sample_zoning=zoning,
+        sample_soil=soil,
+        profiles=profiles,
     )
     (site,) = result.scored
     assert not site.score.excluded

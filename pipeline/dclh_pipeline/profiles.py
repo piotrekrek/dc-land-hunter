@@ -14,7 +14,7 @@ from typing import Any
 
 from dclh_pipeline.config import ProfilesConfig, ProfileSpec
 from dclh_pipeline.model.provenance import Confidence
-from dclh_pipeline.scoring.engine import ramp_down
+from dclh_pipeline.scoring.engine import net_area_ha, ramp_down
 from dclh_pipeline.scoring.types import (
     GMINA_PLAN_IN_FORCE,
     GMINA_PLAN_NONE,
@@ -130,19 +130,32 @@ def profile_verdict(f: SiteFeatures, name: str, cfg: ProfilesConfig) -> ProfileV
         ("forest", f.forest_pct, hard.forest_pct_over, "las", "lasów"),
         ("mining", f.mining_area_pct, hard.mining_area_pct_over, "obszar górniczy", "obszaru górniczego"),
     )  # fmt: skip
+    # An overlap is built around while the net area (outside all four layers) still meets the profile minimum:
+    # then it caps the verdict at yellow and is listed to check. Below the minimum, or with the area unknown,
+    # it blocks.
+    net = net_area_ha(f, hard.forest_min_ha)
     for key, fact, limit, what, missing_what in overlaps:
         if fact is None:
             missing(key, missing_what)
             cap_yellow = True
         elif fact.value > limit:
+            text = f"{what}: {_pct(fact.value)} terenu"
             if key == "forest" and area is not None:
                 forest_ha = area.value * fact.value / 100
                 if forest_ha < hard.forest_min_ha:
                     continue
                 text = f"{what}: {_n(forest_ha, 2)} ha ({_pct(fact.value)} terenu)"
+            if net is not None and net >= spec.min_area_ha:
+                to_check.append(
+                    ToCheck(
+                        key, f"{text}: wyłączyć z zabudowy, poza wyłączeniami zostaje {_n(net)} ha", False
+                    )
+                )
+                cap_yellow = True
+            elif net is not None:
+                blockers.append(reason(key, f"{text}; poza wyłączeniami zostaje {_n(net)} ha", fact))
+            else:
                 blockers.append(reason(key, text, fact))
-                continue
-            blockers.append(reason(key, f"{what}: {_pct(fact.value)} terenu", fact))
     heritage = f.on_heritage_register
     if heritage is None:
         # No source feeds the register (docs/SCORING.md), so the gap is on every site: listed, but it does not
