@@ -4202,6 +4202,14 @@
             },
             "type": "array",
             "title": "Positives"
+          },
+          "red_flags": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileReasonOut"
+            },
+            "type": "array",
+            "title": "Red Flags",
+            "default": []
           }
         },
         "type": "object",

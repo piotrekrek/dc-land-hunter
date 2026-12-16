@@ -9,6 +9,11 @@ distance ranges must be ordered). 54 tests, including property-based ones.
 1. **Hard filters** (6.1) run first. A site that trips an `exclude` filter is marked `excluded` with the reason in
    Polish, but it is **still scored** so the list can show how good it would have been. A filter in `penalty` mode
    subtracts its `penalty_points` instead. Missing input data never excludes a site (it lowers completeness).
+   Since 16.12.2026 (TAK rule: never exclude automatically, the team decides) only flood Q10/Q1, Natura 2000 /
+   park / reserve and active mining area exclude; area, forest, soil I–II, heritage and housing are `penalty`.
+   A penalty filter that fires is a red flag: first on the card, in `red_flags` of both profile verdicts, which
+   it caps at yellow (never "Warto"), and the parcel check never says "warto". After a mode change run
+   `dclh rescore-all --write`, then `dclh reprofile` (rescore keeps the verdicts; reprofile reads the stored flags).
 2. **Five categories** each score 0–100 internally, then are multiplied by their weight (grid 45, zoning 25,
    land 15, connectivity 5, bonus 10), so the total is on 0–100 and the weights alone decide importance.
 3. **Penalties** are subtracted afterwards (floor 0).

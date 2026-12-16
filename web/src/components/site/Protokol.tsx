@@ -60,7 +60,7 @@ export function Protokol({ site }: { site: ProtokolSite }) {
               <Row
                 key={e.key}
                 mark={<Mark kind="bad" />}
-                label={e.mode === "exclude" ? "Wyklucza lokalizację" : "Kara punktowa"}
+                label={e.mode === "exclude" ? "Wyklucza lokalizację" : "Czerwona flaga (kara punktowa)"}
                 finding={e.reason_pl}
                 points={e.penalty_points > 0 ? `−${formatNumber(e.penalty_points, 0)} pkt` : undefined}
               />

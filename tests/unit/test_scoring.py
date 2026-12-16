@@ -373,7 +373,7 @@ def test_penalties_reduce_the_score() -> None:
 def test_housing_closer_than_100_m_is_penalised_when_the_site_is_not_excluded() -> None:
     # A house on the edge of a site with 20 ha clear of housing: not excluded, but residents are a risk.
     s = score_site(full_features(residential_min_m=F(3.0)), CFG)
-    assert not s.excluded
+    assert s.exclusions == []
     assert item(s, "pen_residential").points == -10
     assert item(s, "pen_residential").explanation_pl.startswith("Zabudowa mieszkaniowa w odległości 3 m")
 
@@ -404,14 +404,25 @@ def test_soil_class_iii_threshold() -> None:
         ),
     ],
 )
-def test_each_hard_filter_excludes_with_a_reason(
+def test_each_hard_filter_fires_with_a_reason_in_its_configured_mode(
     override: dict[str, object], key: str, reason_fragment: str
 ) -> None:
     s = score_site(full_features(**override), CFG)
-    assert s.excluded
     assert [e.key for e in s.exclusions] == [key]
     assert reason_fragment in s.exclusions[0].reason_pl
+    assert s.excluded is (CFG.hard_filters[key].mode == "exclude")
     assert s.score > 0  # an excluded site is still scored, so the list can show why it was excluded
+
+
+def test_only_flood_nature_and_mining_exclude_the_rest_are_red_flags() -> None:
+    """TAK rule (owner, 16.12.2026): no automatic exclusion except the three key criteria."""
+    modes = {k: f.mode for k, f in CFG.hard_filters.items()}
+    assert {k for k, m in modes.items() if m == "exclude"} == {
+        "flood_10_or_1_pct",
+        "protected_nature_pct_over",
+        "mining_area_active",
+    }
+    assert all(f.penalty_points > 0 for f in CFG.hard_filters.values())
 
 
 @pytest.mark.parametrize(
@@ -426,7 +437,7 @@ def test_each_hard_filter_excludes_with_a_reason(
     ],
 )
 def test_thresholds_are_inclusive_on_the_safe_side(override: dict[str, object]) -> None:
-    assert not score_site(full_features(**override), CFG).excluded
+    assert score_site(full_features(**override), CFG).exclusions == []
 
 
 @pytest.mark.parametrize(
@@ -439,7 +450,7 @@ def test_thresholds_are_inclusive_on_the_safe_side(override: dict[str, object]) 
     ],
 )
 def test_an_overlap_that_leaves_the_minimum_is_built_around(override: dict[str, object]) -> None:
-    assert not score_site(full_features(**override), CFG).excluded
+    assert score_site(full_features(**override), CFG).exclusions == []
 
 
 def test_overlaps_add_up_against_the_net_area() -> None:
@@ -450,10 +461,26 @@ def test_overlaps_add_up_against_the_net_area() -> None:
     assert all("zostaje 8,0 ha (< 10 ha)" in e.reason_pl for e in s.exclusions)
 
 
-def test_small_site_is_excluded_for_size() -> None:
+def test_small_site_is_red_flagged_for_size() -> None:
     """The brief's golden set: Data4 Jawczyce, Atman Duchnice and Switch Mory are under 10 ha."""
     s = score_site(full_features(area_ha=F(4.5)), CFG)
-    assert s.excluded and "za mała powierzchnia" in s.exclusions[0].reason_pl
+    assert not s.excluded and "za mała powierzchnia" in s.exclusions[0].reason_pl
+    assert s.score == pytest.approx(
+        score_site(full_features(area_ha=F(4.5)), _all_exclude()).score
+        - CFG.hard_filters["area_below_min"].penalty_points
+    )
+
+
+def _all_exclude() -> ScoringConfig:
+    raw = CFG.model_dump()
+    for spec in raw["hard_filters"].values():
+        spec["mode"] = "exclude"
+    return ScoringConfig.model_validate(raw)
+
+
+def test_exclude_mode_still_excludes_when_configured() -> None:
+    s = score_site(full_features(forest_pct=F(60.0)), _all_exclude())
+    assert s.excluded and [e.mode for e in s.exclusions] == ["exclude"]
 
 
 def test_penalty_mode_subtracts_instead_of_excluding() -> None:
@@ -469,7 +496,7 @@ def test_penalty_mode_subtracts_instead_of_excluding() -> None:
 
 def test_missing_constraint_data_never_excludes() -> None:
     s = score_site(full_features(forest_pct=None, flood_10_or_1_pct=None, on_heritage_register=None), CFG)
-    assert not s.excluded
+    assert s.exclusions == []
     assert s.completeness < 1.0
 
 
@@ -495,11 +522,11 @@ def test_completeness_drops_as_data_goes_missing_and_upside_recovers() -> None:
     )  # best case for the gaps is at least as good as the full data
 
 
-def test_an_empty_site_is_excluded_and_claims_no_upside() -> None:
-    """No area means the 10 ha minimum cannot be shown to hold: excluded, and upside is not 100 (it was)."""
+def test_an_empty_site_is_red_flagged_and_claims_no_upside() -> None:
+    """No area means the 10 ha minimum cannot be shown to hold: red flag, and upside is not 100 (it was)."""
     s = score_site(SiteFeatures(), CFG)
     assert s.completeness == 0.0
-    assert s.excluded and s.estimated_mw is None
+    assert s.estimated_mw is None
     assert [e.key for e in s.exclusions] == ["area_below_min"]
     assert "nieznana powierzchnia" in s.exclusions[0].reason_pl
     assert s.grid_badge is GridBadge.NONE
@@ -507,12 +534,12 @@ def test_an_empty_site_is_excluded_and_claims_no_upside() -> None:
 
 
 @pytest.mark.parametrize("area", [None, F(math.nan), F(math.inf)], ids=["none", "nan", "inf"])
-def test_a_site_without_a_usable_area_is_excluded_and_not_shown_as_upside_100(
+def test_a_site_without_a_usable_area_is_red_flagged_and_not_shown_as_upside_100(
     area: Fact[float] | None,
 ) -> None:
     """Everything else is ideal, but with no area the upside used to reach 100. Now it equals the score."""
     s = score_site(full_features(area_ha=area), CFG)
-    assert s.excluded and [e.key for e in s.exclusions] == ["area_below_min"]
+    assert [e.key for e in s.exclusions] == ["area_below_min"]
     assert s.upside_score == pytest.approx(s.score)
     assert s.upside_score < 100
     assert s.estimated_mw is None and s.large_campus is False and s.split_suggested is False
@@ -535,13 +562,13 @@ def test_nan_in_a_feature_scores_exactly_like_missing(field: str) -> None:
     assert nan.excluded == missing.excluded and nan.completeness == pytest.approx(missing.completeness)
 
 
-@pytest.mark.parametrize(("area", "excluded"), [(9.999, True), (10.0, False)])
-def test_minimum_area_boundary_and_the_mw_flag_never_contradict(area: float, excluded: bool) -> None:
+@pytest.mark.parametrize(("area", "flagged"), [(9.999, True), (10.0, False)])
+def test_minimum_area_boundary_and_the_mw_flag_never_contradict(area: float, flagged: bool) -> None:
     """9.999 ha is 59.994 MW. The flag must not print "60 MW is below the 60 MW minimum"."""
     s = score_site(full_features(area_ha=F(area)), CFG)
-    assert s.excluded is excluded
+    assert bool(s.exclusions) is flagged
     assert not any("poniżej minimum" in flag for flag in s.flags_pl)
-    if excluded:
+    if flagged:
         assert "9,999 ha < 10 ha" in s.exclusions[0].reason_pl
 
 

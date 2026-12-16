@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, Target, load_profiles
 from dclh_pipeline.model.features import SiteLayers, build_site_features
 from dclh_pipeline.model.sites import Site
-from dclh_pipeline.profiles import profile_verdicts
+from dclh_pipeline.profiles import penalty_flags, profile_verdicts
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.grid60 import Grid60Tier, grid60_tier
@@ -108,7 +108,7 @@ _INSERT = text(
 
 def _row(item: ScoredSite, scored_at: datetime, powiat: str, profiles: ProfilesConfig) -> dict[str, Any]:
     s, sc = item.site, item.score
-    verdicts = profile_verdicts(item.features, profiles)
+    verdicts = profile_verdicts(item.features, profiles, penalty_flags(item.score.exclusions))
     detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features)}
     node = item.features.dist_node_220_400_km
     if item.grid60 is not None:

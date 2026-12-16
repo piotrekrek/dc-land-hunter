@@ -5,7 +5,7 @@ import type { ProfileVerdict } from "@/api/client";
 
 import { ProfileCards } from "./ProfileCards";
 
-const base: ProfileVerdict = { profile: "built", category: "green", score: 82, blockers: [], to_check: [], positives: [] };
+const base: ProfileVerdict = { profile: "built", category: "green", score: 82, blockers: [], to_check: [], positives: [], red_flags: [] };
 
 const profiles: Record<string, ProfileVerdict> = {
   built: {
@@ -64,6 +64,20 @@ describe("ProfileCards", () => {
     expect(within(basis).getByText("Podstawa prawna")).toBeInTheDocument();
     expect(basis).toHaveTextContent("art. 390 Prawa wodnego");
     expect(within(card).queryByTestId("legal-basis-area")).not.toBeInTheDocument();
+  });
+
+  it("leads with a red flag and lists it apart, so a penalised site never reads as clean", () => {
+    const built: ProfileVerdict = {
+      ...base,
+      category: "yellow",
+      red_flags: [{ key: "residential_within_m", text_pl: "zabudowa mieszkaniowa: tylko 6,0 ha terenu", source_id: null, as_of: null }],
+      positives: [{ key: "gpz110", text_pl: "GPZ 110 kV w odległości 0,8 km", source_id: null, as_of: null }],
+    };
+    render(<ProfileCards profiles={{ ...profiles, built }} />);
+    const card = screen.getByTestId("profile-built");
+    expect(within(card).getByText("Warunkowo")).toBeInTheDocument();
+    expect(card).toHaveTextContent("Czerwona flaga: zabudowa mieszkaniowa: tylko 6,0 ha terenu");
+    expect(within(card).getByText("Czerwone flagi (decyzja zespołu)")).toBeInTheDocument();
   });
 
   it("warns that power figures are estimates", () => {

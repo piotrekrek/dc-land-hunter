@@ -43,7 +43,7 @@ from dclh_pipeline.model.features import Layer, overlap_pct
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites, expansion_ha
 from dclh_pipeline.parcel_input import InputIssue, ParcelInput, ParsedInputs
-from dclh_pipeline.profiles import ProfileVerdict, profile_verdicts
+from dclh_pipeline.profiles import ProfileVerdict, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.engine import evaluate_hard_filters
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates
 from dclh_pipeline.scoring.types import Fact, SiteFeatures, SiteScore
@@ -337,6 +337,10 @@ def verdict(score: SiteScore) -> Verdict:
     if score.excluded:
         reasons = [e for e in score.exclusions if e.mode == "exclude"] or score.exclusions
         return Verdict("odpada", f"Odpada: {reasons[0].reason_pl}.")
+    # A hard filter in penalty mode (TAK rule) leaves the decision to the team: never "warto" automatically.
+    flagged = [e for e in score.exclusions if e.mode == "penalty"]
+    if flagged:
+        return Verdict("wymaga_wyjasnien", f"Wymaga wyjaśnień: czerwona flaga, {flagged[0].reason_pl}.")
     missing = [i.label_pl for i in score.items if i.confidence is Confidence.MISSING]
     if score.score >= STRONG_SCORE and score.completeness >= LOW_COMPLETENESS:
         return Verdict(
@@ -651,7 +655,7 @@ def check_parcel(
         sheet=sheet,
         layer_ages=ages,
         outside_aoi=parcel.in_aoi is False,
-        profiles=profile_verdicts(scored.features, ctx.profiles),
+        profiles=profile_verdicts(scored.features, ctx.profiles, penalty_flags(scored.score.exclusions)),
         failed_steps=failed,
     )
 

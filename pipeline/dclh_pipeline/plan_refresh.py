@@ -12,7 +12,7 @@ from dclh_pipeline.config import load_profiles, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.model.planning import gmina_plan_fact
-from dclh_pipeline.profiles import features_from_detail, profile_verdicts
+from dclh_pipeline.profiles import features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.run import to_jsonable
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
@@ -35,16 +35,17 @@ def reprofile_sites() -> int:
         with session_scope() as session:
             rows = session.execute(
                 text(
-                    "SELECT site_id, detail -> 'features', parcel_ids[1] FROM sites WHERE site_id > :last "
+                    "SELECT site_id, detail -> 'features', parcel_ids[1], "
+                    "detail -> 'score' -> 'exclusions' FROM sites WHERE site_id > :last "
                     "ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": REPROFILE_PAGE},
             ).all()
-            for site_id, stored, parcel_id in rows:
+            for site_id, stored, parcel_id, exclusions in rows:
                 features = features_from_detail(stored)
                 if register is not None:
                     features = replace(features, gmina_plan_ogolny=gmina_plan_fact(parcel_id or "", register))
-                verdicts = profile_verdicts(features, cfg)
+                verdicts = profile_verdicts(features, cfg, penalty_flags(exclusions or []))
                 session.execute(
                     text(
                         "UPDATE sites SET profiles = CAST(:p AS jsonb), verdict_built = :b, "

@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from dclh_pipeline.config import ProfilesConfig, load_profiles
-from dclh_pipeline.profiles import Category, profile_verdict, profile_verdicts
+from dclh_pipeline.profiles import Category, penalty_flags, profile_verdict, profile_verdicts
 from dclh_pipeline.scoring import SiteFeatures, ZoningKind
+from dclh_pipeline.scoring.types import Exclusion
 from tests.unit.test_scoring import F, full_features
 
 CFG = load_profiles()
@@ -290,3 +291,29 @@ def test_a_small_overlap_is_shown_as_under_1_percent_not_0() -> None:
     v = verdict("built", flood_10_or_1_pct=F(0.2))
     (flood,) = [c for c in v.to_check if c.key == "flood"]
     assert flood.text_pl.startswith("strefa zalewowa 10% lub 1%: <1% terenu:")
+
+
+FLAG = Exclusion("residential_within_m", "zabudowa mieszkaniowa: tylko 6,0 ha terenu", "penalty", 20)
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_a_red_flag_caps_a_green_site_at_yellow_and_is_listed(name: str) -> None:
+    """TAK rule: a former deal-killer (here housing, which the profiles do not block) never reads "Warto"."""
+    assert verdict(name).category is Category.GREEN
+    v = profile_verdict(full_features(), name, CFG, penalty_flags([FLAG]))
+    assert v.category is Category.YELLOW
+    assert [(r.key, r.text_pl) for r in v.red_flags] == [(FLAG.key, FLAG.reason_pl)]
+
+
+def test_a_red_flag_does_not_lift_a_red_or_manual_verdict() -> None:
+    red = profile_verdict(full_features(flood_10_or_1_pct=F(99.0)), "built", CFG, penalty_flags([FLAG]))
+    assert red.category is Category.RED and red.red_flags
+    manual = profile_verdict(full_features(zoning=None), "built", CFG, penalty_flags([FLAG]))
+    assert manual.category is Category.MANUAL
+
+
+def test_only_penalty_mode_filters_become_red_flags_also_from_stored_json() -> None:
+    excluded = Exclusion("flood_10_or_1_pct", "strefa zalewowa", "exclude", 30)
+    stored = [{"key": FLAG.key, "reason_pl": FLAG.reason_pl, "mode": "penalty", "penalty_points": 20.0}]
+    assert [r.key for r in penalty_flags([excluded, FLAG])] == [FLAG.key]
+    assert penalty_flags(stored) == penalty_flags([FLAG])

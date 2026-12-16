@@ -15,10 +15,12 @@ const CATEGORY = {
 
 const PROFILE_LABEL = { built: "DC budowane", container: "DC kontenerowe" } as const;
 
-/** One line under the chip: the deciding reason first (a blocker, then what blocks the answer, then the best sign). */
+/** One line under the chip: the deciding reason first (a blocker, a red flag, what blocks the answer, the best sign). */
 function headline(p: ProfileVerdict): string {
   const blocker = p.blockers[0];
   if (blocker) return blocker.text_pl;
+  const flag = p.red_flags[0];
+  if (flag) return `Czerwona flaga: ${flag.text_pl}`;
   const open = p.to_check.find((c) => c.blocking);
   if (open) return open.text_pl;
   const positive = p.positives[0];
@@ -49,6 +51,7 @@ function ProfileCard({ profile }: { profile: ProfileVerdict }) {
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer py-1 font-medium">Dlaczego?</summary>
         <ReasonList title="Co wyklucza" kind="bad" items={profile.blockers} />
+        <ReasonList title="Czerwone flagi (decyzja zespołu)" kind="bad" items={profile.red_flags} />
         <ReasonList title="Co przemawia za" kind="ok" items={profile.positives} />
         {profile.to_check.length > 0 && (
           <div className="mt-2">

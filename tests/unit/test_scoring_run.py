@@ -40,12 +40,12 @@ def layers() -> SiteLayers:
     return SiteLayers(grid=grid, zoning=(zoning,))
 
 
-def test_scores_every_site_and_keeps_excluded_ones_sorted_by_id() -> None:
+def test_scores_every_site_and_keeps_red_flagged_ones_sorted_by_id() -> None:
     scored = score_candidates(parcel_sites(), layers(), CFG)
     assert [s.site.site_id for s in scored] == sorted(s.site.site_id for s in scored)
     assert len(scored) == 3
-    excluded = [s for s in scored if s.score.excluded]
-    assert len(excluded) == 1 and excluded[0].site.area_ha < 10
+    flagged = [s for s in scored if s.score.exclusions]
+    assert len(flagged) == 1 and flagged[0].site.area_ha < 10
 
 
 def test_site_near_grid_outranks_distant_site() -> None:

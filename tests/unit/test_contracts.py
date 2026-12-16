@@ -93,11 +93,11 @@ def test_real_konin_sites_score_within_bounds_and_keep_provenance(konin_parcels)
         assert item.score.estimated_mw == pytest.approx(item.site.area_ha * CFG.target.mw_per_ha)
 
 
-def test_real_konin_sites_below_minimum_area_are_excluded(konin_parcels) -> None:  # type: ignore[no-untyped-def]
+def test_real_konin_sites_below_minimum_area_are_red_flagged(konin_parcels) -> None:  # type: ignore[no-untyped-def]
     scored = score_candidates(cluster_sites(as_parcels(konin_parcels), **TARGET_KW), _no_layers(), CFG)
     for item in scored:
         if item.site.area_ha < CFG.target.ha_min:
-            assert item.score.excluded, item.site.site_id
+            assert "area_below_min" in {e.key for e in item.score.exclusions}, item.site.site_id
 
 
 @pytest.mark.xfail(

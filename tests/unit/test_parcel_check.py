@@ -79,6 +79,16 @@ class TestVerdict:
         result = verdict(make_score(score=72.0, completeness=0.8))
         assert result.kind == "warto" and result.text_pl.startswith("Warto sprawdzać dalej")
 
+    def test_a_red_flag_is_never_worth_it_however_strong_the_score(self) -> None:
+        score = make_score(
+            score=95.0,
+            completeness=1.0,
+            exclusions=[Exclusion("forest_pct_over", "las: 40% terenu", "penalty", 20)],
+        )
+        result = verdict(score)
+        assert result.kind == "wymaga_wyjasnien"
+        assert result.text_pl == "Wymaga wyjaśnień: czerwona flaga, las: 40% terenu."
+
     def test_low_completeness_asks_for_clarification_and_names_what_is_missing(self) -> None:
         score = make_score(
             score=75.0,

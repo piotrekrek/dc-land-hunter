@@ -165,6 +165,8 @@ class ProfileVerdictOut(BaseModel):
     blockers: list[ProfileReasonOut]
     to_check: list[ProfileToCheckOut]
     positives: list[ProfileReasonOut]
+    # Hard filters in penalty mode that fired: shown first, cap the verdict at yellow. Empty on older sites.
+    red_flags: list[ProfileReasonOut] = []
 
 
 class PowerEvidenceOut(BaseModel):

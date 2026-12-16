@@ -1593,6 +1593,11 @@ export interface components {
             to_check: components["schemas"]["ProfileToCheckOut"][];
             /** Positives */
             positives: components["schemas"]["ProfileReasonOut"][];
+            /**
+             * Red Flags
+             * @default []
+             */
+            red_flags: components["schemas"]["ProfileReasonOut"][];
         };
         /** ProjectBody */
         ProjectBody: {
