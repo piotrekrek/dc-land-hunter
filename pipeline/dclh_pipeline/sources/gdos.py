@@ -21,14 +21,21 @@ import io
 import re
 import tempfile
 import zipfile
+from collections.abc import Iterable
+from datetime import datetime
 from pathlib import Path
 from typing import ClassVar
 
 import geopandas as gpd
 import pandas as pd
+import shapely
 from pyogrio import read_dataframe
+from shapely import LineString, unary_union
+from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.http import PoliteClient
+from dclh_pipeline.model.features import GeomIndex, NatureDistanceLayer
+from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
 from dclh_pipeline.sources.base import Source
 from dclh_pipeline.sources.prg import POLAND_BOUNDS
@@ -120,6 +127,47 @@ def landscape_areas(table: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """Landscape parks and OChK minus park buffer zones: the areas of the `landscape_park_or_ochk` penalty."""
     landscape = table[table["kind"].isin(LANDSCAPE_KINDS)]
     return landscape[~landscape["name"].str.contains(_BUFFER_ZONE)]
+
+
+# `SiteFeatures` distance field -> GDOŚ kinds (TAK question 4.4). Ecological corridors are not loaded.
+NATURE_DISTANCE_KINDS: dict[str, tuple[str, ...]] = {
+    "dist_natura2000_km": ("natura2000_soo", "natura2000_oso"),
+    "dist_nature_reserve_km": ("reserve",),
+    "dist_national_park_km": ("national_park",),
+    "dist_landscape_park_km": ("landscape_park",),
+}
+_BORDER_PIECE = 64  # vertices per piece of the border outline, so the nearest piece comes from an index
+
+
+def nature_distance_layer(
+    table: gpd.GeoDataFrame, country: Iterable[BaseGeometry], as_of: datetime | None
+) -> NatureDistanceLayer:
+    """The areas behind the nearest-area distances, and Poland's border, where the GDOŚ data stops.
+
+    A landscape park's buffer zone is left out, as in `landscape_areas()`: it is not the park.
+    """
+    areas = pd.concat([table[~table["kind"].isin(LANDSCAPE_KINDS)], landscape_areas(table)])
+    indexes = {
+        name: GeomIndex(areas[areas["kind"].isin(kinds)].geometry)
+        for name, kinds in NATURE_DISTANCE_KINDS.items()
+    }
+    return NatureDistanceLayer(
+        indexes=indexes,
+        border=GeomIndex(_border_pieces(country)),
+        source_id="gdos",
+        as_of=as_of,
+        confidence=Confidence.VERIFIED,
+    )
+
+
+def _border_pieces(country: Iterable[BaseGeometry]) -> list[LineString]:
+    """The outline of the country polygons cut into short lines (one long ring makes each distance slow)."""
+    pieces: list[LineString] = []
+    for ring in shapely.get_parts(shapely.boundary(unary_union(list(country)))):
+        coords = shapely.get_coordinates(ring)
+        for start in range(0, len(coords) - 1, _BORDER_PIECE):
+            pieces.append(LineString(coords[start : start + _BORDER_PIECE + 1]))
+    return pieces
 
 
 def _number_matched(gml: bytes) -> int | None:

@@ -146,12 +146,12 @@ def register(mcp: FastMCP, public_url: str) -> None:
         cursor: Annotated[str | None, Field(description="`next_cursor` of the previous page")] = None,
         detail: Detail = "short",
     ) -> dict[str, Any]:
-        """Sites of 10 ha or more within `radius_km` (default 20, at most 100) of a place: "someone mentioned
-        Kutno, what is within 20 km?". The place is a gmina or powiat by name or TERYT code, or a point
-        (`lat`, `lon`); villages that are not a gmina can only be given as a point. Each site has
-        `distance_km` from the place's border (0 = inside it) and the same fields as `search_sites`, including
-        `verdict_counts` for all sites in the radius. Nearest first by default. `max_node_km` keeps sites
-        near a PSE 220/400 kV node (10-15 km for 200 MW+ projects)."""
+        """Sites of 10 ha or more (5 ha near Warsaw) within `radius_km` (default 20, at most 100) of a place:
+        "someone mentioned Kutno, what is within 20 km?". The place is a gmina or powiat by name or TERYT
+        code, or a point (`lat`, `lon`); villages that are not a gmina can only be given as a point. Each site
+        has `distance_km` from the place's border (0 = inside it) and the same fields as `search_sites`,
+        including `verdict_counts` for all sites in the radius. Nearest first by default. `max_node_km` keeps
+        sites near a PSE 220/400 kV node (10-15 km for 200 MW+ projects)."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             near, described = _near(session, place, lat, lon, radius_km)

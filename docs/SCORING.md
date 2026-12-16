@@ -19,6 +19,22 @@ distance ranges must be ordered). 54 tests, including property-based ones.
 3. **Penalties** are subtracted afterwards (floor 0).
 4. Every line of the breakdown is a `ScoreItem {points, max_points, confidence, source_id, as_of, explanation_pl}`.
 
+## Lower minimum area near Warsaw (`area_zones`, 16.12.2026)
+
+TAK Partners' investor checklist (v1.6, 15.12.2026) asks for 10 ha net, but 5 ha in Warsaw and up to about 50 km from
+its centre. `area_zones` in `config/scoring.yaml` holds such circles (`pipeline/dclh_pipeline/scoring/zones.py`):
+
+- **Centre of Warsaw** = Pałac Kultury i Nauki (52.2317 N, 21.0064 E), in EPSG:2180 `[636979, 486965]`. A standard
+  site is in the zone when its **centroid** is at most `radius_km` (50) from that point, straight-line in EPSG:2180.
+- In the zone `ha_min` (5) replaces `target.ha_min` for the area filter, the net-area filters (flood, forest,
+  mining), the housing clearance and the land size points; the ideal range becomes 5–30 ha. The built profile's
+  minimum drops to 5 ha too (container stays at 0.5 ha). Small plots keep their own range.
+- `mw_per_ha` (12) replaces the 6 MW/ha density, so 5 ha still carries the 60 MW target (multi-storey building near a
+  city). Without it a 5 ha site would show 30 MW and be hidden by every "od 60 MW" filter. `estimated_mw` and
+  `spare_ha` follow the zone density.
+- The search keeps clusters from the lowest minimum that can apply in the powiat and then holds each to its own zone.
+  `search.min_parcel_ha` (1 ha) is unchanged. The list's area filter is off by default (it was 10 ha).
+
 ## Interpretations (the brief does not fix these, so please confirm or change)
 
 The brief gives distances and bonus sizes but not how sub-criteria share a category. These are my choices:
@@ -115,7 +131,8 @@ A lens on the same features as the score (`pipeline/dclh_pipeline/profiles.py`, 
 not change the score. Each profile gets a category: **green** (worth pursuing), **yellow** (conditional), **red** (a blocker
 or a low soft score) or **manual** (a missing answer decides it, mostly the zoning).
 
-- **Blockers** use data we have: area below the profile minimum (10 ha built, 0.5 ha container), heritage register,
+- **Blockers** use data we have: area below the profile minimum (10 ha built, 5 ha within 50 km of Warsaw; 0.5 ha
+  container), heritage register,
   any overlap with Natura 2000 / park / reserve past a sliver (`protected_nature_pct_over: 0.5`,
   `protected_nature_min_ha: 0.1`, same as the score), and overlap with flood zones Q10/Q1, forest or mining area
   **when the net area left outside the four layers is under the profile minimum** (same net area as the score). An overlap that leaves the

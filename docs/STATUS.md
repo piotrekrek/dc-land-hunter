@@ -1,5 +1,36 @@
 # Status
 
+## 5 ha minimum within 50 km of Warsaw (TAK Partners criteria, 16.12.2026)
+
+- **Why:** TAK Partners' investor checklist (v1.6, 15.12.2026) asks for 10 ha net, but 5 ha in Warsaw and up to about
+  50 km from its centre. The owner asked to align (16.12.2026).
+- **What:** `area_zones` in `config/scoring.yaml` (one zone: centre Pałac Kultury i Nauki, EPSG:2180 `[636979, 486965]`,
+  50 km from the site centroid, 5 ha, 12 MW/ha so 5 ha still carries 60 MW). Applies to the area, net-area (flood,
+  forest, mining) and housing filters, land size points, the built profile, the search's cluster minimum, the RTB land and concept workstreams,
+  `dclh rescore-all` and `dclh reprofile`. Details in `docs/SCORING.md`. The list's default area filter is now off
+  (it was 10 ha, which would hide the 5–10 ha sites); Settings shows the zone.
+- **Data:** stored sites keep their old scores until `dclh rescore-all --write` and `dclh reprofile` run. 5–10 ha clusters
+  were dropped by the earlier searches, so they appear only after a new search of the powiats in the circle: grójecki,
+  piaseczyński, warszawski zachodni, grodziski, żyrardowski, nowodworski, Warszawa, pruszkowski, sochaczewski (and the
+  edges of płoński, otwocki, legionowski, skierniewicki). Their last searches took about 13 hours together (KIMPZP and
+  KIUG sampling of the new sites comes on top).
+
+## Distance to protected nature areas: TAK question 4.4 (16.12.2026)
+
+- **What:** four facts, `dist_natura2000_km` (SOO or OSO), `dist_nature_reserve_km`, `dist_national_park_km`,
+  `dist_landscape_park_km` (the park, not its buffer zone): km in EPSG:2180 to the nearest area, 0 inside it,
+  `gdos`, `verified`, `as_of` = the GDOŚ snapshot. Informational, no score change. Shown on the site card
+  ("Odległość od form ochrony przyrody"), in the RTB facts table and in MCP `get_site` (`features`, and Polish
+  lines in `context_pl`).
+- **Extent:** the GDOŚ layers are loaded nationwide from one snapshot (not per searched powiat), so only the
+  national border can cut them. When the nearest Polish area is farther than the border (the PRG country outline,
+  territorial sea included), an area abroad may be nearer, so the fact is `missing`. On 3,000 random stored sites:
+  national park missing 16%, landscape park 3%, reserve 2%, Natura 2000 0.5%.
+- **Not done:** ecological corridors. GDOŚ publishes `GDOS:korytarzeEkologiczne` on the same WFS, but our `gdos`
+  snapshot does not include it.
+- **Existing sites:** `dclh backfill-nature` (RUNBOOK); new searches compute the facts themselves.
+- **Tests:** `tests/unit/test_nature_distance.py`; web `NatureDistances.test.tsx`.
+
 ## Distance to the nearest passenger airport (16.12.2026)
 
 - **What:** every site gets `dist_airport_km` and `airport_name` (TAK question 1.26): straight-line km in EPSG:2180

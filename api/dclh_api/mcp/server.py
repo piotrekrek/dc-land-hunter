@@ -22,14 +22,15 @@ from dclh_api.mcp.oauth import SCOPES, DclhOAuthProvider
 
 INSTRUCTIONS = """\
 DC Land Hunter finds land west of the Vistula (Poland) that could host a small AI data centre (60 MW or more,
-about 10 ha). Data comes from public sources; every value carries a source, a date and a confidence.
+about 10 ha; 5 ha within 50 km of central Warsaw, the TAK Partners criteria). Data comes from public sources;
+every value carries a source, a date and a confidence.
 Verdicts per investor profile (built = DC budowane, container = DC kontenerowe): green = Warto,
 yellow = Warunkowo, red = Odpada, manual = Do weryfikacji (an answer is missing).
 Grid scores are proxies from distances and public operator data, never a confirmed connection capacity:
 never tell the user that a given power is available. Only the operator's connection conditions bind.
 project_mw is the headline power: the target project (60 MW by default) capped by the land; spare_ha is land
-beyond it, room for a second phase. estimated_mw is land capacity (area x 6 MW/ha), not the project size and
-not power from the grid. min_mw filters on estimated_mw.
+beyond it, room for a second phase. estimated_mw is land capacity (area x 6 MW/ha; 12 MW/ha within 50 km of
+Warsaw), not the project size and not power from the grid. min_mw filters on estimated_mw.
 Tools that change something (watch_site, unwatch_site, check_parcel, add_priority, remove_priority, set_stage,
 remove_from_pipeline, search_now) act for the user: use only on request. The priority list of the search queue
 is shared by the whole team. get_queue shows the search queue (Kolejka): priority powiats, what the nightly
