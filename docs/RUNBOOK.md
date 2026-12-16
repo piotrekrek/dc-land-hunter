@@ -393,9 +393,12 @@ answer it downloads (`/data/http-cache` in the `dclh-data` volume), and nothing 
 - RCN snapshots (one JSON per powiat) are stored gzipped since 13.11.2026 (`<sha256>.json.gz`). Older ones stay
   plain until compacted once, when no RCN import is pending or running (it refuses otherwise):
   `docker compose -f infra/docker-compose.yml exec worker dclh compact-rcn`
-- Each search first deletes expired cache answers (40 days) and then the oldest ones until the cache is at most 4 GB.
-- A search that starts with less than 10 GB free (data folder or temp folder) stops at once with
+- Each search first deletes expired cache answers (40 days) and then the oldest ones until the cache is at most 1.5 GB
+  (about the last 8 powiats; a search adds about 0.17 GB, measured 15/16.12.2026).
+- A search that starts with less than 3 GB free (data folder or temp folder) stops at once with
   `No space left on device` in the job error. It is not counted as an attempt, so the planner retries the powiat.
+  Measured 15/16.12.2026: free space fell by at most 0.33 GB during a search; outside the cache, a search leaves
+  about 40 MB behind (raw data and database), so a 16-powiat night uses about 0.7 GB.
 
 To see what takes the space: `df -h /`, `docker system df`, `du -sh data/raw/*`, and
 `docker compose -f infra/docker-compose.yml exec worker du -sh /data/http-cache`. Deleting `/data/http-cache`
