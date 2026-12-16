@@ -95,6 +95,7 @@ class SiteFeatures:
     dist_heat_network_km: Fact[float] | None = None
     psi_aid_pts: Fact[float] | None = None
     dist_res_cluster_km: Fact[float] | None = None
+    dist_rail_km: Fact[float] | None = None  # nearest railway line in use (TAK 1.24), context only
     env_decision_found: Fact[bool] | None = None
     public_seller: Fact[bool] | None = None
     # constraints (share of the site area, 0..100, or booleans / metres)
