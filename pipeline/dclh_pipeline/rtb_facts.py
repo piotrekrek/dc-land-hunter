@@ -125,6 +125,8 @@ FACT_SPECS: tuple[tuple[str, str, str | None, str], ...] = (
     ("soil_class_iii_pct", "Gleby klasy III", "% terenu", "kiug"),
     ("on_heritage_register", "Rejestr zabytków", None, "nid"),
     ("residential_min_m", "Odległość do zabudowy mieszkaniowej", "m", "bdot10k"),
+    ("built_up_pct", "Teren pod istniejącymi budynkami", "% terenu", "bdot10k"),
+    ("built_free_ha", "Teren wolny od zabudowy (20 m od budynków)", "ha", "bdot10k"),
     ("dist_public_road_m", "Odległość do drogi publicznej", "m", "bdot10k"),
     ("gas_pipeline_zone", "Strefa gazociągu (szacunek z OSM)", None, "osm_power"),
     ("airport_ols", "Powierzchnie ograniczające lotniska (szacunek z OSM)", None, "osm_power"),

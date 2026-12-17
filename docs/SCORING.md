@@ -142,6 +142,15 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   Forest counts only from 0.10 ha (`forest_min_ha`; a forest is at least 0.10 ha under ustawa o lasach, art. 3): smaller
   overlaps are seams between EGiB parcels and BDOT10k outlines. The UI shows the legal basis of each blocker
   (`web/src/lib/legalBasis.ts`).
+- **Existing buildings** (owner, 17.12.2026, after two "Warto" sites stood in the Bielany Wrocławskie logistics park):
+  every BDOT10k building, any function, ruins left out. `built_up_pct` is the share of the site under footprints,
+  `built_free_ha` the largest piece of the site at least 20 m (`BUILDING_CLEARANCE_M`) from every building.
+  More than `built_up_pct_over` (10%) under buildings, or `built_free_ha` below the profile minimum, is a working
+  business: a blocker ("teren zabudowany"). Any smaller share caps the verdict at yellow and asks for a look at the
+  satellite photo (a farm, a shed). A powered brownfield is never blocked by its buildings, only capped: its old
+  halls may come down. Missing data is listed, not capped (stored sites get the facts from `dclh backfill-buildings`).
+  Yards, car parks and roads are not buildings, and BDOT10k lags new halls by a year or two, so the card links the
+  satellite photo either way. No score points: the facts drive the verdicts only.
 - **Soft score** (0-100): distance to housing (400 m built, 150 m container, zero at 250/80 m), distance to a 110 kV GPZ,
   published GPZ headroom, soil classes. An input with no data counts 50 and is listed, never passed silently.
   Headroom earns full marks at 60 MW in both profiles (the target power; it was 10 MW built and 2 MW container

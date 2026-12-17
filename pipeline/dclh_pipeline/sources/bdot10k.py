@@ -1,4 +1,4 @@
-"""GUGiK BDOT10k: residential buildings of one powiat, for the distance-to-housing filter.
+"""GUGiK BDOT10k: buildings, forest and roads of one powiat.
 
 Feeds `residential_min_m` and `residential_clear_ha` (hard filter `residential_within_m`, penalty
 `residential_near`). Verified 19.10.2026 (docs/SOURCES.md): the WFS layer `ms:BDOT10k_powiaty` gives
@@ -7,6 +7,10 @@ each powiat's zip in `URL_GML`
 member `…__OT_BUBD_A.xml`, EPSG:2180, easting-first. Residential means `funkcjaOgolnaBudynku = "budynki
 mieszkalne"`; buildings with `kategoriaIstnienia = "zniszczony"` (ruins) are left out. Buildings under
 construction count: they will be lived in.
+
+Every building, whatever its function (`parse_all_buildings`), feeds `built_up_pct` and `built_free_ha`: land
+that halls, warehouses or shops already stand on is someone's working business, not a site to buy (owner,
+17.12.2026, after two "Warto" sites in the Bielany Wrocławskie logistics park). Ruins are left out there too.
 
 `fetch()` asks the download server for the zip by its fixed address
 (`schemat2021/<voivodeship>/<teryt>_GML.zip`, the URL the index gives) and stores it as it is. Only when that
@@ -28,7 +32,7 @@ import re
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 import geopandas as gpd
@@ -131,23 +135,9 @@ class Bdot10kConnector(Source):
         return store.save_file(self.id, dest, suffix=".zip", url=url, content_type="application/zip")
 
     def parse(self, snapshot: Snapshot) -> gpd.GeoDataFrame:
-        member = _member(snapshot, BUILDINGS_MEMBER_SUFFIX)
-        # Easting-first with srsName="EPSG:2180"; SWAP_COORDINATES=NO states that instead of relying on GDAL.
-        raw = read_dataframe(
-            f"/vsizip/{snapshot.path}/{member}",
-            columns=[FUNCTION_FIELD, DETAIL_FIELD, STATUS_FIELD],
-            SWAP_COORDINATES="NO",
-            on_invalid="ignore",  # a geometry GEOS cannot read becomes None and is dropped below
-        )
-        missing = [f for f in (FUNCTION_FIELD, DETAIL_FIELD, STATUS_FIELD) if f not in raw.columns]
-        if missing:
-            raise ValueError(f"BDOT10k: fields {missing} not found; available: {sorted(raw.columns)}")
-        keep = (
-            (raw[FUNCTION_FIELD] == RESIDENTIAL)
-            & (raw[STATUS_FIELD] != DESTROYED)
-            & raw.geometry.notna()
-            & ~raw.geometry.is_empty
-        )
+        """Residential buildings that are not ruins."""
+        raw = self._buildings(snapshot)
+        keep = (raw[FUNCTION_FIELD] == RESIDENTIAL) & _standing(raw)
         table = gpd.GeoDataFrame(
             {
                 "kind": raw.loc[keep, DETAIL_FIELD].astype(str).to_numpy(),
@@ -158,6 +148,32 @@ class Bdot10kConnector(Source):
         )
         _check_bounds(table)
         return table
+
+    def parse_all_buildings(self, snapshot: Snapshot) -> gpd.GeoDataFrame:
+        """Every building that is not a ruin, any function (halls, warehouses, shops, homes), in EPSG:2180."""
+        raw = self._buildings(snapshot)
+        keep = _standing(raw)
+        table = gpd.GeoDataFrame(
+            {"kind": raw.loc[keep, FUNCTION_FIELD].astype(str).to_numpy()},
+            geometry=raw.geometry[keep].to_numpy(),
+            crs=f"EPSG:{EPSG}",
+        )
+        _check_bounds(table)
+        return table
+
+    def _buildings(self, snapshot: Snapshot) -> gpd.GeoDataFrame:
+        member = _member(snapshot, BUILDINGS_MEMBER_SUFFIX)
+        # Easting-first with srsName="EPSG:2180"; SWAP_COORDINATES=NO states that instead of relying on GDAL.
+        raw = read_dataframe(
+            f"/vsizip/{snapshot.path}/{member}",
+            columns=[FUNCTION_FIELD, DETAIL_FIELD, STATUS_FIELD],
+            SWAP_COORDINATES="NO",
+            on_invalid="ignore",  # a geometry GEOS cannot read becomes None and is dropped by `_standing`
+        )
+        missing = [f for f in (FUNCTION_FIELD, DETAIL_FIELD, STATUS_FIELD) if f not in raw.columns]
+        if missing:
+            raise ValueError(f"BDOT10k: fields {missing} not found; available: {sorted(raw.columns)}")
+        return raw
 
     def parse_forest(self, snapshot: Snapshot) -> gpd.GeoDataFrame:
         """Forest polygons (`rodzaj = las`) of the powiat, in EPSG:2180. Empty when the powiat has none."""
@@ -215,6 +231,11 @@ class Bdot10kConnector(Source):
         )
         _check_bounds(table)
         return table
+
+
+def _standing(raw: gpd.GeoDataFrame) -> Any:
+    """Rows that are not ruins and have a usable geometry."""
+    return (raw[STATUS_FIELD] != DESTROYED) & raw.geometry.notna() & ~raw.geometry.is_empty
 
 
 def _member(snapshot: Snapshot, suffix: str) -> str:

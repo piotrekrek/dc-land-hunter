@@ -155,6 +155,15 @@ describe("SiteCardPage", () => {
     expect(screen.getByTestId("power-evidence")).toHaveTextContent("Plotka (nic nie wpisano)");
   });
 
+  it("links to the satellite photo at the site, to see whether it is already built on", async () => {
+    mockFetch({ "/api/sites/site-a": detail });
+    renderCard("/lokalizacje/site-a");
+    const link = await screen.findByRole("link", { name: "Zdjęcie satelitarne" });
+    const href = new URL(link.getAttribute("href") ?? "");
+    expect(href.searchParams.get("basemap")).toBe("satellite");
+    expect(href.searchParams.get("center")).toBe(`${detail.lat.toFixed(6)},${detail.lon.toFixed(6)}`);
+  });
+
   it("offers the check for a single parcel in the singular", async () => {
     mockFetch({ "/api/sites/site-a": { ...detail, parcel_ids: ["306201_1.0002.1573"] } });
     renderCard("/lokalizacje/site-a");

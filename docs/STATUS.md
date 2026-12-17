@@ -1,5 +1,20 @@
 # Status
 
+## Existing buildings block a site: "teren zabudowany" (17.12.2026)
+
+- **Why:** two sites near Wrocław (site-95bad491aa77, Biskupice Podgórne, built "Warto"; site-fdced9c27877, Bielany
+  Wrocławskie, container "Warto") stand in working logistics parks. The app only read residential buildings, and
+  production MPZP (25/25 points) is exactly what an already built industrial park has.
+- **What:** BDOT10k `OT_BUBD_A`, every function (the same powiat zip as housing), feeds `built_up_pct` and
+  `built_free_ha` (`model/features.py`). Profiles: over 10% under buildings or too little free land is red,
+  any building caps at yellow with a satellite-photo check, a powered brownfield is only capped
+  (`docs/SCORING.md`). The parcel check reports the share; the RTB facts table lists both facts; the site card links
+  the Google Maps satellite photo.
+- **Stored sites:** `dclh backfill-buildings` (dry run, then `--write`) reads the zips on disk, then `dclh reprofile`.
+  Powiats without a zip on disk are listed; their next search fills the facts. Runbook: `docs/RUNBOOK.md`.
+- **Not verified on live data:** the 10% threshold and 20 m clearance are desk choices. BDOT10k could not be
+  downloaded from the development environment; check the two Wrocław sites after the backfill.
+
 ## Housing distance aligned with TAK Partners: exclude under 150 m, penalty under 400 m (16.12.2026)
 
 - **What:** TAK Partners investor checklist v1.6 (15.12.2026): nearest home over 400 m meets, 150–400 m is
