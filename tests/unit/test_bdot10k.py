@@ -116,6 +116,18 @@ def test_fetch_asks_the_download_server_directly_without_the_index_and_parse_kee
     assert tuple(table.total_bounds[:2]) == (625_000, 480_000)  # easting first, not swapped
 
 
+def test_all_buildings_keep_every_function_but_not_ruins(tmp_path: Path, make_client: ClientFactory) -> None:
+    connector = Bdot10kConnector(SPEC, teryt="1421")
+    snapshot = connector.fetch(
+        make_client(serve(index_answer(ZIP_URL), powiat_zip(SAMPLE), [])), SnapshotStore(tmp_path)
+    )
+    table = connector.parse_all_buildings(snapshot)
+    # The factory counts here: a hall on the site is a working business. The ruin does not.
+    assert sorted(table["kind"]) == ["budynki mieszkalne", "budynki mieszkalne", "budynki przemysłowe"]
+    assert table.crs.to_epsg() == 2180
+    assert tuple(table.total_bounds[:2]) == (625_000, 480_000)
+
+
 def test_the_fixed_address_is_the_voivodeship_folder_and_the_four_digit_code() -> None:
     assert Bdot10kConnector(SPEC, teryt="0226").direct_url == (
         "https://opendata.geoportal.gov.pl/bdot10k/schemat2021/02/0226_GML.zip"

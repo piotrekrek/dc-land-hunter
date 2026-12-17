@@ -95,6 +95,9 @@ export function osmUrl(osmId: number): string {
 }
 
 export const mapsUrl = (lng: number, lat: number) => `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+/** Google Maps on the satellite photo, close enough to see halls, yards and car parks (Maps URLs API). */
+export const satelliteUrl = (lng: number, lat: number) =>
+  `https://www.google.com/maps/@?api=1&map_action=map&center=${lat.toFixed(6)},${lng.toFixed(6)}&zoom=17&basemap=satellite`;
 
 /** "Sprawdź działkę" with the point prefilled; the page looks the parcel up from "lat lon". */
 export const parcelCheckUrl = (lng: number, lat: number) =>

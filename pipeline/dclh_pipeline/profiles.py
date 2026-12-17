@@ -35,6 +35,7 @@ HEIGHT_FLAG_M = 20.0  # a zone height limit at or below this may clash with gene
 ZONING_FROZEN = "zoning_frozen"  # to-check key: no MPZP found and the gmina has no plan ogólny
 ROAD_UNKNOWN = "Dostęp do drogi publicznej (EGiB, księga wieczysta)"
 WARSAW = ZoneInfo("Europe/Warsaw")
+PHOTO_CHECK_PL = "sprawdź na zdjęciu satelitarnym"
 PLANNING_RENT_YEARS = 5  # art. 36 ust. 4 upzp: renta when the plot is sold within 5 years of the MPZP
 
 
@@ -190,6 +191,7 @@ def profile_verdict(
                 blockers.append(reason(key, f"{text}; poza wyłączeniami zostaje {_n(net)} ha", fact))
             else:
                 blockers.append(reason(key, text, fact))
+    cap_yellow = _built_up(f, spec, hard.built_up_pct_over, blockers, to_check) or cap_yellow
     heritage = f.on_heritage_register
     if heritage is None:
         # No source feeds the register (docs/SCORING.md), so the gap is on every site: listed, but it does not
@@ -337,6 +339,43 @@ def profile_verdict(
     else:
         category = Category.RED
     return ProfileVerdict(name, category, round(score, 1), blockers, to_check, positives[:3], list(flags))
+
+
+def _built_up(
+    f: SiteFeatures,
+    spec: ProfileSpec,
+    pct_over: float,
+    blockers: list[Reason],
+    to_check: list[ToCheck],
+) -> bool:
+    """Existing buildings on the site (BDOT10k, any function). Adds a blocker or a check; True caps at yellow.
+
+    Too much under buildings, or too little land clear of them, means a working business (a logistics park, a
+    shop, a plant): red. A powered brownfield keeps its old halls as a check, since they may come down. Any
+    smaller share of buildings is someone's yard or farm: never "Warto" before a look at the photo.
+    """
+    pct, free = f.built_up_pct, f.built_free_ha
+    if pct is None or free is None:
+        to_check.append(ToCheck("built_up", f"Brak danych: zabudowy terenu ({PHOTO_CHECK_PL})", False))
+        return False
+    if pct.value <= 0:
+        return False
+    text = f"teren zabudowany: {_pct(pct.value)} pod budynkami, wolne od zabudowy {_n(free.value)} ha"
+    too_much = pct.value > pct_over or free.value < spec.min_area_ha
+    brownfield = f.powered_brownfield is not None and f.powered_brownfield.value
+    if too_much and not brownfield:
+        blockers.append(Reason("built_up", f"{text} (działający zakład lub firma)", pct.source_id, pct.as_of))
+        return False
+    what = "teren poprzemysłowy z zabudową" if too_much else "na terenie stoją budynki"
+    to_check.append(
+        ToCheck(
+            "built_up",
+            f"{what.capitalize()} ({_pct(pct.value)} powierzchni): {PHOTO_CHECK_PL}, "
+            "czy teren nie jest użytkowany",
+            False,
+        )
+    )
+    return True
 
 
 def planning_rent_check(f: SiteFeatures, today: date) -> ToCheck | None:
