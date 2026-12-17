@@ -145,7 +145,7 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
 - **Existing buildings** (owner, 17.12.2026, after two "Warto" sites stood in the Bielany Wrocławskie logistics park):
   every BDOT10k building, any function, ruins left out. `built_up_pct` is the share of the site under footprints,
   `built_free_ha` the largest piece of the site at least 20 m (`BUILDING_CLEARANCE_M`) from every building.
-  More than `built_up_pct_over` (10%) under buildings, or `built_free_ha` below the profile minimum, is a working
+  More than `built_up_pct_over` (5%; 10% until the evening of 17.12.2026) under buildings, or `built_free_ha` below the profile minimum, is a working
   business: a blocker ("teren zabudowany"). Any smaller share caps the verdict at yellow and asks for a look at the
   satellite photo (a farm, a shed). A powered brownfield is never blocked by its buildings, only capped: its old
   halls may come down. Missing data is listed, not capped (stored sites get the facts from `dclh backfill-buildings`).
