@@ -201,6 +201,13 @@ def test_a_site_mostly_under_buildings_is_red(name: str) -> None:
     assert "35% pod budynkami" in blocker.text_pl and "3,0 ha" in blocker.text_pl
 
 
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_three_halls_on_seven_percent_of_the_site_are_red(name: str) -> None:
+    # Biskupice Podgórne (17.12.2026): 6.8% under three halls, 8.3 ha free. Over the 5% line for both profiles.
+    v = verdict(name, area_ha=F(11.0), built_up_pct=F(6.8), built_free_ha=F(8.3))
+    assert v.category is Category.RED and "built_up" in keys(v.blockers)
+
+
 def test_too_little_free_land_decides_between_profiles() -> None:
     # 5% under buildings but spread out: only 4 ha in one piece clear of them. Enough for containers only.
     assert verdict("built", built_up_pct=F(5.0), built_free_ha=F(4.0)).category is Category.RED

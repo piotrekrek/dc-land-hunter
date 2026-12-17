@@ -22,7 +22,7 @@ hard:
   # buildings, or with less than the profile's min_area_ha clear of them (20 m from every building), is a working
   # business: red. Any smaller share caps the verdict at yellow and asks for a look at the photo. A powered
   # brownfield (own 110 kV station) is never blocked by its buildings, only capped: old halls may come down.
-  built_up_pct_over: 10
+  built_up_pct_over: 5   # was 10 on 17.12.2026; 5 after the Biskupice Podgórne site (6,8%, three halls) passed
 
 # Category cut-offs on the 0-100 soft score (no blocker, nothing blocking to check).
 thresholds: {green: 70, yellow: 45}
