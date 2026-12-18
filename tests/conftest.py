@@ -114,6 +114,16 @@ def opt_in_database_url() -> str:
 
 
 @pytest.fixture(autouse=True)
+def _no_r2_mirror() -> Iterator[None]:
+    """Tests never talk to R2, whatever the environment holds; the R2 tests install a mocked mirror."""
+    from dclh_pipeline.r2 import set_mirror
+
+    set_mirror(None)
+    yield
+    set_mirror(None)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_coverage_cache() -> None:
     """The coverage endpoint keeps rows in process memory; each test seeds its own data, so it starts empty."""
     from dclh_api.routers.coverage import clear_cache

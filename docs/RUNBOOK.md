@@ -454,9 +454,26 @@ answer it downloads (`/data/http-cache` in the `dclh-data` volume), and nothing 
   Measured 15/16.12.2026: free space fell by at most 0.33 GB during a search; outside the cache, a search leaves
   about 40 MB behind (raw data and database), so a 16-powiat night uses about 0.7 GB.
 
+- **Raw data in Cloudflare R2.** With the four `DCLH_R2_*` variables in `infra/.env`, every new object and manifest of
+  `data/raw` is also uploaded to the private bucket under the same key (`<source>/objects/<xx>/<sha256><suffix>`), with
+  its sha256 in the object metadata. `data/raw` then keeps only the most recently used objects, at most
+  `DCLH_R2_CACHE_GB` (default 2 GB); an evicted object is downloaded again when a search or check needs it. An object
+  leaves the disk only when R2 reports the same size and sha256, so a failed upload (logged as `R2 upload of ... failed`)
+  never loses data. Files used in the last hour are never evicted. Derived files (`*.power-*.osm.pbf`, parsed pickles,
+  GDAL `.gfs`/`.properties` sidecars) are not uploaded and stay local; they are small.
+  Without the variables everything works as before on the local disk.
+- **One-time move of the existing `data/raw`** (about 15 GB, a few hours; run it in the day window, 07:00–21:00,
+  it refuses while a search runs and is safe to repeat): `docker compose -f infra/docker-compose.yml exec worker dclh
+  migrate-raw-to-r2` (`--dry-run` only counts; `--keep` verifies without freeing). It uploads with 8 parallel
+  connections, verifies size and sha256 of every object in R2, and only then trims the disk down to the cache cap.
+  If any object fails verification nothing is deleted; run it again. R2 cost: stored GB above the free 10 GB
+  (about 0.015 USD per GB-month), no egress fees.
+- Keep the bucket private (no r2.dev URL, no custom domain): the backups hold the team's notes.
+
 To see what takes the space: `df -h /`, `docker system df`, `du -sh data/raw/*`, and
 `docker compose -f infra/docker-compose.yml exec worker du -sh /data/http-cache`. Deleting `/data/http-cache`
-is always safe (searches download again); `data/raw` holds the evidence behind stored sites, so do not delete it.
+is always safe (searches download again); `data/raw` holds the evidence behind stored sites, so do not delete it (with R2 on, the bucket is the full copy and
+`data/raw` is the cache, but still never delete the manifests there).
 
 ## Database backups
 
@@ -471,8 +488,20 @@ made by hand before a risky deploy, are never deleted. Nightly host cron, after 
 15 7 * * * /home/piotr/dc-land-hunter/scripts/backup_db.sh >> /home/piotr/backups/backup.log 2>&1
 ```
 
-The dumps stay on the VPS disk, so they cover a broken migration or a bad delete, not a lost VPS. Copy one off the
-machine now and then (for example `scp` to your laptop) until there is an off-site target.
+**Off-site copy in R2.** With the `DCLH_R2_*` variables set, the script also uploads each dump to the bucket as
+`backups/<name>.dump` (a one-off `scheduler` container runs `dclh r2-put`, which verifies size and sha256). A failed
+upload is printed as `WARNING: R2 upload failed` and makes the script exit 1; the local dump stays. Without the
+variables the script prints "R2 not configured" and skips the upload (`R2_UPLOAD=0` skips it on purpose). So the
+dumps now also cover a lost VPS, and `KEEP` can stay small.
+
+R2 keeps dumps until a **lifecycle rule** deletes them. Set it once, with 30 days retention:
+`docker compose -f infra/docker-compose.yml exec worker dclh r2-lifecycle --prefix backups/ --days 30`. That call
+needs a token allowed to edit the bucket; with the Object Read & Write token it is refused, so then add the rule in
+the Cloudflare dashboard instead: R2 → `dc-land` → Settings → Object lifecycle rules → add rule, prefix `backups/`,
+delete after 30 days. (The rule must not cover `<source>/objects/`: those are the raw data.)
+
+To fetch a dump for a restore, download it in the Cloudflare dashboard, or
+`aws s3 cp --endpoint-url <DCLH_R2_ENDPOINT> s3://dc-land/backups/<name>.dump .` with the same keys.
 
 Restore into a fresh database (stop the app first: `docker compose -f infra/docker-compose.yml stop api worker
 check-worker scheduler martin`):
