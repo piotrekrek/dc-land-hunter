@@ -623,6 +623,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stations */
+        get: operations["list_stations_api_stations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stations/{station_id}/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Station Sites */
+        get: operations["station_sites_api_stations__station_id__sites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1690,6 +1724,85 @@ export interface components {
             runway_min_m: number;
         };
         /**
+         * Pse100
+         * @description Rules of the "PSE 100+" beta view (`/stacje`; PLAN.md E1-E5). From the instruction of 16.12.2026, which
+         *     waits for acceptance: every value is configurable and shown on the page. Not scoring.
+         */
+        Pse100: {
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+            /**
+             * Max Km
+             * @default 20
+             */
+            max_km: number;
+            /**
+             * Min Mw
+             * @default 100
+             */
+            min_mw: number;
+            /**
+             * Voltage 110 Qualifies
+             * @default false
+             */
+            voltage_110_qualifies: boolean;
+            /**
+             * Published Capacity Required
+             * @default false
+             */
+            published_capacity_required: boolean;
+            /**
+             * Min Lines
+             * @default 2
+             */
+            min_lines: number;
+            /**
+             * Line Min Voltage Kv
+             * @default 220
+             */
+            line_min_voltage_kv: number;
+            /**
+             * Line End Within M
+             * @default 300
+             */
+            line_end_within_m: number;
+            /**
+             * Years To Power
+             * @default [
+             *       3,
+             *       4
+             *     ]
+             */
+            years_to_power: [
+                number,
+                number
+            ];
+            /**
+             * Station Classes
+             * @default [
+             *       "operator_gpz"
+             *     ]
+             */
+            station_classes: ("operator_gpz" | "customer" | "generator" | "unknown")[];
+            /**
+             * Best Sites
+             * @default 5
+             */
+            best_sites: number;
+            /**
+             * Ranking
+             * @default [
+             *       "qualifying_ha",
+             *       "lines",
+             *       "best_score"
+             *     ]
+             */
+            ranking: ("qualifying_ha" | "lines" | "best_score")[];
+        };
+        /**
          * RcnParams
          * @description RCN land-price comparables (informational, no score impact). Agricultural sales under half a hectare
          *     are mostly building plots tagged `gruntyRolne`, so they are left out of the agricultural group.
@@ -2080,6 +2193,32 @@ export interface components {
              */
             rtb: components["schemas"]["Rtb"];
             /**
+             * @default {
+             *       "verified": false,
+             *       "max_km": 20,
+             *       "min_mw": 100,
+             *       "voltage_110_qualifies": false,
+             *       "published_capacity_required": false,
+             *       "min_lines": 2,
+             *       "line_min_voltage_kv": 220,
+             *       "line_end_within_m": 300,
+             *       "years_to_power": [
+             *         3,
+             *         4
+             *       ],
+             *       "station_classes": [
+             *         "operator_gpz"
+             *       ],
+             *       "best_sites": 5,
+             *       "ranking": [
+             *         "qualifying_ha",
+             *         "lines",
+             *         "best_score"
+             *       ]
+             *     }
+             */
+            pse100: components["schemas"]["Pse100"];
+            /**
              * Area Zones
              * @default []
              */
@@ -2419,6 +2558,84 @@ export interface components {
             /** Unknown Share */
             unknown_share: number;
         };
+        /** StationRow */
+        StationRow: {
+            /** Station Id */
+            station_id: number;
+            /** Name */
+            name: string | null;
+            /** Operator */
+            operator: string | null;
+            /** Voltages Kv */
+            voltages_kv: number[];
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Lines */
+            lines: number;
+            /** Circuits */
+            circuits: number;
+            /** Lines Confidence */
+            lines_confidence: string;
+            /** Two Lines */
+            two_lines: boolean;
+            /** Capacity Note */
+            capacity_note: string;
+            /** Sites */
+            sites: number;
+            verdicts: components["schemas"]["Verdicts"];
+            /** Qualifying Sites */
+            qualifying_sites: number;
+            /** Qualifying Ha */
+            qualifying_ha: number;
+            /** Nearest Km */
+            nearest_km: number | null;
+            /** Best Score */
+            best_score: number | null;
+            /** Best Sites */
+            best_sites: components["schemas"]["StationSite"][];
+        };
+        /** StationSite */
+        StationSite: {
+            /** Site Id */
+            site_id: string;
+            /** Score */
+            score: number;
+            /** Area Ha */
+            area_ha: number;
+            /** Estimated Mw */
+            estimated_mw: number;
+            /** Verdict */
+            verdict: string | null;
+            /** Dist Km */
+            dist_km: number;
+            /** Qualifying */
+            qualifying: boolean;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
+        /** StationSitesPage */
+        StationSitesPage: {
+            /** Station Id */
+            station_id: number;
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["StationSite"][];
+        };
+        /** StationsPage */
+        StationsPage: {
+            rules: components["schemas"]["Pse100"];
+            /** Profile */
+            profile: string;
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["StationRow"][];
+        };
         /** StepOut */
         StepOut: {
             /** Parcel */
@@ -2516,6 +2733,17 @@ export interface components {
             kind: "odpada" | "wymaga_wyjasnien" | "warto";
             /** Text Pl */
             text_pl: string;
+        };
+        /** Verdicts */
+        Verdicts: {
+            /** Green */
+            green: number;
+            /** Yellow */
+            yellow: number;
+            /** Red */
+            red: number;
+            /** Manual */
+            manual: number;
         };
         /** WatchState */
         WatchState: {
@@ -3602,6 +3830,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamMember"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stations_api_stations_get: {
+        parameters: {
+            query?: {
+                /** @description Default: `pse100.max_km` */
+                max_km?: number | null;
+                /** @description Default: `pse100.min_mw` */
+                min_mw?: number | null;
+                profile?: "built" | "container";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationsPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    station_sites_api_stations__station_id__sites_get: {
+        parameters: {
+            query?: {
+                /** @description Default: `pse100.max_km` */
+                max_km?: number | null;
+                /** @description Default: `pse100.min_mw` */
+                min_mw?: number | null;
+                profile?: "built" | "container";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                station_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationSitesPage"];
                 };
             };
             /** @description Validation Error */

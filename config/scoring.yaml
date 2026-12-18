@@ -206,3 +206,19 @@ rtb:
   forest_yellow_pct: 10         # environment: more forest than this is yellow (the hard filter excludes above 30%)
   soil_iii_yellow_pct: 30
   residential_yellow_m: 400   # TAK Partners: 150-400 m is conditional (noise screens); was 300
+
+# "PSE 100+" beta view (/stacje, PLAN.md E1-E4): the rules of Aleksander's instruction of 16.12.2026, which waits for
+# Przemysław Pidek's acceptance. Shown on the page; change them here when the final text arrives. Not scoring.
+pse100:
+  verified: false
+  max_km: 20                    # only PSE 220/400 kV stations within this distance count
+  min_mw: 100                   # the mode applies from this connection power (estimated_mw of the site)
+  voltage_110_qualifies: false  # 110 kV alone does not qualify
+  published_capacity_required: false   # PSE publishes nothing for loads: a missing figure does not exclude a station
+  min_lines: 2                  # independent 220/400 kV lines entering the station (OSM, estimated)
+  line_min_voltage_kv: 220
+  line_end_within_m: 300        # a line enters a station when one of its ends is this close to it
+  years_to_power: [3, 4]        # connection takes at least this long, DSO and PSE alike
+  station_classes: [operator_gpz]   # customer and generator switchyards are not PSE stations
+  best_sites: 5
+  ranking: [qualifying_ha, lines, best_score]

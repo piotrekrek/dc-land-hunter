@@ -2,6 +2,7 @@ import {
   Activity,
   Map,
   MapPinned,
+  RadioTower,
   Search,
   Settings,
   Sparkles,
@@ -22,6 +23,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Mapa i lista", icon: Map },
   { to: "/kolejka", label: "Kolejka", icon: MapPinned },
+  { to: "/stacje", label: "Stacje PSE (beta)", icon: RadioTower },
   { to: "/sprawdz-dzialke", label: "Sprawdź działkę", icon: Search },
   { to: "/claude", label: "Claude", icon: Sparkles },
   { to: "/ustawienia", label: "Ustawienia", icon: Settings, iconOnly: true },

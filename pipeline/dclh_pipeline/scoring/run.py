@@ -18,6 +18,7 @@ from shapely import wkb
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from dclh_pipeline import station_link
 from dclh_pipeline.config import AreaZone, ProfilesConfig, ScoringConfig, Target, load_profiles
 from dclh_pipeline.model.features import SiteLayers, build_site_features
 from dclh_pipeline.model.sites import Site
@@ -170,4 +171,5 @@ def write_sites(
     session.execute(text("DELETE FROM sites WHERE powiat = :powiat"), {"powiat": powiat})
     if rows:
         session.execute(_INSERT, rows)
+        station_link.link_powiat(session, powiat)
     return len(scored)

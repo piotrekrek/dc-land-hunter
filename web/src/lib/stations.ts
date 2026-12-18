@@ -1,0 +1,50 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { api, unwrap, type Pse100Rules } from "@/api/client";
+import { formatKm, formatMW, formatNumber } from "@/lib/format";
+
+/** Every station with a site in range, best first (the rules come from `pse100` in the scoring config). */
+export function useStations() {
+  return useQuery({ queryKey: ["stations"], queryFn: () => unwrap(api.GET("/api/stations")) });
+}
+
+/** The sites of one station, nearest first; fetched when its row is opened. */
+export function useStationSites(stationId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["stations", stationId, "sites"],
+    enabled,
+    queryFn: () => unwrap(api.GET("/api/stations/{station_id}/sites", { params: { path: { station_id: stationId } } })),
+  });
+}
+
+const RANKING_LABEL: Record<Pse100Rules["ranking"][number], string> = {
+  qualifying_ha: "teren w zasięgu",
+  lines: "liczba linii 220/400 kV",
+  best_score: "punktacja najlepszej działki",
+};
+
+const STATION_CLASS_LABEL: Record<Pse100Rules["station_classes"][number], string> = {
+  operator_gpz: "stacje operatorskie (PSE)",
+  customer: "rozdzielnie odbiorców",
+  generator: "rozdzielnie wytwórców",
+  unknown: "stacje o nieznanej przynależności",
+};
+
+/** The rules of the mode as sentences, each read from the config the API sends (nothing is hard-coded here). */
+export function ruleLines(rules: Omit<Pse100Rules, "years_to_power"> & { years_to_power: readonly number[] }): string[] {
+  const [yearsFrom = 0, yearsTo = 0] = rules.years_to_power;
+  return [
+    `Zasięg: tylko stacje 220/400 kV w promieniu ${formatKm(rules.max_km)} od działki.`,
+    `Moc: tryb dotyczy działek o szacowanej mocy od ${formatMW(rules.min_mw)}.`,
+    rules.voltage_110_qualifies
+      ? "Sieć 110 kV też się liczy."
+      : "Sama sieć 110 kV nie kwalifikuje.",
+    rules.published_capacity_required
+      ? "Stacja musi mieć opublikowaną wolną moc."
+      : "Brak opublikowanej mocy nie wyklucza stacji (PSE nie publikuje jej dla odbiorów).",
+    `Linie: co najmniej ${formatNumber(rules.min_lines, 0)} niezależne linie ${formatNumber(rules.line_min_voltage_kv, 0)} kV i wyżej wchodzące do stacji (dane OSM, szacunek: do weryfikacji).`,
+    `Czas: przyłączenie trwa co najmniej ${formatNumber(yearsFrom, 0)}–${formatNumber(yearsTo, 0)} lata, w sieci PSE i OSD.`,
+    `Liczą się: ${rules.station_classes.map((c) => STATION_CLASS_LABEL[c]).join(", ")}.`,
+    `Kolejność stacji: ${rules.ranking.map((k) => RANKING_LABEL[k]).join(", potem ")}.`,
+  ];
+}

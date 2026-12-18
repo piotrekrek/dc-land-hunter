@@ -19,6 +19,7 @@ import { PolaczClaudePage } from "@/pages/PolaczClaudePage";
 import { PowiatyPage } from "@/pages/PowiatyPage";
 import { RtbPage } from "@/pages/RtbPage";
 import { SettingsPage } from "@/pages/SettingsPage";
+import { StacjePage } from "@/pages/StacjePage";
 import { SprawdzDzialkePage } from "@/pages/SprawdzDzialkePage";
 import { SiteCardPage } from "@/pages/SiteCardPage";
 
@@ -91,6 +92,7 @@ export function AppRoutes() {
         />
         <Route path="lokalizacje/:siteId" element={<SiteCardPage />} />
         <Route path="kolejka" element={<PowiatyPage />} />
+        <Route path="stacje" element={<StacjePage />} />
         <Route path="claude" element={<ClaudePage />} />
         <Route path="powiaty" element={<Navigate to="/kolejka" replace />} />
         <Route path="zrodla" element={<Navigate to="/ustawienia" replace />} />

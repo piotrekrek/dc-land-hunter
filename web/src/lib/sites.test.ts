@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_FILTERS, countActiveFilters, describeFilters, isDefaultFilters, parseFilters, parseNodeKm, placeLine, toParams, uniqueBySiteId } from "./sites";
+import { DEFAULT_FILTERS, countActiveFilters, describeFilters, focusFromParams, isDefaultFilters, parseFilters, parseNodeKm, placeLine, toParams, uniqueBySiteId } from "./sites";
 
 describe("countActiveFilters", () => {
   it("counts only the filters hidden in the panel, not sort or profile", () => {
@@ -136,5 +136,15 @@ describe("profile filters", () => {
     expect(describeFilters({ ...DEFAULT_FILTERS, profile: "built", hideRed: true })).toBe(
       "Filtry: od 60 MW, profil budowane, bez odrzuconych",
     );
+  });
+});
+
+describe("focusFromParams", () => {
+  it("reads a point from the link and ignores a missing or invalid one", () => {
+    expect(focusFromParams(new URLSearchParams("lat=52.2&lon=20.8&zoom=9&site=s1"))).toEqual({ siteId: "s1", lat: 52.2, lon: 20.8, zoom: 9 });
+    expect(focusFromParams(new URLSearchParams("lat=52.2&lon=20.8"))?.zoom).toBeUndefined();
+    expect(focusFromParams(new URLSearchParams("lat=52.2"))).toBeNull();
+    expect(focusFromParams(new URLSearchParams("lat=abc&lon=20.8"))).toBeNull();
+    expect(focusFromParams(new URLSearchParams(""))).toBeNull();
   });
 });
