@@ -18,9 +18,12 @@ from sqlalchemy.orm import Session
 from dclh_api.deps import db_session
 from dclh_api.pagination import CursorError, decode_cursor, encode_cursor
 from dclh_api.prices import site_prices
+from dclh_api.routers.feedback import build_snapshot, insert_feedback, list_for_site, open_summary
 from dclh_api.schemas import (
     AskingPriceBody,
     FactOut,
+    FeedbackBody,
+    FeedbackOut,
     GridBadgeLabel,
     PowerEvidenceBody,
     PowerEvidenceOut,
@@ -341,6 +344,7 @@ def get_site(
             .first()
         )
         detail.power_evidence = load_power_evidence(session, site_id)
+        detail.feedback_open, detail.feedback_top_reason = open_summary(session, site_id)  # type: ignore[assignment]
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
     detail.watched = watched
@@ -544,6 +548,30 @@ def delete_power_evidence(site_id: str, session: Annotated[Session, Depends(db_s
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
     return Response(status_code=204)
+
+
+@router.get("/sites/{site_id}/feedback", response_model=list[FeedbackOut])
+def get_site_feedback(
+    site_id: str,
+    session: Annotated[Session, Depends(db_session)],
+    user: Annotated[UserRow, Depends(current_user)],
+) -> list[FeedbackOut]:
+    """Every report of this site, newest first; also for a site that has since left the list."""
+    return list_for_site(session, site_id, user)
+
+
+@router.post("/sites/{site_id}/feedback", response_model=FeedbackOut, status_code=201)
+def post_site_feedback(
+    site_id: str,
+    body: FeedbackBody,
+    session: Annotated[Session, Depends(db_session)],
+    user: Annotated[UserRow, Depends(current_user)],
+) -> FeedbackOut:
+    """A team member says the search got this site wrong. Stores the site as seen now; changes no score."""
+    row = _site_row(session, site_id)
+    if row is None:
+        raise HTTPException(404, "Nie ma takiej lokalizacji.")
+    return insert_feedback(session, site_id, body.reason, body.comment, build_snapshot(row), user)
 
 
 def _site_row(session: Session, site_id: str) -> RowMapping | None:

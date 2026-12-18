@@ -475,6 +475,12 @@ To see what takes the space: `df -h /`, `docker system df`, `du -sh data/raw/*`,
 is always safe (searches download again); `data/raw` holds the evidence behind stored sites, so do not delete it (with R2 on, the bucket is the full copy and
 `data/raw` is the cache, but still never delete the manifests there).
 
+## Site feedback ("Zgłoś błąd")
+
+Reports are in Ustawienia → "Zgłoszenia błędów" (button "Eksportuj CSV", UTF-8 with BOM, `;` separator, opens in Excel).
+From the shell: `docker exec dclh-db-1 psql -U dclh -d dclh -c "SELECT reason, status, count(*) FROM site_feedback GROUP BY 1, 2"`.
+The free text is personal data: delete a report from the card (author or admin) or with `DELETE FROM site_feedback WHERE id = ...`.
+
 ## Database backups
 
 `scripts/backup_db.sh` dumps the database (pg_dump custom format, about 710 MB in December 2026) to

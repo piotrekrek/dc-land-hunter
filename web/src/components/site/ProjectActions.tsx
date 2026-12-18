@@ -1,16 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, FolderPlus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { api, unwrap } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import type { SiteDetail } from "@/lib/sites";
 import { STAGES, type ProjectStage } from "@/lib/stages";
 
-type Props = Pick<SiteDetail, "site_id" | "watched" | "stage" | "project_note">;
+type Props = Pick<SiteDetail, "site_id" | "watched" | "stage" | "project_note"> & { children?: ReactNode };
 
 /** Watch, add to the pipeline, pick the stage, and keep the owner note (personal data: brief 9.6). */
-export function ProjectActions({ site_id, watched = false, stage = null, project_note = null }: Props) {
+export function ProjectActions({ site_id, watched = false, stage = null, project_note = null, children }: Props) {
   const client = useQueryClient();
   const path = { params: { path: { site_id } } };
   const refresh = () => client.invalidateQueries({ queryKey: ["site", site_id] });
@@ -63,6 +63,7 @@ export function ProjectActions({ site_id, watched = false, stage = null, project
             </select>
           </label>
         )}
+        {children}
       </div>
       {failed && (
         <p role="alert" className="mt-2 text-sm text-bad">

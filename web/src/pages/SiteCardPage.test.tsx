@@ -83,6 +83,7 @@ const detail: SiteDetail = {
   map: { origin_2180: [640000, 490000], bbox_m: [-100, -100, 100, 100], parcel: [[[-50, -40], [50, -40], [50, 40], [-50, 40]]] },
   watched: false,
   power_evidence: { level: "rumour", recorded: false },
+  feedback_open: 0,
 };
 
 afterEach(() => vi.restoreAllMocks());
@@ -95,6 +96,20 @@ describe("SiteCardPage", () => {
     expect(it_).toHaveTextContent("Szacowana moc IT: 48 MW (PUE 1,25)");
     expect(within(it_).getByText("Szacunek")).toBeInTheDocument();
     expect(screen.getByTestId("project-mw")).toHaveTextContent(/^60\sMW$/);
+  });
+
+  it("warns with the most frequent open reason, and offers Zgłoś błąd", async () => {
+    mockFetch({ "/api/sites/site-a": { ...detail, feedback_open: 2, feedback_top_reason: "built_up" } });
+    renderCard("/lokalizacje/site-a");
+    expect(await screen.findByText("Zgłoszono: teren zabudowany")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zgłoś błąd" })).toBeInTheDocument();
+  });
+
+  it("shows no warning badge when nothing is reported", async () => {
+    mockFetch({ "/api/sites/site-a": detail });
+    renderCard("/lokalizacje/site-a");
+    await screen.findByTestId("project-mw");
+    expect(screen.queryByText(/Zgłoszono:/)).not.toBeInTheDocument();
   });
 
   it("names the weakest factor when there is one", async () => {

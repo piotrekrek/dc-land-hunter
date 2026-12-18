@@ -4,6 +4,7 @@ import { LoaderCircle, ServerCrash } from "lucide-react";
 import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
+import { FeedbackReview } from "@/components/feedback/FeedbackReview";
 import { EmptyState } from "@/components/EmptyState";
 import { PageScroll } from "@/components/PageScroll";
 import { Badge } from "@/components/ui/badge";
@@ -107,6 +108,7 @@ export function SettingsPage() {
             .
           </CardContent>
         </Card>
+        <FeedbackReview />
       </div>
       <SourcesSection />
     </PageScroll>
