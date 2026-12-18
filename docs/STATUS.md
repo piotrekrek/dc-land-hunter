@@ -1,5 +1,32 @@
 # Status
 
+## PSE 100+ beta: station-first view "Stacje PSE (beta)" (18.12.2026, PLAN.md E1-E4)
+
+- **What:** a separate tab `/stacje` ranks PSE 220/400 kV stations by the land near them and expands each to its sites
+  (nearest first, links to the card and to the map). The block "Założenia trybu PSE 100+" lists every rule from the
+  `pse100` block of `config/scoring.yaml` (`verified: false`): 20 km, 100 MW, 110 kV does not qualify, no published
+  capacity is no exclusion, two lines, 3-4 years, which station classes count, ranking keys. Rules from Aleksander's
+  mail of 16.12; the instruction waits for Przemysław Pidek's acceptance, so the tab is marked beta.
+- **E1:** migration 0024 `sites.node_osm_id` (nearest `NODE_220_400` of station class `operator_gpz`, any distance) and
+  index. The search links the sites it writes (`station_link.link_powiat`); `dclh backfill-node-id [--write]` fills stored
+  sites in batches, no rescore. Customer and generator switchyards do not count (default of the plan).
+- **E2:** `GET /api/stations` (`max_km`, `min_mw`, `profile`, `limit`) and `GET /api/stations/{id}/sites`
+  (`dclh_api/stations.py`). A site counts under its nearest operator station when within `max_km` of it, not excluded,
+  and `estimated_mw >= min_mw`; "qualifying" also leaves out red verdicts of the profile (default `built`). Lines
+  entering a station: OSM ways of 220 kV and above with an end within 300 m (`estimated`).
+- **E4:** MCP `top_stations(max_km, min_mw, limit)`, same rows as the API.
+- **Tests:** `tests/unit/test_node_stations_db.py` (two stations plus a closer customer one; counts equal the site list
+  filtered by `max_node_km` for the same node; API/MCP parity), `StacjePage.test.tsx`, `focusFromParams`.
+- **Open points (E5 and the final instruction):**
+  - A site belongs to its nearest station only; a site within 20 km of two stations shows under one.
+  - Closed-switchyard, ODB and planned-PSE-station flags per station are not shown: those lists live in raw snapshot
+    files, not in the database the API reads.
+  - "Two independent lines" is a station attribute here (OSM, estimated, "do weryfikacji"); a double-circuit way counts once
+    in `lines` (circuits are returned too).
+  - The map link centres on the station (zoom 9); the 20 km ring is not drawn.
+  - The profile of the verdicts is fixed to `built` in the page; no switch yet.
+- **State:** see the deploy note below once shipped.
+
 ## Raw data and database dumps in Cloudflare R2 (18.12.2026)
 
 - **What:** the VPS disk (59 GB) is nearly full, so `data/raw` (about 15 GB) and the nightly dumps move to the private

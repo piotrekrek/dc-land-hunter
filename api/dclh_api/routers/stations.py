@@ -1,0 +1,105 @@
+"""`GET /api/stations`: the station-first view of the "PSE 100+" beta mode (PLAN.md E2)."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from dclh_api import stations
+from dclh_api.deps import db_session
+from dclh_api.security import current_user
+from dclh_pipeline.config import Pse100
+
+router = APIRouter(tags=["stations"], dependencies=[Depends(current_user)])
+
+
+class StationSite(BaseModel):
+    site_id: str
+    score: float
+    area_ha: float
+    estimated_mw: float
+    verdict: str | None
+    dist_km: float
+    qualifying: bool  # not rejected by the profile (verdict other than red)
+    lat: float
+    lon: float
+
+
+class Verdicts(BaseModel):
+    green: int
+    yellow: int
+    red: int
+    manual: int
+
+
+class StationRow(BaseModel):
+    station_id: int  # OSM id
+    name: str | None
+    operator: str | None
+    voltages_kv: list[int]
+    lat: float
+    lon: float
+    lines: int  # 220/400 kV lines ending at the station (OSM)
+    circuits: int
+    lines_confidence: str
+    two_lines: bool
+    capacity_note: str
+    sites: int
+    verdicts: Verdicts
+    qualifying_sites: int
+    qualifying_ha: float
+    nearest_km: float | None
+    best_score: float | None
+    best_sites: list[StationSite]
+
+
+class StationsPage(BaseModel):
+    rules: Pse100
+    profile: str
+    total: int
+    items: list[StationRow]
+
+
+class StationSitesPage(BaseModel):
+    station_id: int
+    total: int
+    items: list[StationSite]
+
+
+MaxKm = Annotated[float | None, Query(gt=0, le=200, description="Default: `pse100.max_km`")]
+MinMw = Annotated[float | None, Query(ge=0, description="Default: `pse100.min_mw`")]
+
+
+@router.get("/stations", response_model=StationsPage)
+def list_stations(
+    session: Annotated[Session, Depends(db_session)],
+    max_km: MaxKm = None,
+    min_mw: MinMw = None,
+    profile: stations.Profile = "built",
+    limit: Annotated[int, Query(ge=1, le=300)] = 100,
+) -> dict[str, Any]:
+    try:
+        return stations.top_stations(session, max_km=max_km, min_mw=min_mw, profile=profile, limit=limit)
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Baza danych jest niedostępna.") from exc
+
+
+@router.get("/stations/{station_id}/sites", response_model=StationSitesPage)
+def station_sites(
+    station_id: int,
+    session: Annotated[Session, Depends(db_session)],
+    max_km: MaxKm = None,
+    min_mw: MinMw = None,
+    profile: stations.Profile = "built",
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> dict[str, Any]:
+    try:
+        return stations.station_sites(
+            session, station_id, max_km=max_km, min_mw=min_mw, profile=profile, limit=limit
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Baza danych jest niedostępna.") from exc

@@ -1,16 +1,19 @@
 import { List, Map as MapIcon } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { MapView } from "@/components/map/MapView";
 import { SiteList } from "@/components/sites/SiteList";
 import { Button } from "@/components/ui/button";
-import { type MapFocus } from "@/lib/sites";
+import { focusFromParams, type MapFocus } from "@/lib/sites";
 import { cn } from "@/lib/utils";
 
 /** "Mapa i lista": ranked list on the left, map on the right; a list/map toggle on phones. */
 export function HomePage() {
-  const [mobileView, setMobileView] = useState<"list" | "map">("list");
-  const [focus, setFocus] = useState<MapFocus | null>(null);
+  // A link from "Stacje PSE" opens the map on a point: ?lat=..&lon=..&zoom=..&site=..
+  const [params] = useSearchParams();
+  const [focus, setFocus] = useState<MapFocus | null>(() => focusFromParams(params));
+  const [mobileView, setMobileView] = useState<"list" | "map">(focus ? "map" : "list");
   // The pointer is on a list row or on a site on the map; both sides outline that site.
   const [hover, setHover] = useState<MapFocus | null>(null);
   const [searchInView, setSearchInView] = useState(false);

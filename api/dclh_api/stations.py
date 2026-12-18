@@ -1,0 +1,193 @@
+"""Stations of the "PSE 100+" beta view (PLAN.md E2): one row per PSE 220/400 kV station, with its sites.
+
+A site belongs to its nearest station (`sites.node_osm_id`, migration 0024), and counts when it lies within
+`max_km` of it, is not excluded and has `min_mw` or more of estimated land capacity. The rules come from
+`pse100` in `config/scoring.yaml`; the web page, the API and the MCP tool all read this module, so they agree.
+
+Lines entering a station come from OSM (`lines`), so their number is an estimate, never a fact.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from dclh_pipeline.config import Pse100, load_scoring
+
+Profile = Literal["built", "container"]
+VERDICTS = ("green", "yellow", "red", "manual")
+CAPACITY_NOTE = "brak danych o mocy (PSE nie publikuje dla odbiorów)"
+
+# A site is in range of its station within `max_km` (outline to the station point, EPSG:2180).
+# `profile` is a Literal, so the column name never comes from the query string.
+_IN_RANGE = """
+    SELECT s.node_osm_id AS station_id, s.site_id, s.score, s.area_ha, s.estimated_mw,
+           s.verdict_{profile} AS verdict, ST_Distance(s.geom, n.geom) / 1000.0 AS dist_km,
+           s.verdict_{profile} IS DISTINCT FROM 'red' AS qualifying,
+           ST_X(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lon,
+           ST_Y(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lat
+    FROM sites s
+    JOIN substations n ON n.osm_id = s.node_osm_id
+    WHERE s.kind = 'standard' AND NOT s.excluded AND s.estimated_mw >= :min_mw
+      AND n.cls = 'NODE_220_400' AND n.station_class = ANY(:classes)
+      AND ST_DWithin(s.geom, n.geom, :max_m){station}
+"""
+
+
+def _params(rules: Pse100, max_km: float, min_mw: float) -> dict[str, Any]:
+    return {"min_mw": min_mw, "max_m": max_km * 1000.0, "classes": list(rules.station_classes)}
+
+
+def _in_range(profile: Profile, station: bool = False) -> str:
+    return _IN_RANGE.format(profile=profile, station=" AND n.osm_id = :station_id" if station else "")
+
+
+_STATIONS = """
+    SELECT r.station_id, n.name, n.operator, n.voltages,
+           ST_X(ST_Transform(n.geom, 4326)) AS lon, ST_Y(ST_Transform(n.geom, 4326)) AS lat,
+           count(*) AS sites, count(*) FILTER (WHERE r.verdict = 'green') AS green,
+           count(*) FILTER (WHERE r.verdict = 'yellow') AS yellow,
+           count(*) FILTER (WHERE r.verdict = 'red') AS red,
+           count(*) FILTER (WHERE r.verdict IS NULL OR r.verdict NOT IN ('green', 'yellow', 'red')) AS manual,
+           count(*) FILTER (WHERE r.qualifying) AS qualifying_sites,
+           coalesce(sum(r.area_ha) FILTER (WHERE r.qualifying), 0) AS qualifying_ha,
+           min(r.dist_km) FILTER (WHERE r.qualifying) AS nearest_km,
+           max(r.score) FILTER (WHERE r.qualifying) AS best_score
+    FROM ({in_range}) r JOIN substations n ON n.osm_id = r.station_id
+    GROUP BY r.station_id, n.name, n.operator, n.voltages, n.geom
+"""
+
+# 220/400 kV lines (ways) with an end at the station. A line that passes through is two ways, so it
+# counts twice, which is right: two lines enter the station.
+_LINES = text(
+    """
+    SELECT n.osm_id AS station_id, count(l.osm_id) AS lines,
+           coalesce(sum(greatest(coalesce(l.circuits, 1), 1)), 0) AS circuits
+    FROM substations n
+    LEFT JOIN lines l ON l.voltage >= :min_v
+         AND (ST_DWithin(ST_StartPoint(l.geom), n.geom, :end_m)
+              OR ST_DWithin(ST_EndPoint(l.geom), n.geom, :end_m))
+    WHERE n.osm_id = ANY(:ids)
+    GROUP BY n.osm_id
+    """
+)
+
+_BEST = """
+    SELECT * FROM (
+        SELECT r.*, row_number() OVER (PARTITION BY r.station_id ORDER BY r.score DESC, r.site_id) AS rank
+        FROM ({in_range}) r WHERE r.qualifying
+    ) x WHERE x.rank <= :best
+    ORDER BY x.station_id, x.rank
+"""
+
+
+def _site(row: Any) -> dict[str, Any]:
+    return {
+        "site_id": row["site_id"],
+        "score": row["score"],
+        "area_ha": row["area_ha"],
+        "estimated_mw": row["estimated_mw"],
+        "verdict": row["verdict"],
+        "dist_km": round(row["dist_km"], 2),
+        "qualifying": row["qualifying"],
+        "lat": row["lat"],
+        "lon": row["lon"],
+    }
+
+
+def rules_view(rules: Pse100, max_km: float, min_mw: float) -> dict[str, Any]:
+    """The rules as the page shows them: the config plus the two values this call overrides."""
+    return {**rules.model_dump(), "max_km": max_km, "min_mw": min_mw}
+
+
+def top_stations(
+    session: Session,
+    *,
+    max_km: float | None = None,
+    min_mw: float | None = None,
+    profile: Profile = "built",
+    limit: int = 100,
+) -> dict[str, Any]:
+    """Stations with at least one site in range, best first by the configured ranking keys."""
+    rules = load_scoring().pse100
+    max_km = rules.max_km if max_km is None else max_km
+    min_mw = rules.min_mw if min_mw is None else min_mw
+    params = _params(rules, max_km, min_mw)
+    rows = [
+        dict(r)
+        for r in session.execute(text(_STATIONS.format(in_range=_in_range(profile))), params).mappings()
+    ]
+    ids = [r["station_id"] for r in rows]
+    lines = {
+        r["station_id"]: r
+        for r in session.execute(
+            _LINES,
+            {"ids": ids, "min_v": rules.line_min_voltage_kv * 1000, "end_m": rules.line_end_within_m},
+        ).mappings()
+    }
+    best: dict[int, list[dict[str, Any]]] = {}
+    for b in session.execute(
+        text(_BEST.format(in_range=_in_range(profile))), params | {"best": rules.best_sites}
+    ).mappings():
+        best.setdefault(b["station_id"], []).append(_site(b))
+    items: list[dict[str, Any]] = []
+    for r in rows:
+        n_lines = int(lines[r["station_id"]]["lines"])
+        items.append(
+            {
+                "station_id": r["station_id"],
+                "name": r["name"],
+                "operator": r["operator"],
+                "voltages_kv": sorted({round(v / 1000) for v in r["voltages"] or []}, reverse=True),
+                "lat": r["lat"],
+                "lon": r["lon"],
+                "lines": n_lines,
+                "circuits": int(lines[r["station_id"]]["circuits"]),
+                "lines_confidence": "estimated",
+                "two_lines": n_lines >= rules.min_lines,
+                "capacity_note": CAPACITY_NOTE,
+                "sites": r["sites"],
+                "verdicts": {v: r[v] for v in VERDICTS},
+                "qualifying_sites": r["qualifying_sites"],
+                "qualifying_ha": round(float(r["qualifying_ha"]), 1),
+                "nearest_km": None if r["nearest_km"] is None else round(r["nearest_km"], 2),
+                "best_score": r["best_score"],
+                "best_sites": best.get(r["station_id"], []),
+            }
+        )
+
+    # Each key is "bigger is better"; a missing best score sorts last.
+    def key(item: dict[str, Any]) -> tuple[list[float], int]:
+        best = -1.0 if item["best_score"] is None else float(item["best_score"])
+        value = {"qualifying_ha": item["qualifying_ha"], "lines": item["lines"], "best_score": best}
+        return [-float(value[k]) for k in rules.ranking], item["station_id"]
+
+    items.sort(key=key)
+    return {
+        "rules": rules_view(rules, max_km, min_mw),
+        "profile": profile,
+        "total": len(items),
+        "items": items[:limit],
+    }
+
+
+def station_sites(
+    session: Session,
+    station_id: int,
+    *,
+    max_km: float | None = None,
+    min_mw: float | None = None,
+    profile: Profile = "built",
+    limit: int = 200,
+) -> dict[str, Any]:
+    """The sites in range of one station, nearest first (red ones included, flagged `qualifying: false`)."""
+    rules = load_scoring().pse100
+    max_km = rules.max_km if max_km is None else max_km
+    min_mw = rules.min_mw if min_mw is None else min_mw
+    sql = f"SELECT * FROM ({_in_range(profile, station=True)}) r ORDER BY r.dist_km, r.site_id"
+    rows = list(
+        session.execute(text(sql), _params(rules, max_km, min_mw) | {"station_id": station_id}).mappings()
+    )
+    return {"station_id": station_id, "total": len(rows), "items": [_site(r) for r in rows[:limit]]}

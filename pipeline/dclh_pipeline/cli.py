@@ -554,6 +554,22 @@ def backfill_nature_cmd(
     )
 
 
+@app.command("backfill-node-id")
+def backfill_node_id_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the station ids (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many sites")] = None,
+) -> None:
+    """Fill `sites.node_osm_id` (nearest PSE 220/400 kV station) on stored sites that have none; no rescore.
+    Dry run by default; see `station_link.py`."""
+    from dclh_pipeline.station_link import backfill_node_ids
+
+    st = backfill_node_ids(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji bez stacji, "
+        f"z przypisaną stacją: {st.linked}"
+    )
+
+
 @app.command("backfill-rail")
 def backfill_rail_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,
