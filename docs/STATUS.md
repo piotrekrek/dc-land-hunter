@@ -21,7 +21,17 @@
   existing React duplicate-key warning on the card (`PowerEvidenceEditor` and `ConnectionCostCalculator` share
   `key={site.site_id}`, not from this change). Card regressions (watch, stage and note, power evidence, RTB link,
   connection cost) are covered by the existing vitest tests, not re-clicked in the browser.
-- **QA after deploy (production):** to be filled in after the deploy.
+- **QA after deploy (production):** deployed 18.12.2026 (about 14:20 Warsaw, no job
+  running, outside the search window). Baseline: `alembic current` 0024, health OK, 312,954 sites. Backup
+  `dclh-nightly-20261218-1415.dump` (933 MB, also in R2) taken first. After: `alembic current` 0025, health OK, all
+  containers up, no errors in the api, web, worker, scheduler, check-worker or migrate logs, `site_feedback` exists.
+  End-to-end on production against site-dd65f16738b8 (Włocławek), run inside the api container with the app's own
+  code and an admin user override (no browser login, as the QA has no team password): `Inne` without text gave 422,
+  a "TEST QA — usunąć" report gave 201 with a snapshot, the card showed `feedback_open` 1 and top reason `other`,
+  the list and the site list showed it, PATCH set `confirmed`, the CSV had the BOM, DELETE gave 204, and
+  `SELECT count(*) FROM site_feedback` is 0 again. **Not done:** the browser pass on production (login needed), and the
+  MCP `get_site` call through the connector (unreachable); the MCP tool runs the same `sites.get_site` that was
+  exercised above, and its tests passed in CI. Owner: please open one card on production in a browser and press "Zgłoś błąd" once.
 ## PSE 100+ beta: station-first view "Stacje PSE (beta)" (18.12.2026, PLAN.md E1-E4)
 
 - **What:** a separate tab `/stacje` ranks PSE 220/400 kV stations by the land near them and expands each to its sites
