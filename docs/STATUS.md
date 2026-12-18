@@ -15,7 +15,7 @@
   and `estimated_mw >= min_mw`; "qualifying" also leaves out red verdicts of the profile (default `built`). Lines
   entering a station: OSM ways of 220 kV and above with an end within 300 m (`estimated`).
 - **E4:** MCP `top_stations(max_km, min_mw, limit)`, same rows as the API.
-- **Tests:** `tests/unit/test_stations_db.py` (two stations plus a closer customer one; counts equal the site list
+- **Tests:** `tests/unit/test_node_stations_db.py` (two stations plus a closer customer one; counts equal the site list
   filtered by `max_node_km` for the same node; API/MCP parity), `StacjePage.test.tsx`, `focusFromParams`.
 - **Open points (E5 and the final instruction):**
   - A site belongs to its nearest station only; a site within 20 km of two stations shows under one.
