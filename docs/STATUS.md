@@ -11,7 +11,7 @@
   `scripts/backup_db.sh` uploads each dump to `backups/`.
 - **Tests:** `tests/unit/test_r2.py` (moto): write, read-through, LRU, never evicting unconfirmed objects, migration
   verify-before-delete. Not covered by tests: the real Cloudflare endpoint.
-- **State:** see the end of this section for what has been run on the VPS.
+- **State:** merged code only; on the VPS the migration (`dclh migrate-raw-to-r2`) has not been run yet and the lifecycle rule is not set.
 
 ## Existing buildings block a site: "teren zabudowany" (17.12.2026)
 
