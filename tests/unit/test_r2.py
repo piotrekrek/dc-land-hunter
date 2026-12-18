@@ -204,3 +204,16 @@ def test_migration_detects_a_corrupt_remote_copy(remote: RemoteStore, tmp_path: 
     assert (verified, errors, freed) == (1, [], size)  # re-uploaded, verified, then freed
     info = remote.head(key)
     assert info is not None and info.size == size and info.sha256 == hashlib.sha256(b"zip-0" * 50).hexdigest()
+
+
+def test_prune_keeps_the_newest_dumps(remote: RemoteStore) -> None:
+    for day in range(1, 6):
+        remote.put_bytes(f"backups/dclh-nightly-2026120{day}-0715.dump", b"x")
+    remote.put_bytes("egib/objects/aa/keep.bin", b"x")  # another folder is never touched
+    removed = remote.prune("backups/", keep=2)
+    assert removed == [f"backups/dclh-nightly-2026120{d}-0715.dump" for d in (3, 2, 1)]
+    assert _keys(remote) == {
+        "backups/dclh-nightly-20261205-0715.dump",
+        "backups/dclh-nightly-20261204-0715.dump",
+        "egib/objects/aa/keep.bin",
+    }
