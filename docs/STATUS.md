@@ -38,7 +38,11 @@
   `scripts/backup_db.sh` uploads each dump to `backups/`.
 - **Tests:** `tests/unit/test_r2.py` (moto): write, read-through, LRU, never evicting unconfirmed objects, migration
   verify-before-delete. Not covered by tests: the real Cloudflare endpoint.
-- **State:** merged code only; on the VPS the migration (`dclh migrate-raw-to-r2`) has not been run yet and the lifecycle rule is not set.
+- **State (18.12.2026):** deployed (#260, #262). The migration ran on the VPS: 117,676 objects (14.8 GB) verified in R2
+  (size + sha256), `data/raw` trimmed from 15 GB to 2.1 GB, free disk 6.8 GB → 18 GB. A first dump went to
+  `backups/` (940 MB, verified); read-through checked on prg, osm_power, isok, rcn and bdot10k. The bucket token cannot
+  set lifecycle rules, so retention is done by `dclh r2-put --keep-newest 30`. First trim was one head request at a
+  time (5 files/s); #262 made it parallel (120 files/s). Not yet seen: a full nightly search with R2 on.
 
 ## Existing buildings block a site: "teren zabudowany" (17.12.2026)
 
