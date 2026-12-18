@@ -2056,7 +2056,7 @@ CREATE INDEX site_feedback_status_ix ON site_feedback (status, created_at DESC);
   since left the list. `SiteDetail` gains `feedback_open: int` and `feedback_top_reason: str | null` for the badge.
 - `GET /api/feedback?status=&reason=&limit=&offset=` → the review table, joined with `users.email`.
   `GET /api/feedback.csv` → the same as CSV (UTF-8 with BOM for Excel, `;` separator).
-- `PATCH /api/feedback/{id}` `{status}` → admin only (`require_admin`), sets `resolved_at/by` for a final status.
+- `PATCH /api/feedback/{id}` `{status}` → admin only (`admin_user` in `security.py`), sets `resolved_at/by` for a final status.
 - `DELETE /api/feedback/{id}` → the author or an admin; 403 otherwise; 204, idempotent on a missing row.
 - Regenerate `api/openapi.json` and `web/src/api/schema.d.ts`.
 
