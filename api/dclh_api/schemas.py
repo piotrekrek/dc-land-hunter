@@ -52,6 +52,10 @@ ProjectStage = Literal["new", "watching", "analysis", "owner_contact", "negotiat
 PowerEvidenceLevel = Literal[
     "rumour", "informal_opinion", "application_filed", "conditions_issued", "agreement_signed"
 ]
+FeedbackReason = Literal[
+    "built_up", "land_use", "zoning", "grid", "parcels", "restriction", "unavailable", "other"
+]
+FeedbackStatus = Literal["new", "confirmed", "rejected", "fixed"]
 GridBadgeLabel = Literal["Opublikowana moc", "Bliskość sieci", "Brak danych"]
 
 
@@ -225,6 +229,46 @@ class SiteDetail(SiteSummary):
     stage: ProjectStage | None = None
     project_note: str | None = None
     power_evidence: PowerEvidenceOut = PowerEvidenceOut()
+    # Open ("new") problem reports and the most frequent reason among them, for the card's warning badge.
+    feedback_open: int = 0
+    feedback_top_reason: FeedbackReason | None = None
+
+
+class FeedbackBody(BaseModel):
+    reason: FeedbackReason
+    comment: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _clean(self) -> FeedbackBody:
+        text = (self.comment or "").strip()
+        self.comment = text or None
+        if self.reason == "other" and self.comment is None:
+            raise ValueError("Przy powodzie „Inne” opis jest wymagany.")
+        return self
+
+
+class FeedbackStatusBody(BaseModel):
+    status: FeedbackStatus
+
+
+class FeedbackOut(BaseModel):
+    id: int
+    site_id: str
+    reason: FeedbackReason
+    comment: str | None = None
+    snapshot: dict[str, Any]
+    status: FeedbackStatus
+    created_at: datetime
+    created_by: int | None = None
+    author_email: str | None = None
+    resolved_at: datetime | None = None
+    # True for the author and for an admin: the card shows "Usuń" only then.
+    can_delete: bool = False
+
+
+class FeedbackPage(BaseModel):
+    items: list[FeedbackOut]
+    total: int
 
 
 class WatchState(BaseModel):

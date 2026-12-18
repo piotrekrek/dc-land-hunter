@@ -18,11 +18,14 @@ import { PriceComparables } from "@/components/site/PriceComparables";
 import { PowerEvidenceEditor } from "@/components/site/PowerEvidenceEditor";
 import { ProfileCards } from "@/components/site/ProfileCards";
 import { ProjectActions } from "@/components/site/ProjectActions";
+import { ReportProblem } from "@/components/site/ReportProblem";
+import { SiteFeedback } from "@/components/site/SiteFeedback";
 import { Protokol } from "@/components/site/Protokol";
 import { Ruler } from "@/components/site/Ruler";
 import { ToCheck } from "@/components/site/ToCheck";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatHa, formatMW, formatNumber, formatPercent } from "@/lib/format";
+import { reasonLabel } from "@/lib/feedback";
 import { CONFIDENCE_LABEL, placeLine, type SiteDetail } from "@/lib/sites";
 
 function SiteCard({ site }: { site: SiteDetail }) {
@@ -104,11 +107,17 @@ function SiteCard({ site }: { site: SiteDetail }) {
             {site.excluded && <Badge variant="bad">Wykluczona</Badge>}
             {site.large_campus && <Badge variant="accent">Duży kampus: wymaga węzła 220/400 kV</Badge>}
             {site.split_suggested && <Badge variant="warn">Duży teren: rozważ podział</Badge>}
+            {site.feedback_top_reason && (
+              <Badge variant="warn">Zgłoszono: {reasonLabel(site.feedback_top_reason).toLowerCase()}</Badge>
+            )}
             {site.flags.map((f) => (
               <Badge key={f}>{f}</Badge>
             ))}
           </div>
-          <ProjectActions site_id={site.site_id} watched={site.watched} stage={site.stage} project_note={site.project_note} />
+          <ProjectActions site_id={site.site_id} watched={site.watched} stage={site.stage} project_note={site.project_note}>
+            <ReportProblem siteId={site.site_id} />
+          </ProjectActions>
+          <SiteFeedback key={`feedback-${site.site_id}`} siteId={site.site_id} />
         </div>
       </div>
 

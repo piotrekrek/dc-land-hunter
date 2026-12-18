@@ -276,6 +276,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/{site_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Site Feedback
+         * @description Every report of this site, newest first; also for a site that has since left the list.
+         */
+        get: operations["get_site_feedback_api_sites__site_id__feedback_get"];
+        put?: never;
+        /**
+         * Post Site Feedback
+         * @description A team member says the search got this site wrong. Stores the site as seen now; changes no score.
+         */
+        post: operations["post_site_feedback_api_sites__site_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}/orthophoto": {
         parameters: {
             query?: never;
@@ -294,6 +318,64 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Feedback */
+        get: operations["list_feedback_api_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/feedback.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Feedback
+         * @description UTF-8 with a BOM and `;` as the separator, so Excel opens the Polish characters and columns right.
+         */
+        get: operations["export_feedback_api_feedback_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/feedback/{feedback_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Feedback
+         * @description Hard delete (the text may hold personal data). The author or an admin; idempotent on a missing row.
+         */
+        delete: operations["delete_feedback_api_feedback__feedback_id__delete"];
+        options?: never;
+        head?: never;
+        /** Set Feedback Status */
+        patch: operations["set_feedback_status_api_feedback__feedback_id__patch"];
         trace?: never;
     };
     "/api/sites/{site_id}/rtb": {
@@ -906,6 +988,13 @@ export interface components {
              *     }
              */
             power_evidence: components["schemas"]["PowerEvidenceOut"];
+            /**
+             * Feedback Open
+             * @default 0
+             */
+            feedback_open: number;
+            /** Feedback Top Reason */
+            feedback_top_reason?: ("built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other") | null;
             /** N */
             n: number;
             /** Check Id */
@@ -1205,6 +1294,70 @@ export interface components {
             failed_at: string | null;
             /** Error */
             error: string | null;
+        };
+        /** FeedbackBody */
+        FeedbackBody: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other";
+            /** Comment */
+            comment?: string | null;
+        };
+        /** FeedbackOut */
+        FeedbackOut: {
+            /** Id */
+            id: number;
+            /** Site Id */
+            site_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other";
+            /** Comment */
+            comment?: string | null;
+            /** Snapshot */
+            snapshot: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "confirmed" | "rejected" | "fixed";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by?: number | null;
+            /** Author Email */
+            author_email?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
+        };
+        /** FeedbackPage */
+        FeedbackPage: {
+            /** Items */
+            items: components["schemas"]["FeedbackOut"][];
+            /** Total */
+            total: number;
+        };
+        /** FeedbackStatusBody */
+        FeedbackStatusBody: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "confirmed" | "rejected" | "fixed";
         };
         /**
          * Grid60
@@ -2358,6 +2511,13 @@ export interface components {
              *     }
              */
             power_evidence: components["schemas"]["PowerEvidenceOut"];
+            /**
+             * Feedback Open
+             * @default 0
+             */
+            feedback_open: number;
+            /** Feedback Top Reason */
+            feedback_top_reason?: ("built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other") | null;
         };
         /**
          * SiteMapOut
@@ -3291,6 +3451,72 @@ export interface operations {
             };
         };
     };
+    get_site_feedback_api_sites__site_id__feedback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_site_feedback_api_sites__site_id__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_site_orthophoto_api_sites__site_id__orthophoto_get: {
         parameters: {
             query?: never;
@@ -3309,6 +3535,136 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_feedback_api_feedback_get: {
+        parameters: {
+            query?: {
+                status?: ("new" | "confirmed" | "rejected" | "fixed") | null;
+                reason?: ("built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other") | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_feedback_api_feedback_csv_get: {
+        parameters: {
+            query?: {
+                status?: ("new" | "confirmed" | "rejected" | "fixed") | null;
+                reason?: ("built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_feedback_api_feedback__feedback_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_feedback_status_api_feedback__feedback_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackStatusBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
                 };
             };
             /** @description Validation Error */

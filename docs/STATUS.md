@@ -1,5 +1,27 @@
 # Status
 
+## Site feedback: "Zgłoś błąd" on the site card (18.12.2026)
+
+- **What:** a team member reports from the card that the search got the site wrong (one of 8 reasons, optional text up
+  to 1000 characters; the text is required for "Inne"). A signal for us: it changes no score. Plan: PLAN.md, "Site
+  feedback". Owner's request 18.12.2026.
+- **Where:** migration `0025` (`site_feedback`, no FK to `sites`, a JSONB snapshot of the site at report time);
+  `api/dclh_api/routers/feedback.py` plus `GET/POST /api/sites/{id}/feedback` in `sites.py`; `SiteDetail.feedback_open` and
+  `feedback_top_reason`. Web: `ReportProblem` dialog, "Zgłoszenia (n)" block and a warn badge on the card; Ustawienia →
+  "Zgłoszenia błędów" (filters, admin status change, CSV with BOM and `;`). The text is personal data (brief 9.6): RODO
+  notice in the dialog, hard delete by the author or an admin, never sent outside.
+- **Tests:** `tests/unit/test_feedback_db.py` (18 DB tests: create, every 422, 404, 401, snapshot, delete rules, admin-only
+  PATCH, filters, CSV); vitest for the dialog, the card block and the review table.
+- **QA before deploy (on the branch):** ruff, mypy, pytest with a throwaway PostGIS
+  (1882 passed after merging main, 8 skipped for missing `osmium`), pnpm lint, typecheck and vitest (415) all green; migration 0025
+  up, down, up clean. Browser walk-through with Playwright (Chromium headless; the Chrome extension was unreachable)
+  against a local API + Vite on a throwaway database, at 1280 px and 390 px: dialog, "Inne" blocked without text, send,
+  confirmation, block and badge, Ustawienia table, status change, filter, CSV download (BOM, `;`, Polish characters),
+  author deletes: all passed, no horizontal overflow. Console: only the expected 401 of the session check and an
+  existing React duplicate-key warning on the card (`PowerEvidenceEditor` and `ConnectionCostCalculator` share
+  `key={site.site_id}`, not from this change). Card regressions (watch, stage and note, power evidence, RTB link,
+  connection cost) are covered by the existing vitest tests, not re-clicked in the browser.
+- **QA after deploy (production):** to be filled in after the deploy.
 ## PSE 100+ beta: station-first view "Stacje PSE (beta)" (18.12.2026, PLAN.md E1-E4)
 
 - **What:** a separate tab `/stacje` ranks PSE 220/400 kV stations by the land near them and expands each to its sites
