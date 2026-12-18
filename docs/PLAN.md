@@ -1894,3 +1894,84 @@ Steps: 1. code and tests (one PR), 2. deploy in the day window, run the migratio
 first uploaded dump, 4. lifecycle rule. Risks: R2 outage during a search (the search fails on a missing object; uploads
 fail soft and keep the file), first night after migration downloads big BDOT10k zips again (cache 2 GB), R2 token
 cannot set lifecycle rules (dashboard fallback documented).
+
+## PSE 100+ mode: a station-first view (draft of 18.12.2026; waits for the accepted instruction)
+
+Status: **plan only, nothing to build yet.** Aleksander's mail of 16.12 ("DC Hunter: tryb PSE 100+ – instrukcja do
+akceptacji") asks to implement only after Przemysław Pidek accepts the rules; Aleksander then sends a final version
+and expects a feedback report. The instruction itself (a claude.ai artifact) was not readable from here, so the
+items below follow the rules quoted in the mail and must be checked against the final text before building.
+
+Rules from the mail:
+
+- From 100 MW, only PSE 220/400 kV stations within **20 km** of the site count; 110 kV alone does not qualify.
+- No published capacity at a station does **not** exclude it (PSE publishes nothing for loads).
+- Two independent supply lines are required.
+- Connection takes at least 3–4 years, for DSO and PSE alike.
+
+Why a station-first view and not just a filter: the filter already exists (`max_node_km`, C2), and 20 km is wide.
+On production (18.12.2026) 62 544 of 118 013 sites of 10 ha or more lie within 20 km of a 220/400 kV node (53%).
+Narrowing the search to the 20 km rings would halve the list, not make it readable. PSE allocates capacity per
+station, so the team decides on a station first and a plot second: the view should rank **stations** and show the
+best plots under each. Searching everything costs little (the nightly search already covers it), so the search
+itself stays as it is.
+
+Data we have:
+
+- `substations` with `cls = 'NODE_220_400'`: 144 nodes in Poland, 116 tagged as PSE, 101 inside the AOI;
+  `station_class` operator_gpz 113, customer 14, generator 7, unknown 10. 61 operator nodes have a site of 10 ha or
+  more within 20 km today (the number grows with search coverage).
+- Per station already in features: closed PSE switchyard (`closed_switchyard_nearby`), PSE ODB entries
+  (`dist_pse_odb_km`), planned PSE load stations (`pse_avail`), RES nearby (D6 idea).
+- `lines` has the voltage and `circuits` of each line, so the number of 220/400 kV lines entering a station can be
+  counted (OSM, confidence `estimated`).
+- `sites.dist_node_km` holds the distance, but not **which** node is nearest.
+
+### E1 (S): nearest station per site
+
+- Migration: `sites.node_osm_id` (nearest `NODE_220_400` of station class operator_gpz, any distance) next to the
+  existing `dist_node_km`; index on `node_osm_id`. The search writes it; a one-off backfill uses a KNN (`<->`) lookup
+  per site in batches, like the C2 backfill.
+- Open point: whether customer and generator switchyards (21 nodes) count as PSE stations. Default: no.
+- Done when: every `standard` site with `dist_node_km` has `node_osm_id`, and a unit test covers two stations at
+  different distances.
+
+### E2 (M): stations API
+
+- `GET /api/stations?max_km=20&min_mw=100&profile=…`: one row per station with name, voltages, operator, distance
+  rules, number of 220/400 kV lines entering it (from `lines`, `estimated`), closed switchyard flag, ODB entries
+  nearby, planned PSE station flag, and per station: number of sites in range by verdict, total land of qualifying
+  sites, the best N sites (score, area, MW, distance, verdict).
+- Ranking (configurable in `scoring.yaml`, `verified: false`): qualifying land in range, then lines entering the
+  station (two or more), then the best site's score. A station without published capacity is not penalised; the row
+  says "brak danych o mocy (PSE nie publikuje dla odbiorów)".
+- Done when: API counts per station equal the site list filtered by `max_node_km` and the same node (test).
+
+### E3 (M): web page "Stacje PSE"
+
+- New route `/stacje`, nav label "Stacje PSE". A table of stations (name, odległość do najbliższej dobrej działki,
+  liczba działek ≥ 100 MW w promieniu 20 km, linie 220/400 kV, uwagi) that expands to the site list sorted by
+  distance from the station; links to the site card and to the map centred on the station with the 20 km ring.
+- Fixed notes on the page: "110 kV nie wystarcza w tym trybie", "brak opublikowanej mocy nie wyklucza stacji",
+  "przyłączenie: co najmniej 3–4 lata".
+- Done when: page tests cover an empty state and a station with sites; Polish formatting via `web/src/lib/format.ts`.
+
+### E4 (S): MCP `stations`
+
+- Same rows as E2 for Claude (`top_stations(max_km, min_mw, limit)`), so "które stacje PSE warto sprawdzić?" has an
+  answer outside the web. Parity test with the API.
+
+### E5 (S, with the final instruction): mode rules
+
+- "Two independent lines": decide with the instruction whether this is a station attribute (two or more 220/400 kV
+  lines entering it) or a site attribute (two stations within range, D5). Default: station attribute, shown as
+  "do weryfikacji" because OSM line data is `estimated`.
+- Relation to D2 ("Kampus PSE 200–300 MW", node within 15 km): this mode likely replaces D2 as the third profile
+  with `min_mw` 100 and `max_node_km` 20. The expert's 10–15 km (C2) is a sort hint inside the 20 km, not a cut.
+- Time to power: show "najwcześniej za 3–4 lata" in this mode (aligns with D1/D3).
+
+### Order and report
+
+E1 → E2 → E3 and E4 in parallel → E5 once the instruction is final. No production rescore is needed for E1–E4
+(new column and backfill only; backup before the migration). After shipping, send Aleksander the feedback report the
+instruction asks for: what was built, what differs from the instruction and why, station and site counts.
