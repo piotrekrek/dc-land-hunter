@@ -289,6 +289,24 @@ docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # af
 Each written row rewrites its `detail`, so batch it and vacuum between batches, as for `rescore-all`. Only sites
 whose stored distance differs are written, so a rerun continues where the last one stopped.
 
+## Existing buildings on stored sites (`backfill-buildings`)
+
+`built_up_pct` and `built_free_ha` (every BDOT10k building, any function) block a site that is already built on
+(`docs/SCORING.md`, profiles). A search fills them; for stored sites they come from the powiat BDOT10k zips already
+in the snapshot store. No score change and nothing in `site_history`, but the verdicts change, so `reprofile` follows.
+Outside the nightly window and with no job running:
+
+```bash
+docker exec dclh-api-1 dclh backfill-buildings                        # dry run: powiats, sites to write, zips missing
+scripts/backup_db.sh
+docker exec dclh-api-1 dclh backfill-buildings --write --limit 30000  # repeat until 0 written
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # after every batch
+docker exec dclh-api-1 dclh reprofile
+```
+
+A powiat listed as missing has stored sites but no zip on disk: its sites keep "Brak danych: zabudowy terenu" until
+its next search.
+
 ## Site snapshots (regression check around scoring changes)
 
 Two read-only commands; they never write to the database. Snapshot before and after a rescore, then diff:

@@ -496,6 +496,7 @@ class ProfileHard(_Model):
     forest_min_ha: float = Field(ge=0)
     mining_area_pct_over: float = Field(ge=0, le=100)
     heritage_register: bool
+    built_up_pct_over: float = Field(ge=0, le=100)  # share of the site under existing buildings that blocks
 
 
 class ProfileThresholds(_Model):

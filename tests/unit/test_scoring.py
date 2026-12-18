@@ -34,6 +34,7 @@ def full_features(**overrides: object) -> SiteFeatures:
         public_seller=F(True), protected_nature_pct=F(0.0), flood_10_or_1_pct=F(0.0), flood_0_2_pct=F(0.0),
         mining_area_pct=F(0.0), mining_terrain_pct=F(0.0), deposit_overlap_pct=F(0.0), forest_pct=F(0.0), soil_class_i_ii_pct=F(0.0),
         soil_class_iii_pct=F(0.0), on_heritage_register=F(False), residential_min_m=F(800.0), residential_clear_ha=F(20.0),
+        built_up_pct=F(0.0), built_free_ha=F(20.0),
         landscape_park_or_ochk=F(False), gas_pipeline_zone=F(False), airport_ols=F(False),
     )  # fmt: skip
     return replace(base, **overrides)  # type: ignore[arg-type]

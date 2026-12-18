@@ -13,6 +13,23 @@
   verify-before-delete. Not covered by tests: the real Cloudflare endpoint.
 - **State:** see the end of this section for what has been run on the VPS.
 
+## Existing buildings block a site: "teren zabudowany" (17.12.2026)
+
+- **Why:** two sites near Wrocław (site-95bad491aa77, Biskupice Podgórne, built "Warto"; site-fdced9c27877, Bielany
+  Wrocławskie, container "Warto") stand in working logistics parks. The app only read residential buildings, and
+  production MPZP (25/25 points) is exactly what an already built industrial park has.
+- **What:** BDOT10k `OT_BUBD_A`, every function (the same powiat zip as housing), feeds `built_up_pct` and
+  `built_free_ha` (`model/features.py`). Profiles: over 5% under buildings or too little free land is red,
+  any building caps at yellow with a satellite-photo check, a powered brownfield is only capped
+  (`docs/SCORING.md`). The parcel check reports the share; the RTB facts table lists both facts; the site card links
+  the Google Maps satellite photo.
+- **Stored sites:** `dclh backfill-buildings` (dry run, then `--write`) reads the zips on disk, then `dclh reprofile`.
+  Powiats without a zip on disk are listed; their next search fills the facts. Runbook: `docs/RUNBOOK.md`.
+- **Checked on live data (powiat 0223 zip, 76,521 buildings; site outline approximated by a disc of its area, as
+  the EGiB parcels were not at hand):** Bielany 75 ha site 32.6% built (26 buildings, mostly warehouses), red for both
+  profiles; Biskupice 11 ha site 6.8% (three industrial halls), 8.3 ha free: red for built, and with the threshold at
+  5% (owner, 17.12.2026; it was 10%) red for container too. The 20 m clearance is a desk choice.
+
 ## Housing distance aligned with TAK Partners: exclude under 150 m, penalty under 400 m (16.12.2026)
 
 - **What:** TAK Partners investor checklist v1.6 (15.12.2026): nearest home over 400 m meets, 150–400 m is

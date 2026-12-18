@@ -192,6 +192,55 @@ def test_missing_heritage_data_is_listed_but_does_not_cap_green(name: str) -> No
     assert "heritage" in keys(v.to_check)
 
 
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_a_site_mostly_under_buildings_is_red(name: str) -> None:
+    # A logistics park: 35% under halls. The free land would be enough for containers, the share is not.
+    v = verdict(name, built_up_pct=F(35.0), built_free_ha=F(3.0))
+    assert v.category is Category.RED
+    blocker = next(b for b in v.blockers if b.key == "built_up")
+    assert "35% pod budynkami" in blocker.text_pl and "3,0 ha" in blocker.text_pl
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_three_halls_on_seven_percent_of_the_site_are_red(name: str) -> None:
+    # Biskupice Podgórne (17.12.2026): 6.8% under three halls, 8.3 ha free. Over the 5% line for both profiles.
+    v = verdict(name, area_ha=F(11.0), built_up_pct=F(6.8), built_free_ha=F(8.3))
+    assert v.category is Category.RED and "built_up" in keys(v.blockers)
+
+
+def test_too_little_free_land_decides_between_profiles() -> None:
+    # 5% under buildings but spread out: only 4 ha in one piece clear of them. Enough for containers only.
+    assert verdict("built", built_up_pct=F(5.0), built_free_ha=F(4.0)).category is Category.RED
+    container = verdict("container", built_up_pct=F(5.0), built_free_ha=F(4.0))
+    assert container.category is Category.YELLOW
+    assert "built_up" in keys(container.to_check) and container.blockers == []
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_any_building_on_the_site_caps_green_and_asks_for_the_photo(name: str) -> None:
+    v = verdict(name, built_up_pct=F(0.4), built_free_ha=F(19.0))
+    assert v.category is Category.YELLOW
+    check = next(c for c in v.to_check if c.key == "built_up")
+    assert "<1% powierzchni" in check.text_pl and "zdjęciu satelitarnym" in check.text_pl
+    assert not check.blocking
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_a_powered_brownfield_keeps_its_old_halls_as_a_check(name: str) -> None:
+    # Old halls next to the plant's own 110 kV station may come down: the gold case is not thrown away.
+    v = verdict(name, built_up_pct=F(40.0), built_free_ha=F(2.0), powered_brownfield=F(True))
+    assert v.blockers == [] and v.category is Category.YELLOW
+    assert "Teren poprzemysłowy z zabudową" in next(c for c in v.to_check if c.key == "built_up").text_pl
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_missing_building_data_is_listed_but_does_not_cap_green(name: str) -> None:
+    # Sites stored before the facts existed: listed until the backfill, not all turned yellow at once.
+    v = verdict(name, built_up_pct=None, built_free_ha=None)
+    assert v.category is Category.GREEN
+    assert "built_up" in keys(v.to_check)
+
+
 def test_headroom_is_measured_against_the_60_mw_target() -> None:
     for name in ("built", "container"):
         low, half, full = (verdict(name, published_gpz_headroom_mw=F(mw)).score for mw in (10.0, 30.0, 60.0))

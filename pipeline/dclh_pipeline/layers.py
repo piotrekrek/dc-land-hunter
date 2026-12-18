@@ -143,6 +143,7 @@ class AreaLayers:
     flood_02: Layer | None = None
     mining: dict[str, Layer] | None = None
     housing: Layer | None = None
+    buildings: Layer | None = None  # every building, any function
     forest: Layer | None = None
     roads: Layer | None = None  # public roads (BDOT10k): lines
     zoning: tuple[ZoningLayer, ...] = ()
@@ -274,7 +275,7 @@ def load_area_layers(
 ) -> AreaLayers:
     """Download the area layers for `bbox`. BDOT10k is one zip per powiat; `clip` cuts its frames to a box.
 
-    Flood zones (`isok`, 1% and 0.2%), mining areas (`midas`), residential buildings and forest
+    Flood zones (`isok`, 1% and 0.2%), mining areas (`midas`), residential and all buildings and forest
     (`bdot10k`) and RU plans (`ru`: MPZP outlines and plan ogólny zones) are downloaded now. With
     `strict` a failed download raises: without them the flood, mining and housing filters would
     silently not apply and zoning would read "unknown".
@@ -283,7 +284,7 @@ def load_area_layers(
     for a place with no plan) instead of failing the search; `ru_budget.report()` says what happened.
     """
     reporter = reporter or NullReporter()
-    flood = flood_02 = housing = forest = roads = None
+    flood = flood_02 = housing = all_buildings = forest = roads = None
     mining: dict[str, Layer] | None = None
     zoning: tuple[ZoningLayer, ...] = ()
     plan_ogolny: PlanOgolnyLayer | None = None
@@ -329,17 +330,25 @@ def load_area_layers(
         # A box can't prove the axis order: the powiat's own buildings must lie in the powiat.
         if buildings.empty or not buildings.geometry.intersects(powiat_area).any():
             raise ValueError(f"BDOT10k: no residential building of powiat {teryt} lies inside it")
+        every_building = connector_b.parse_all_buildings(snapshot_b)
         trees = connector_b.parse_forest(snapshot_b)
         public_roads = connector_b.parse_roads(snapshot_b)
         if clip is not None:
             window = box(*clip)
             buildings = buildings[buildings.geometry.intersects(window)]
+            every_building = every_building[every_building.geometry.intersects(window)]
             trees = trees[trees.geometry.intersects(window)]
             # Roads are asked "how far is the nearest one", so they keep a wider margin than the other layers.
             public_roads = public_roads[public_roads.geometry.intersects(window.buffer(ROAD_MARGIN_M))]
         housing = Layer(
             source_id="bdot10k",
             index=GeomIndex(buildings.geometry),
+            as_of=snapshot_b.fetched_at,
+            confidence=Confidence.VERIFIED,
+        )
+        all_buildings = Layer(
+            source_id="bdot10k",
+            index=GeomIndex(every_building.geometry),
             as_of=snapshot_b.fetched_at,
             confidence=Confidence.VERIFIED,
         )
@@ -355,7 +364,7 @@ def load_area_layers(
             as_of=snapshot_b.fetched_at,
             confidence=Confidence.VERIFIED,
         )
-        done({"housing": housing, "forest": forest, "roads": roads})
+        done({"housing": housing, "buildings": all_buildings, "forest": forest, "roads": roads})
 
     with _step(reporter, STEP_ZONING, strict) as done:
         try:
@@ -375,6 +384,7 @@ def load_area_layers(
         flood_02=flood_02,
         mining=mining,
         housing=housing,
+        buildings=all_buildings,
         forest=forest,
         roads=roads,
         zoning=zoning,
@@ -482,6 +492,7 @@ def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer 
         plan_ogolny=area.plan_ogolny,
         plan_register=static.plan_register,
         residential=area.housing,
+        buildings=area.buildings,
         roads=area.roads,
         industrial=industrial,
         constraints=constraints,

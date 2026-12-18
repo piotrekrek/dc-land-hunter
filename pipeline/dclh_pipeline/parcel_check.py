@@ -110,7 +110,7 @@ STEP_LABELS_PL = {
     "neighbours": "Sąsiednie działki (EGiB)",
     "flood": "Strefy zalewowe",
     "mining": "Obszary górnicze",
-    "bdot10k": "Budynki mieszkalne i lasy (BDOT10k)",
+    "bdot10k": "Budynki i lasy (BDOT10k)",
     "zoning": "Plany miejscowe i plan ogólny (RU)",
     "kimpzp": "Plan miejscowy w punkcie działki (KIMPZP)",
     "kiug": "Gleby klasy III (KIUG)",
@@ -459,7 +459,8 @@ def _bdot_finding(geom: BaseGeometry, result: Any) -> str:
         if near is not None
         else "brak budynków mieszkalnych w okolicy"
     )
-    return f"{house.capitalize()}; las: {_pct(forest)} działki."
+    built = overlap_pct(geom, result["buildings"].index.intersecting(geom))
+    return f"{house.capitalize()}; las: {_pct(forest)} działki; pod budynkami: {_pct(built)} działki."
 
 
 def _zoning_finding(geom: BaseGeometry, result: Any) -> str:

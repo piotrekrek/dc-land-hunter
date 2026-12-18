@@ -43,7 +43,12 @@ def frame(geoms: list[Any], **columns: list[Any]) -> gpd.GeoDataFrame:
 
 
 def fake_connector(
-    parsed: Any = None, *, fail: str | None = None, forest: Any = None, roads: Any = None
+    parsed: Any = None,
+    *,
+    fail: str | None = None,
+    forest: Any = None,
+    roads: Any = None,
+    every_building: Any = None,
 ) -> type:
     class Connector:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -63,6 +68,9 @@ def fake_connector(
         def parse_roads(self, snapshot: object) -> Any:
             return roads if roads is not None else frame([])
 
+        def parse_all_buildings(self, snapshot: object) -> Any:
+            return every_building if every_building is not None else parsed
+
     return Connector
 
 
@@ -79,7 +87,10 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     roads = frame(
         [LineString([(4_000, 4_500), (4_800, 4_500)]), LineString([(9_000, 9_000), (9_500, 9_000)])]
     )
-    monkeypatch.setattr(layers, "Bdot10kConnector", fake_connector(houses, forest=trees, roads=roads))
+    halls = frame([box(4_600, 4_600, 4_700, 4_700), box(9_100, 9_100, 9_200, 9_200)])
+    monkeypatch.setattr(
+        layers, "Bdot10kConnector", fake_connector(houses, forest=trees, roads=roads, every_building=halls)
+    )
     monkeypatch.setattr(layers, "ru_zoning_layers", lambda *a, **k: ((), None))
     return monkeypatch
 
@@ -106,6 +117,7 @@ def test_every_step_is_reported_in_order_with_its_result(patched: pytest.MonkeyP
     assert all(e[2] for e in recorder.events if e[0] == "finish")
     assert set(recorder.results["flood"]) == {"flood_10_or_1", "flood_0_2"}
     assert area.flood is not None and area.housing is not None and area.forest is not None
+    assert area.buildings is not None and area.buildings.source_id == "bdot10k"
 
 
 def test_a_failed_layer_stays_missing_in_a_check_and_the_rest_still_load(patched: pytest.MonkeyPatch) -> None:
@@ -134,8 +146,10 @@ def test_buildings_outside_the_powiat_fail_the_housing_step(patched: pytest.Monk
 def test_clip_cuts_buildings_and_forest_to_the_window(patched: pytest.MonkeyPatch) -> None:
     area, _ = load(strict=False, clip=BBOX)
     assert area.housing is not None and len(area.housing.index) == 1  # the house at 9 km is cut away
+    assert area.buildings is not None and len(area.buildings.index) == 1  # so is the hall
     whole, _ = load(strict=False)
     assert whole.housing is not None and len(whole.housing.index) == 2
+    assert whole.buildings is not None and len(whole.buildings.index) == 2
 
 
 def static_stub() -> StaticLayers:

@@ -490,6 +490,30 @@ def backfill_airports_cmd(
     console.print(f"odległość do lotniska: przejrzano {seen} lokalizacji, zapisano {written}")
 
 
+@app.command("backfill-buildings")
+def backfill_buildings_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the facts (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Fill the built-up share and free land (BDOT10k, every building) on stored sites (no new search).
+
+    Reads the powiat zips already on disk; a powiat without one is listed and keeps "brak danych" until its
+    next search. No score change: run `dclh reprofile` afterwards so the verdicts read the new facts.
+    Dry run by default; see `backfill_buildings.py`.
+    """
+    from dclh_pipeline.backfill_buildings import backfill_buildings
+
+    st = backfill_buildings(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.powiats} powiatów, "
+        f"{st.seen} lokalizacji, do zapisu: {st.written}"
+    )
+    if st.missing:
+        console.print(f"[yellow]bez pliku BDOT10k na dysku: {', '.join(st.missing)}[/yellow]")
+    if write:
+        console.print("teraz uruchom: dclh reprofile")
+
+
 @app.command("rescore-all")
 def rescore_all_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the new scores (default: dry run)")] = False,

@@ -355,6 +355,7 @@ discovery = [
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
+    { name = "moto" },
     { name = "mypy" },
     { name = "pandas-stubs" },
     { name = "pytest" },
@@ -375,6 +376,7 @@ provides-extras = ["discovery"]
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6.112" },
+    { name = "moto", specifier = ">=5.0" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pandas-stubs" },
     { name = "pytest", specifier = ">=8.3" },
@@ -437,11 +439,6 @@ discovery = [
     { name = "playwright" },
 ]
 
-[package.dev-dependencies]
-dev = [
-    { name = "moto" },
-]
-
 [package.metadata]
 requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
@@ -467,9 +464,6 @@ requires-dist = [
     { name = "typer", specifier = ">=0.12" },
 ]
 provides-extras = ["discovery"]
-
-[package.metadata.requires-dev]
-dev = [{ name = "moto", specifier = ">=5.2.7" }]
 
 [[package]]
 name = "defusedxml"

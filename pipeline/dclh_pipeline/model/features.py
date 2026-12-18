@@ -654,6 +654,29 @@ def residential_clear_fact(
     return _fact(largest_ha, residential.source_id, residential.as_of, residential.confidence)
 
 
+# A new hall keeps this far from a building that stays (fire separation, a yard and a road around it).
+BUILDING_CLEARANCE_M = 20.0
+
+
+def built_up_facts(site: BaseGeometry, buildings: Layer | None) -> dict[str, Fact[float] | None]:
+    """How much of the site existing buildings already take (BDOT10k, every function, ruins left out).
+
+    `built_up_pct`: share of the site under building footprints (0-100). `built_free_ha`: hectares of the
+    largest connected part of the site at least `BUILDING_CLEARANCE_M` from every building, i.e. land a new
+    campus could use without demolishing anything. Yards, car parks and roads are not buildings, so a working
+    logistics park reads freer than it is: the profiles treat any real share as a reason to look at the photo.
+    """
+    if buildings is None:
+        return {"built_up_pct": None, "built_free_ha": None}
+    near = buildings.index.within_m(site, BUILDING_CLEARANCE_M)
+    pct = overlap_pct(site, near)
+    clear = site.difference(unary_union([g.buffer(BUILDING_CLEARANCE_M) for g in near])) if near else site
+    parts = getattr(clear, "geoms", [clear])
+    free_ha = max((p.area for p in parts), default=0.0) / 10_000
+    src, as_of, conf = buildings.source_id, buildings.as_of, buildings.confidence
+    return {"built_up_pct": _fact(pct, src, as_of, conf), "built_free_ha": _fact(free_ha, src, as_of, conf)}
+
+
 def published_headroom_fact(
     site: BaseGeometry, layer: GpzCapacityLayer, cfg: ScoringConfig
 ) -> Fact[float] | None:
@@ -740,6 +763,7 @@ class SiteLayers:
     plan_register: PlanRegister | None = None  # gminas with a plan ogólny in force (RU act list)
     industrial: Layer | None = None  # OSM / BDOT10k industrial and brownfield areas
     residential: Layer | None = None  # residential buildings
+    buildings: Layer | None = None  # every building, any function (BDOT10k)
     roads: Layer | None = None  # public roads (BDOT10k lines)
     constraints: dict[str, Layer] = field(default_factory=dict)
     capacity: GpzCapacityLayer | None = None  # DSO published capacity per matched GPZ
@@ -806,6 +830,7 @@ def build_site_features(
     features["residential_clear_ha"] = residential_clear_fact(
         site.geom, layers.residential, cfg.hard_filters["residential_within_m"].threshold_m or 150.0
     )
+    features.update(built_up_facts(site.geom, layers.buildings))
     features.update(constraint_facts(site.geom, layers.constraints))
     features.update(nature_distance_facts(site.geom, layers.nature))
     if site.site_id in layers.soil_iii:

@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 
 import { api, shouldRetry, unwrap } from "@/api/client";
 import { EmptyState } from "@/components/EmptyState";
-import { mapsUrl } from "@/components/map/popup";
+import { mapsUrl, satelliteUrl } from "@/components/map/popup";
 import { PageScroll } from "@/components/PageScroll";
 import { Sheet } from "@/components/check/Sheet";
 import { BackupGpz } from "@/components/site/BackupGpz";
@@ -67,6 +67,16 @@ function SiteCard({ site }: { site: SiteDetail }) {
             >
               Pokaż w Mapach Google
             </a>
+            {" · "}
+            <a
+              href={satelliteUrl(site.lon, site.lat)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              Zdjęcie satelitarne
+            </a>{" "}
+            <span className="text-muted-foreground">(czy teren nie jest już zabudowany)</span>
           </p>
           <p className="mt-1 text-sm">
             <Link

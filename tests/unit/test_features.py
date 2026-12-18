@@ -19,6 +19,7 @@ from dclh_pipeline.model.features import (
     ZoningLayer,
     build_grid_index,
     build_site_features,
+    built_up_facts,
     constraint_facts,
     grid_facts,
     overlap_pct,
@@ -338,6 +339,24 @@ def test_residential_clear_area_is_the_largest_part_far_enough_from_housing() ->
     far = residential_clear_fact(SITE, layer([box(700, 0, 710, 10)]), 100.0)
     assert far is not None and far.value == pytest.approx(25.0)
     assert residential_clear_fact(SITE, None, 100.0) is None
+
+
+def test_built_up_share_and_free_land_count_every_building_on_the_site() -> None:
+    # A 100 x 100 m hall (1 ha) in the middle of the 25 ha site, and a shed 500 m away that does not count.
+    hall = box(200, 200, 300, 300)
+    facts = built_up_facts(SITE, layer([hall, box(1_000, 0, 1_010, 10)], "bdot10k"))
+    pct, free = facts["built_up_pct"], facts["built_free_ha"]
+    assert pct is not None and pct.value == pytest.approx(4.0)
+    assert pct.source_id == "bdot10k"
+    # The hall plus 20 m around it (140 x 140 m with rounded corners) is taken; the rest is one piece.
+    assert free is not None and 23.0 < free.value < 25.0 - 1.0
+    # A row of halls across the site splits the free land; the larger strip is what is left to build on.
+    row = built_up_facts(SITE, layer([box(-10, 100, 510, 200)]))["built_free_ha"]
+    assert row is not None and row.value == pytest.approx(500 * (500 - 220) / 10_000)
+    empty = built_up_facts(SITE, layer([]))
+    assert empty["built_up_pct"] is not None and empty["built_up_pct"].value == 0.0
+    assert empty["built_free_ha"] is not None and empty["built_free_ha"].value == pytest.approx(25.0)
+    assert built_up_facts(SITE, None) == {"built_up_pct": None, "built_free_ha": None}
 
 
 # --- assembly -------------------------------------------------------------------------------------------------------
