@@ -558,6 +558,95 @@ def backfill_rail_cmd(
     )
 
 
+def _require_mirror() -> Any:
+    from dclh_pipeline.r2 import get_mirror
+
+    mirror = get_mirror()
+    if mirror is None:
+        console.print("[red]R2 nie jest skonfigurowane (cztery zmienne DCLH_R2_*)[/red]")
+        raise typer.Exit(3)
+    return mirror
+
+
+@app.command("migrate-raw-to-r2")
+def migrate_raw_to_r2_cmd(
+    workers: int = typer.Option(8, min=1, max=32, help="Parallel uploads."),
+    free: bool = typer.Option(
+        True, "--free/--keep", help="After verifying, trim the local cache to the cap."
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Only count what would be uploaded."),
+) -> None:
+    """Upload data/raw to R2, verify each object (size + sha256), then trim the local cache to its cap.
+
+    Safe to re-run: objects R2 already holds with the same size and hash are skipped. A local file is deleted
+    only if R2 reports the same size and hash for it. Not during a search.
+    """
+    from sqlalchemy import text
+
+    from dclh_pipeline.db import session_scope
+    from dclh_pipeline.r2 import iter_objects, migrate
+
+    mirror = _require_mirror()
+    with session_scope() as session:
+        running = session.execute(
+            text("SELECT count(*) FROM jobs WHERE kind = 'search' AND status = 'running'")
+        ).scalar_one()
+    if running:
+        console.print("[red]trwa wyszukiwanie; uruchom po jego zakończeniu[/red]")
+        raise typer.Exit(1)
+
+    root = get_settings().raw_dir
+    objects = sorted(iter_objects(root))
+    manifests = sorted(root.glob("*/manifest.jsonl"))
+    total_gb = sum(p.stat().st_size for p in objects) / 1024**3
+    console.print(f"{len(objects)} obiektów ({total_gb:.1f} GB) i {len(manifests)} manifestów w {root}")
+    if dry_run:
+        return
+
+    verified, errors, freed = migrate(mirror, root, workers, free=free)
+    if errors:
+        for line in errors[:20]:
+            console.print(f"[red]{line}[/red]")
+        console.print(f"[red]{len(errors)} obiektów nie zweryfikowano; nic nie usunięto[/red]")
+        raise typer.Exit(1)
+    console.print(f"zweryfikowano {verified} obiektów w R2 (rozmiar + sha256)")
+    if free:
+        console.print(
+            f"zwolniono {freed / 1024**3:.1f} GB (limit cache {mirror.cache_bytes / 1024**3:.1f} GB)"
+        )
+
+
+@app.command("r2-put")
+def r2_put_cmd(file: Path, key: str) -> None:
+    """Upload one file to R2, verify size + sha256 (for scripts/backup_db.sh). Exit 3 when R2 is off."""
+    mirror = _require_mirror()
+    info = mirror.remote.upload(file, key)
+    console.print(f"r2 {key} {info.size} B sha256 {info.sha256}")
+
+
+@app.command("r2-lifecycle")
+def r2_lifecycle_cmd(
+    prefix: str = typer.Option("backups/", help="Key prefix the rule applies to."),
+    days: int = typer.Option(30, min=1, help="Delete objects older than this many days."),
+) -> None:
+    """Set the R2 rule that deletes old objects under a prefix (needs a token that may edit the bucket)."""
+    mirror = _require_mirror()
+    mirror.remote.client.put_bucket_lifecycle_configuration(
+        Bucket=mirror.remote.bucket,
+        LifecycleConfiguration={
+            "Rules": [
+                {
+                    "ID": f"expire-{prefix.strip('/').replace('/', '-')}",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": prefix},
+                    "Expiration": {"Days": days},
+                }
+            ]
+        },
+    )
+    console.print(f"reguła: {prefix} usuwane po {days} dniach")
+
+
 @app.command("compact-egib")
 def compact_egib_cmd() -> None:
     """Gzip the EGiB pages stored before pages were kept gzipped (about 14x smaller); not during a search."""

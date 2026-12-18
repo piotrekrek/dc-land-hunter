@@ -13,6 +13,10 @@ A fetch that returns identical bytes adds a manifest line (so `as_of` moves forw
 An object can be stored gzipped as `<sha256><suffix>.gz`. The name keeps the hash of the uncompressed bytes,
 so identical content is still stored once and a bundle that names `<sha256><suffix>` finds either form
 (`stored_object`).
+
+With Cloudflare R2 configured (`r2.py`), every object and manifest written here is also uploaded under the
+same relative key, and `data/raw` becomes a size-bounded cache: an evicted object is downloaded again when
+`latest()`, `latest_good()` or `stored_object()` hands out its path. Without R2 nothing changes.
 """
 
 from __future__ import annotations
@@ -26,6 +30,8 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from dclh_pipeline.r2 import get_mirror
 
 _CHUNK = 1024 * 1024
 
@@ -83,6 +89,17 @@ def _existing_form(path: Path) -> Path:
     return packed if not path.exists() and packed.exists() else path
 
 
+def ensure_local(path: Path) -> Path:
+    """The path of an object on disk: downloads it from R2 when it was evicted (plain or `.gz` form)."""
+    mirror = get_mirror()
+    if mirror is None:
+        return path
+    for candidate in (path, path.with_name(path.name + ".gz")):
+        if mirror.fetch(candidate):
+            return candidate
+    return path
+
+
 def object_path(objects_dir: Path, sha: str, suffix: str) -> Path:
     """Where an object lives: `<objects_dir>/<sha[:2]>/<sha><suffix>`."""
     return objects_dir / sha[:2] / f"{sha}{suffix}"
@@ -92,7 +109,9 @@ def stored_object(objects_dir: Path, sha: str, suffix: str) -> Path:
     """The object as it is on disk: the plain file, or its gzipped form when only that exists."""
     plain = object_path(objects_dir, sha, suffix)
     packed = plain.with_name(plain.name + ".gz")
-    return packed if not plain.exists() and packed.exists() else plain
+    if not plain.exists() and not packed.exists():
+        return ensure_local(plain)
+    return packed if not plain.exists() else plain
 
 
 def sha256_file(path: Path) -> str:
@@ -162,7 +181,8 @@ class SnapshotStore:
         fetched_at: datetime | None,
     ) -> Snapshot:
         """Append the manifest line for an object already in the store."""
-        previous = self.latest(source_id)
+        history = self.history(source_id)  # not latest(): only the hash is needed, not the object itself
+        previous = history[-1] if history else None
         snap = Snapshot(
             source_id=source_id,
             fetched_at=fetched_at or datetime.now(UTC),
@@ -175,7 +195,13 @@ class SnapshotStore:
         )
         with self._manifest(source_id).open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(snap.to_json(self.root), ensure_ascii=False) + "\n")
+        self._push_manifest(source_id)
         return snap
+
+    def _push_manifest(self, source_id: str) -> None:
+        mirror = get_mirror()
+        if mirror is not None:
+            mirror.push_manifest(source_id, self._manifest(source_id))
 
     def put_object(
         self, source_id: str, content: bytes, *, suffix: str = ".bin", compress: bool = False
@@ -195,6 +221,7 @@ class SnapshotStore:
                 tmp = target.with_name(target.name + ".tmp")
                 tmp.write_bytes(gzip.compress(content, mtime=0))
                 tmp.replace(target)
+                self._push(target)
             return sha
         tmp_dir = self._source_dir(source_id) / "tmp"
         tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -212,7 +239,13 @@ class SnapshotStore:
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(file, target)
+            self._push(target)
         return sha, target
+
+    def _push(self, target: Path) -> None:
+        mirror = get_mirror()
+        if mirror is not None:
+            mirror.push(target)
 
     def compact_objects(self, source_id: str, suffix: str) -> tuple[int, int, int]:
         """Gzip every plain `<suffix>` object of a source in place; returns (files, bytes before, after).
@@ -234,19 +267,24 @@ class SnapshotStore:
         return files, before, after
 
     def history(self, source_id: str) -> list[Snapshot]:
+        """All manifest lines. Paths may point at evicted objects; `latest()` makes its answer local."""
         manifest = self._manifest(source_id)
         if not manifest.exists():
             return []
         lines = manifest.read_text(encoding="utf-8").splitlines()
         return [Snapshot.from_json(json.loads(line), self.root) for line in lines if line.strip()]
 
+    def _local(self, snap: Snapshot | None) -> Snapshot | None:
+        """The snapshot with its object on disk (downloaded from R2 when it was evicted)."""
+        return replace(snap, path=ensure_local(snap.path)) if snap is not None else None
+
     def latest(self, source_id: str) -> Snapshot | None:
         history = self.history(source_id)
-        return history[-1] if history else None
+        return self._local(history[-1] if history else None)
 
     def latest_good(self, source_id: str) -> Snapshot | None:
         good = [s for s in self.history(source_id) if s.good]
-        return good[-1] if good else None
+        return self._local(good[-1] if good else None)
 
     def mark_good(self, snapshot: Snapshot) -> Snapshot:
         """Record that parse() succeeded on this snapshot, so it can serve as a fallback later."""
@@ -262,4 +300,5 @@ class SnapshotStore:
         tmp = manifest.with_suffix(".tmp")
         tmp.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines), encoding="utf-8")
         tmp.replace(manifest)
+        self._push_manifest(snapshot.source_id)
         return updated

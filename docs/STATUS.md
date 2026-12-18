@@ -1,5 +1,18 @@
 # Status
 
+## Raw data and database dumps in Cloudflare R2 (18.12.2026)
+
+- **What:** the VPS disk (59 GB) is nearly full, so `data/raw` (about 15 GB) and the nightly dumps move to the private
+  R2 bucket `dc-land` (EU). App and database stay on the VPS. Plan: PLAN.md, "Raw data and backups in R2".
+- **How:** `pipeline/dclh_pipeline/r2.py` (boto3, S3 API) behind `SnapshotStore`: write-through (same relative keys, sha256
+  in object metadata), read-through (`latest()`, `latest_good()` and `stored_object()` download an evicted object), and a
+  size cap with LRU eviction that deletes only objects R2 confirms (same size and hash). Without the four `DCLH_R2_*`
+  variables nothing changes. New commands: `dclh migrate-raw-to-r2`, `dclh r2-put`, `dclh r2-lifecycle`.
+  `scripts/backup_db.sh` uploads each dump to `backups/`.
+- **Tests:** `tests/unit/test_r2.py` (moto): write, read-through, LRU, never evicting unconfirmed objects, migration
+  verify-before-delete. Not covered by tests: the real Cloudflare endpoint.
+- **State:** see the end of this section for what has been run on the VPS.
+
 ## Housing distance aligned with TAK Partners: exclude under 150 m, penalty under 400 m (16.12.2026)
 
 - **What:** TAK Partners investor checklist v1.6 (15.12.2026): nearest home over 400 m meets, 150–400 m is

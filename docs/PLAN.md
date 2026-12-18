@@ -1874,3 +1874,23 @@ those tags first. Low value for the effort; revisit with the OSM refresh.
 - Check whether Płock and Kozienice lie inside the AOI before suggesting DSO sites there.
 - Questions for 15.12: the D3 thresholds; going through the 113 PSE stations (D6); whether "nieznane" is an
   acceptable time-to-power answer for the team.
+
+## Raw data and backups in R2 (18.12.2026)
+
+Why: 59 GB disk, about 10 GB free; `data/raw` is 15 GB and grows 0.05 GB per searched powiat. Owner's decision: app and
+database stay on the VPS, only data goes to Cloudflare R2 (bucket `dc-land`, EU, private, token scoped to the bucket).
+
+Design (boring tools: boto3 over the S3 API, no new framework):
+- `data/raw` stays the working copy, because GDAL (`/vsizip/`, `/vsigzip/`), `zipfile` and `open()` need real paths. R2 is
+  the full store, the disk a bounded cache. Same relative keys, so the sha256 content addressing is untouched.
+- Write-through in `SnapshotStore` (objects and manifests); read-through where paths are handed out (`latest`,
+  `latest_good`, `stored_object`); LRU eviction by mtime, only for objects R2 holds with equal size and sha256.
+- Without the four `DCLH_R2_*` variables: local disk only (dev, tests). The secret is a `SecretStr`, never logged.
+- Backups: `scripts/backup_db.sh` runs `dclh r2-put` in a one-off container after `pg_restore --list` succeeds; retention
+  is a bucket lifecycle rule on `backups/` (30 days).
+- One-time `dclh migrate-raw-to-r2`: upload, verify (size + sha256), then trim; refuses during a search.
+
+Steps: 1. code and tests (one PR), 2. deploy in the day window, run the migration, 3. check a night's searches and the
+first uploaded dump, 4. lifecycle rule. Risks: R2 outage during a search (the search fails on a missing object; uploads
+fail soft and keep the file), first night after migration downloads big BDOT10k zips again (cache 2 GB), R2 token
+cannot set lifecycle rules (dashboard fallback documented).

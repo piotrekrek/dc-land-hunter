@@ -19,6 +19,13 @@ x-db-env: &db-env
 x-python-env: &python-env
   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-dclh}:${POSTGRES_PASSWORD:-dclh}@db:5432/${POSTGRES_DB:-dclh}
   DCLH_CONTACT_EMAIL: ${DCLH_CONTACT_EMAIL:-unset@example.invalid}
+  # Cloudflare R2 for raw snapshots (data/raw becomes a bounded cache) and, via scripts/backup_db.sh, dumps.
+  # Unset (the default) keeps everything on the local disk. Set the four in infra/.env; never commit them.
+  DCLH_R2_ENDPOINT: ${DCLH_R2_ENDPOINT:-}
+  DCLH_R2_BUCKET: ${DCLH_R2_BUCKET:-}
+  DCLH_R2_ACCESS_KEY_ID: ${DCLH_R2_ACCESS_KEY_ID:-}
+  DCLH_R2_SECRET_ACCESS_KEY: ${DCLH_R2_SECRET_ACCESS_KEY:-}
+  DCLH_R2_CACHE_GB: ${DCLH_R2_CACHE_GB:-2}
 
 x-python: &python
   image: dclh-python:local
