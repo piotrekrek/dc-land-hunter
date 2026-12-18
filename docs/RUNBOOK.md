@@ -468,6 +468,8 @@ answer it downloads (`/data/http-cache` in the `dclh-data` volume), and nothing 
   connections, verifies size and sha256 of every object in R2, and only then trims the disk down to the cache cap.
   If any object fails verification nothing is deleted; run it again. R2 cost: stored GB above the free 10 GB
   (about 0.015 USD per GB-month), no egress fees.
+- `dclh r2-trim` trims `data/raw` to the cap on demand (parallel checks against R2; use it if the migration stopped
+  before its last step). The cap is also enforced during searches, once about 10 % of it was added.
 - Keep the bucket private (no r2.dev URL, no custom domain): the backups hold the team's notes.
 
 To see what takes the space: `df -h /`, `docker system df`, `du -sh data/raw/*`, and

@@ -23,6 +23,7 @@ import os
 import re
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -219,22 +220,32 @@ class ObjectMirror:
         total = sum(size for _, size, _ in files)
         freed = 0
         now = time.time()
-        for mtime, size, path in sorted(files):
-            if total <= cap:
-                break
-            if now - mtime < grace:
-                continue
+        candidates = [(size, path) for mtime, size, path in sorted(files) if now - mtime >= grace]
+
+        def _confirmed(item: tuple[int, Path]) -> bool:
+            size, path = item
             key = key_for(path)
             try:
                 remote = self.remote.head(key) if key else None
             except Exception as exc:
                 log.warning("R2 check of %s failed, keeping it: %s", key, exc)
-                continue
-            if remote is None or remote.size != size or remote.sha256 is None:
-                continue
-            path.unlink(missing_ok=True)
-            total -= size
-            freed += size
+                return False
+            return remote is not None and remote.size == size and remote.sha256 is not None
+
+        # Heads run in parallel (110k small EGiB pages would take hours one by one), in batches, so the
+        # work stops soon after the cap is reached.
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            for start in range(0, len(candidates), 256):
+                if total <= cap:
+                    break
+                batch = candidates[start : start + 256]
+                for (size, path), ok in zip(batch, pool.map(_confirmed, batch), strict=True):
+                    if total <= cap:
+                        break
+                    if ok:
+                        path.unlink(missing_ok=True)
+                        total -= size
+                        freed += size
         return freed
 
 
@@ -263,7 +274,6 @@ def migrate(
     Returns (objects verified, error lines, bytes freed). Nothing is deleted locally when any object failed;
     otherwise `trim` brings the cache down to the cap, and it too deletes only what R2 confirms.
     """
-    from concurrent.futures import ThreadPoolExecutor
 
     objects = sorted(iter_objects(root))
 

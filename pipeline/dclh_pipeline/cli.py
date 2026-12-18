@@ -640,6 +640,14 @@ def migrate_raw_to_r2_cmd(
         )
 
 
+@app.command("r2-trim")
+def r2_trim_cmd() -> None:
+    """Trim data/raw to the cache cap (DCLH_R2_CACHE_GB); deletes only objects R2 confirms (size, sha256)."""
+    mirror = _require_mirror()
+    freed = mirror.trim(get_settings().raw_dir)
+    console.print(f"zwolniono {freed / 1024**3:.1f} GB (limit cache {mirror.cache_bytes / 1024**3:.1f} GB)")
+
+
 @app.command("r2-put")
 def r2_put_cmd(file: Path, key: str) -> None:
     """Upload one file to R2, verify size + sha256 (for scripts/backup_db.sh). Exit 3 when R2 is off."""
