@@ -468,6 +468,8 @@ answer it downloads (`/data/http-cache` in the `dclh-data` volume), and nothing 
   connections, verifies size and sha256 of every object in R2, and only then trims the disk down to the cache cap.
   If any object fails verification nothing is deleted; run it again. R2 cost: stored GB above the free 10 GB
   (about 0.015 USD per GB-month), no egress fees.
+- `dclh r2-trim` trims `data/raw` to the cap on demand (parallel checks against R2; use it if the migration stopped
+  before its last step). The cap is also enforced during searches, once about 10 % of it was added.
 - Keep the bucket private (no r2.dev URL, no custom domain): the backups hold the team's notes.
 
 To see what takes the space: `df -h /`, `docker system df`, `du -sh data/raw/*`, and
@@ -500,11 +502,9 @@ upload is printed as `WARNING: R2 upload failed` and makes the script exit 1; th
 variables the script prints "R2 not configured" and skips the upload (`R2_UPLOAD=0` skips it on purpose). So the
 dumps now also cover a lost VPS, and `KEEP` can stay small.
 
-R2 keeps dumps until a **lifecycle rule** deletes them. Set it once, with 30 days retention:
-`docker compose -f infra/docker-compose.yml exec worker dclh r2-lifecycle --prefix backups/ --days 30`. That call
-needs a token allowed to edit the bucket; with the Object Read & Write token it is refused, so then add the rule in
-the Cloudflare dashboard instead: R2 → `dc-land` → Settings → Object lifecycle rules → add rule, prefix `backups/`,
-delete after 30 days. (The rule must not cover `<source>/objects/`: those are the raw data.)
+Retention in R2: after each upload `dclh r2-put --keep-newest 30` deletes all but the 30 newest dumps in `backups/`
+(`R2_KEEP=14 scripts/backup_db.sh` changes it). The bucket token (Object Read & Write) cannot set lifecycle rules,
+which is why this is done by the script; `dclh r2-lifecycle` exists for a token that may edit the bucket.
 
 To fetch a dump for a restore, download it in the Cloudflare dashboard, or
 `aws s3 cp --endpoint-url <DCLH_R2_ENDPOINT> s3://dc-land/backups/<name>.dump .` with the same keys.

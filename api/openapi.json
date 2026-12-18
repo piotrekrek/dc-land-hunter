@@ -2014,6 +2014,211 @@
           }
         }
       }
+    },
+    "/api/stations": {
+      "get": {
+        "tags": [
+          "stations"
+        ],
+        "summary": "List Stations",
+        "operationId": "list_stations_api_stations_get",
+        "parameters": [
+          {
+            "name": "max_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 200,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: `pse100.max_km`",
+              "title": "Max Km"
+            },
+            "description": "Default: `pse100.max_km`"
+          },
+          {
+            "name": "min_mw",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: `pse100.min_mw`",
+              "title": "Min Mw"
+            },
+            "description": "Default: `pse100.min_mw`"
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "built",
+                "container"
+              ],
+              "type": "string",
+              "default": "built",
+              "title": "Profile"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 300,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stations/{station_id}/sites": {
+      "get": {
+        "tags": [
+          "stations"
+        ],
+        "summary": "Station Sites",
+        "operationId": "station_sites_api_stations__station_id__sites_get",
+        "parameters": [
+          {
+            "name": "station_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Station Id"
+            }
+          },
+          {
+            "name": "max_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 200,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: `pse100.max_km`",
+              "title": "Max Km"
+            },
+            "description": "Default: `pse100.max_km`"
+          },
+          {
+            "name": "min_mw",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: `pse100.min_mw`",
+              "title": "Min Mw"
+            },
+            "description": "Default: `pse100.min_mw`"
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "built",
+                "container"
+              ],
+              "type": "string",
+              "default": "built",
+              "title": "Profile"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationSitesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5027,6 +5232,117 @@
         "title": "Proxies",
         "description": "Settings of the OSM proxies for penalties that have no public source (`sources/osm_infra.py`)."
       },
+      "Pse100": {
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "title": "Verified",
+            "default": false
+          },
+          "max_km": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Max Km",
+            "default": 20.0
+          },
+          "min_mw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Min Mw",
+            "default": 100.0
+          },
+          "voltage_110_qualifies": {
+            "type": "boolean",
+            "title": "Voltage 110 Qualifies",
+            "default": false
+          },
+          "published_capacity_required": {
+            "type": "boolean",
+            "title": "Published Capacity Required",
+            "default": false
+          },
+          "min_lines": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Min Lines",
+            "default": 2
+          },
+          "line_min_voltage_kv": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Line Min Voltage Kv",
+            "default": 220.0
+          },
+          "line_end_within_m": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Line End Within M",
+            "default": 300.0
+          },
+          "years_to_power": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Years To Power",
+            "default": [
+              3,
+              4
+            ]
+          },
+          "station_classes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "operator_gpz",
+                "customer",
+                "generator",
+                "unknown"
+              ]
+            },
+            "type": "array",
+            "title": "Station Classes",
+            "default": [
+              "operator_gpz"
+            ]
+          },
+          "best_sites": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Best Sites",
+            "default": 5
+          },
+          "ranking": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "qualifying_ha",
+                "lines",
+                "best_score"
+              ]
+            },
+            "type": "array",
+            "title": "Ranking",
+            "default": [
+              "qualifying_ha",
+              "lines",
+              "best_score"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Pse100",
+        "description": "Rules of the \"PSE 100+\" beta view (`/stacje`; PLAN.md E1-E5). From the instruction of 16.12.2026, which\nwaits for acceptance: every value is configurable and shown on the page. Not scoring."
+      },
       "RcnParams": {
         "properties": {
           "min_area_ha_agricultural": {
@@ -5910,6 +6226,32 @@
               "forest_yellow_pct": 10.0,
               "soil_iii_yellow_pct": 30.0,
               "residential_yellow_m": 400.0
+            }
+          },
+          "pse100": {
+            "$ref": "#/components/schemas/Pse100",
+            "default": {
+              "verified": false,
+              "max_km": 20.0,
+              "min_mw": 100.0,
+              "voltage_110_qualifies": false,
+              "published_capacity_required": false,
+              "min_lines": 2,
+              "line_min_voltage_kv": 220.0,
+              "line_end_within_m": 300.0,
+              "years_to_power": [
+                3,
+                4
+              ],
+              "station_classes": [
+                "operator_gpz"
+              ],
+              "best_sites": 5,
+              "ranking": [
+                "qualifying_ha",
+                "lines",
+                "best_score"
+              ]
             }
           },
           "area_zones": {
@@ -6987,6 +7329,253 @@
         "title": "StationClassShare",
         "description": "110 kV/SN stations of one voivodeship by class; a high `unknown_share` means a guessed GPZ score."
       },
+      "StationRow": {
+        "properties": {
+          "station_id": {
+            "type": "integer",
+            "title": "Station Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator"
+          },
+          "voltages_kv": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Voltages Kv"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "circuits": {
+            "type": "integer",
+            "title": "Circuits"
+          },
+          "lines_confidence": {
+            "type": "string",
+            "title": "Lines Confidence"
+          },
+          "two_lines": {
+            "type": "boolean",
+            "title": "Two Lines"
+          },
+          "capacity_note": {
+            "type": "string",
+            "title": "Capacity Note"
+          },
+          "sites": {
+            "type": "integer",
+            "title": "Sites"
+          },
+          "verdicts": {
+            "$ref": "#/components/schemas/Verdicts"
+          },
+          "qualifying_sites": {
+            "type": "integer",
+            "title": "Qualifying Sites"
+          },
+          "qualifying_ha": {
+            "type": "number",
+            "title": "Qualifying Ha"
+          },
+          "nearest_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearest Km"
+          },
+          "best_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Score"
+          },
+          "best_sites": {
+            "items": {
+              "$ref": "#/components/schemas/StationSite"
+            },
+            "type": "array",
+            "title": "Best Sites"
+          }
+        },
+        "type": "object",
+        "required": [
+          "station_id",
+          "name",
+          "operator",
+          "voltages_kv",
+          "lat",
+          "lon",
+          "lines",
+          "circuits",
+          "lines_confidence",
+          "two_lines",
+          "capacity_note",
+          "sites",
+          "verdicts",
+          "qualifying_sites",
+          "qualifying_ha",
+          "nearest_km",
+          "best_score",
+          "best_sites"
+        ],
+        "title": "StationRow"
+      },
+      "StationSite": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "area_ha": {
+            "type": "number",
+            "title": "Area Ha"
+          },
+          "estimated_mw": {
+            "type": "number",
+            "title": "Estimated Mw"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "dist_km": {
+            "type": "number",
+            "title": "Dist Km"
+          },
+          "qualifying": {
+            "type": "boolean",
+            "title": "Qualifying"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "score",
+          "area_ha",
+          "estimated_mw",
+          "verdict",
+          "dist_km",
+          "qualifying",
+          "lat",
+          "lon"
+        ],
+        "title": "StationSite"
+      },
+      "StationSitesPage": {
+        "properties": {
+          "station_id": {
+            "type": "integer",
+            "title": "Station Id"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StationSite"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "station_id",
+          "total",
+          "items"
+        ],
+        "title": "StationSitesPage"
+      },
+      "StationsPage": {
+        "properties": {
+          "rules": {
+            "$ref": "#/components/schemas/Pse100"
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StationRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rules",
+          "profile",
+          "total",
+          "items"
+        ],
+        "title": "StationsPage"
+      },
       "StepOut": {
         "properties": {
           "parcel": {
@@ -7258,6 +7847,34 @@
           "text_pl"
         ],
         "title": "VerdictOut"
+      },
+      "Verdicts": {
+        "properties": {
+          "green": {
+            "type": "integer",
+            "title": "Green"
+          },
+          "yellow": {
+            "type": "integer",
+            "title": "Yellow"
+          },
+          "red": {
+            "type": "integer",
+            "title": "Red"
+          },
+          "manual": {
+            "type": "integer",
+            "title": "Manual"
+          }
+        },
+        "type": "object",
+        "required": [
+          "green",
+          "yellow",
+          "red",
+          "manual"
+        ],
+        "title": "Verdicts"
       },
       "WatchState": {
         "properties": {

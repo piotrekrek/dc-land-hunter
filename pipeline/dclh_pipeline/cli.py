@@ -554,6 +554,22 @@ def backfill_nature_cmd(
     )
 
 
+@app.command("backfill-node-id")
+def backfill_node_id_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the station ids (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many sites")] = None,
+) -> None:
+    """Fill `sites.node_osm_id` (nearest PSE 220/400 kV station) on stored sites that have none; no rescore.
+    Dry run by default; see `station_link.py`."""
+    from dclh_pipeline.station_link import backfill_node_ids
+
+    st = backfill_node_ids(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji bez stacji, "
+        f"z przypisaną stacją: {st.linked}"
+    )
+
+
 @app.command("backfill-rail")
 def backfill_rail_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,
@@ -640,12 +656,29 @@ def migrate_raw_to_r2_cmd(
         )
 
 
+@app.command("r2-trim")
+def r2_trim_cmd() -> None:
+    """Trim data/raw to the cache cap (DCLH_R2_CACHE_GB); deletes only objects R2 confirms (size, sha256)."""
+    mirror = _require_mirror()
+    freed = mirror.trim(get_settings().raw_dir)
+    console.print(f"zwolniono {freed / 1024**3:.1f} GB (limit cache {mirror.cache_bytes / 1024**3:.1f} GB)")
+
+
 @app.command("r2-put")
-def r2_put_cmd(file: Path, key: str) -> None:
+def r2_put_cmd(
+    file: Path,
+    key: str,
+    keep_newest: int = typer.Option(
+        0, min=0, help="Afterwards delete all but this many newest keys in the same folder."
+    ),
+) -> None:
     """Upload one file to R2, verify size + sha256 (for scripts/backup_db.sh). Exit 3 when R2 is off."""
     mirror = _require_mirror()
     info = mirror.remote.upload(file, key)
     console.print(f"r2 {key} {info.size} B sha256 {info.sha256}")
+    if keep_newest:
+        removed = mirror.remote.prune(key.rsplit("/", 1)[0] + "/", keep_newest)
+        console.print(f"usunięto {len(removed)} starszych")
 
 
 @app.command("r2-lifecycle")

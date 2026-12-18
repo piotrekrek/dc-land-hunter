@@ -266,6 +266,32 @@ class ConnectionTiming(_Model):
         return self
 
 
+class Pse100(_Model):
+    """Rules of the "PSE 100+" beta view (`/stacje`; PLAN.md E1-E5). From the instruction of 16.12.2026, which
+    waits for acceptance: every value is configurable and shown on the page. Not scoring."""
+
+    verified: bool = False
+    max_km: float = Field(default=20.0, gt=0)  # a station counts for sites within this distance
+    min_mw: float = Field(default=100.0, ge=0)  # the mode applies from this connection power
+    voltage_110_qualifies: bool = False  # 110 kV alone does not qualify
+    published_capacity_required: bool = False  # PSE publishes nothing for loads: no data is no exclusion
+    min_lines: int = Field(default=2, ge=1)  # independent 220/400 kV lines entering the station
+    line_min_voltage_kv: float = Field(default=220.0, gt=0)
+    line_end_within_m: float = Field(
+        default=300.0, gt=0
+    )  # a line "enters" when one of its ends is this close
+    years_to_power: tuple[int, int] = (3, 4)  # for DSO and PSE alike
+    station_classes: tuple[Literal["operator_gpz", "customer", "generator", "unknown"], ...] = (
+        "operator_gpz",
+    )
+    best_sites: int = Field(default=5, ge=1, le=50)  # sites shown per station in the table row
+    ranking: tuple[Literal["qualifying_ha", "lines", "best_score"], ...] = (
+        "qualifying_ha",
+        "lines",
+        "best_score",
+    )
+
+
 class RcnParams(_Model):
     """RCN land-price comparables (informational, no score impact). Agricultural sales under half a hectare
     are mostly building plots tagged `gruntyRolne`, so they are left out of the agricultural group."""
@@ -310,6 +336,7 @@ class ScoringConfig(_Model):
     connection_cost: ConnectionCost
     connection_timing: ConnectionTiming = ConnectionTiming()
     rtb: Rtb = Rtb()
+    pse100: Pse100 = Pse100()
     area_zones: tuple[AreaZone, ...] = ()
 
     @model_validator(mode="after")

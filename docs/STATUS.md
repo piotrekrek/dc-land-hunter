@@ -5,7 +5,7 @@
 - **What:** a team member reports from the card that the search got the site wrong (one of 8 reasons, optional text up
   to 1000 characters; the text is required for "Inne"). A signal for us: it changes no score. Plan: PLAN.md, "Site
   feedback". Owner's request 18.12.2026.
-- **Where:** migration `0024` (`site_feedback`, no FK to `sites`, a JSONB snapshot of the site at report time);
+- **Where:** migration `0025` (`site_feedback`, no FK to `sites`, a JSONB snapshot of the site at report time);
   `api/dclh_api/routers/feedback.py` plus `GET/POST /api/sites/{id}/feedback` in `sites.py`; `SiteDetail.feedback_open` and
   `feedback_top_reason`. Web: `ReportProblem` dialog, "Zgłoszenia (n)" block and a warn badge on the card; Ustawienia →
   "Zgłoszenia błędów" (filters, admin status change, CSV with BOM and `;`). The text is personal data (brief 9.6): RODO
@@ -13,7 +13,7 @@
 - **Tests:** `tests/unit/test_feedback_db.py` (18 DB tests: create, every 422, 404, 401, snapshot, delete rules, admin-only
   PATCH, filters, CSV); vitest for the dialog, the card block and the review table.
 - **QA before deploy (on the branch):** ruff, mypy, pytest with a throwaway PostGIS
-  (1875 passed, 8 skipped for missing `osmium`), pnpm lint, typecheck and vitest (411) all green; migration 0024
+  (1882 passed after merging main, 8 skipped for missing `osmium`), pnpm lint, typecheck and vitest (415) all green; migration 0025
   up, down, up clean. Browser walk-through with Playwright (Chromium headless; the Chrome extension was unreachable)
   against a local API + Vite on a throwaway database, at 1280 px and 390 px: dialog, "Inne" blocked without text, send,
   confirmation, block and badge, Ustawienia table, status change, filter, CSV download (BOM, `;`, Polish characters),
@@ -22,6 +22,32 @@
   `key={site.site_id}`, not from this change). Card regressions (watch, stage and note, power evidence, RTB link,
   connection cost) are covered by the existing vitest tests, not re-clicked in the browser.
 - **QA after deploy (production):** to be filled in after the deploy.
+## PSE 100+ beta: station-first view "Stacje PSE (beta)" (18.12.2026, PLAN.md E1-E4)
+
+- **What:** a separate tab `/stacje` ranks PSE 220/400 kV stations by the land near them and expands each to its sites
+  (nearest first, links to the card and to the map). The block "Założenia trybu PSE 100+" lists every rule from the
+  `pse100` block of `config/scoring.yaml` (`verified: false`): 20 km, 100 MW, 110 kV does not qualify, no published
+  capacity is no exclusion, two lines, 3-4 years, which station classes count, ranking keys. Rules from Aleksander's
+  mail of 16.12; the instruction waits for Przemysław Pidek's acceptance, so the tab is marked beta.
+- **E1:** migration 0024 `sites.node_osm_id` (nearest `NODE_220_400` of station class `operator_gpz`, any distance) and
+  index. The search links the sites it writes (`station_link.link_powiat`); `dclh backfill-node-id [--write]` fills stored
+  sites in batches, no rescore. Customer and generator switchyards do not count (default of the plan).
+- **E2:** `GET /api/stations` (`max_km`, `min_mw`, `profile`, `limit`) and `GET /api/stations/{id}/sites`
+  (`dclh_api/stations.py`). A site counts under its nearest operator station when within `max_km` of it, not excluded,
+  and `estimated_mw >= min_mw`; "qualifying" also leaves out red verdicts of the profile (default `built`). Lines
+  entering a station: OSM ways of 220 kV and above with an end within 300 m (`estimated`).
+- **E4:** MCP `top_stations(max_km, min_mw, limit)`, same rows as the API.
+- **Tests:** `tests/unit/test_node_stations_db.py` (two stations plus a closer customer one; counts equal the site list
+  filtered by `max_node_km` for the same node; API/MCP parity), `StacjePage.test.tsx`, `focusFromParams`.
+- **Open points (E5 and the final instruction):**
+  - A site belongs to its nearest station only; a site within 20 km of two stations shows under one.
+  - Closed-switchyard, ODB and planned-PSE-station flags per station are not shown: those lists live in raw snapshot
+    files, not in the database the API reads.
+  - "Two independent lines" is a station attribute here (OSM, estimated, "do weryfikacji"); a double-circuit way counts once
+    in `lines` (circuits are returned too).
+  - The map link centres on the station (zoom 9); the 20 km ring is not drawn.
+  - The profile of the verdicts is fixed to `built` in the page; no switch yet.
+- **State:** see the deploy note below once shipped.
 
 ## Raw data and database dumps in Cloudflare R2 (18.12.2026)
 

@@ -324,7 +324,7 @@ export function MapView({
     map.resize(); // the map is hidden (0x0) on phones until "Mapa" is selected
     selectedSiteRef.current = focus.siteId;
     setSiteHighlight(map, focus.siteId);
-    map.flyTo({ center: [focus.lon, focus.lat], zoom: FOCUS_ZOOM });
+    map.flyTo({ center: [focus.lon, focus.lat], zoom: focus.zoom ?? FOCUS_ZOOM });
     const marker = new maplibregl.Marker({ color: "#2563eb" }).setLngLat([focus.lon, focus.lat]).addTo(map);
     return () => {
       marker.remove();

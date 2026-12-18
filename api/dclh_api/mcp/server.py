@@ -16,6 +16,7 @@ from dclh_api.mcp import (
     tools_queue,
     tools_read,
     tools_search_now,
+    tools_stations,
     tools_write,
 )
 from dclh_api.mcp.oauth import SCOPES, DclhOAuthProvider
@@ -43,6 +44,7 @@ neighbouring parcels often form one cluster. search_sites already returns the re
 the nearest GPZ and the parcel ids, so open a card (get_site) only for the few sites you go into.
 Area filters take Polish names ("dolnośląskie", "lęborski") as well as TERYT codes.
 verdict_counts answers "how many are green". what_changed answers "what is new since last week".
+top_stations ranks PSE 220/400 kV stations by the land near them (beta mode PSE 100+).
 sites_near finds sites within a radius of a gmina, a powiat or lat/lon ("what is within 20 km of Kutno?").
 connection_costs(mw) gives what securing a grid connection ties up (fee, advance, security);
 the figures need legal verification.
@@ -91,6 +93,7 @@ def build_mcp(public_url: str, provider: DclhOAuthProvider | None = None) -> Fas
     tools_deals.register(mcp, public_url)
     tools_queue.register(mcp)
     tools_near.register(mcp, public_url)
+    tools_stations.register(mcp, public_url)
     tools_search_now.register(mcp)
     tools_changes.register(mcp, public_url)
     tools_costs.register(mcp)

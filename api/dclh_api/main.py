@@ -26,6 +26,7 @@ from dclh_api.routers import (
     rtb,
     sites,
     sources,
+    stations,
     team,
 )
 from dclh_pipeline import __version__
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
         checks.router,
         oauth.router,
         team.router,
+        stations.router,
     ):
         app.include_router(router, prefix="/api")
     if mcp is not None:

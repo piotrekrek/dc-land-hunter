@@ -8,6 +8,8 @@ export interface MapFocus {
   siteId: string;
   lon: number;
   lat: number;
+  /** Zoom to fly to; the default frames one site. */
+  zoom?: number;
 }
 
 export type GridBadge = SiteSummary["grid_badge"];
@@ -239,3 +241,12 @@ export function markForConfidence(confidence: Confidence): MarkKind {
  */
 export const NOT_YET_KEYS: ReadonlySet<string> = new Set(["bonus_env", "bonus_seller"]);
 
+
+/** The map focus a link names, or null when it names no valid point (the map then opens as usual). */
+export function focusFromParams(params: URLSearchParams): MapFocus | null {
+  const lat = Number(params.get("lat"));
+  const lon = Number(params.get("lon"));
+  if (!params.get("lat") || !params.get("lon") || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const zoom = Number(params.get("zoom"));
+  return { siteId: params.get("site") ?? "", lat, lon, zoom: zoom >= 1 && zoom <= 20 ? zoom : undefined };
+}

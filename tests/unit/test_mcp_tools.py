@@ -35,6 +35,7 @@ pytestmark = pytest.mark.anyio
 PUBLIC_URL = "https://dclh.example"
 TOOLS = {
     "search_sites",
+    "top_stations",
     "get_site",
     "list_pipeline",
     "list_powiaty",
