@@ -496,11 +496,9 @@ upload is printed as `WARNING: R2 upload failed` and makes the script exit 1; th
 variables the script prints "R2 not configured" and skips the upload (`R2_UPLOAD=0` skips it on purpose). So the
 dumps now also cover a lost VPS, and `KEEP` can stay small.
 
-R2 keeps dumps until a **lifecycle rule** deletes them. Set it once, with 30 days retention:
-`docker compose -f infra/docker-compose.yml exec worker dclh r2-lifecycle --prefix backups/ --days 30`. That call
-needs a token allowed to edit the bucket; with the Object Read & Write token it is refused, so then add the rule in
-the Cloudflare dashboard instead: R2 → `dc-land` → Settings → Object lifecycle rules → add rule, prefix `backups/`,
-delete after 30 days. (The rule must not cover `<source>/objects/`: those are the raw data.)
+Retention in R2: after each upload `dclh r2-put --keep-newest 30` deletes all but the 30 newest dumps in `backups/`
+(`R2_KEEP=14 scripts/backup_db.sh` changes it). The bucket token (Object Read & Write) cannot set lifecycle rules,
+which is why this is done by the script; `dclh r2-lifecycle` exists for a token that may edit the bucket.
 
 To fetch a dump for a restore, download it in the Cloudflare dashboard, or
 `aws s3 cp --endpoint-url <DCLH_R2_ENDPOINT> s3://dc-land/backups/<name>.dump .` with the same keys.

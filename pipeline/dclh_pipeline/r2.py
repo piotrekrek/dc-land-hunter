@@ -118,6 +118,17 @@ class RemoteStore:
     def delete(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=key)
 
+    def prune(self, prefix: str, keep: int) -> list[str]:
+        """Delete all but the `keep` newest keys under `prefix` (names carry the date, so name order is age order)."""
+        keys: list[str] = []
+        pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
+        for page in pages:
+            keys += [obj["Key"] for obj in page.get("Contents", [])]
+        old = sorted(keys, reverse=True)[keep:]
+        for key in old:
+            self.delete(key)
+        return old
+
 
 def make_client(settings: Settings) -> Any:
     import boto3

@@ -649,11 +649,20 @@ def r2_trim_cmd() -> None:
 
 
 @app.command("r2-put")
-def r2_put_cmd(file: Path, key: str) -> None:
+def r2_put_cmd(
+    file: Path,
+    key: str,
+    keep_newest: int = typer.Option(
+        0, min=0, help="Afterwards delete all but this many newest keys in the same folder."
+    ),
+) -> None:
     """Upload one file to R2, verify size + sha256 (for scripts/backup_db.sh). Exit 3 when R2 is off."""
     mirror = _require_mirror()
     info = mirror.remote.upload(file, key)
     console.print(f"r2 {key} {info.size} B sha256 {info.sha256}")
+    if keep_newest:
+        removed = mirror.remote.prune(key.rsplit("/", 1)[0] + "/", keep_newest)
+        console.print(f"usunięto {len(removed)} starszych")
 
 
 @app.command("r2-lifecycle")
