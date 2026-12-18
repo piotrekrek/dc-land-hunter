@@ -1949,11 +1949,13 @@ Data we have:
 
 ### E3 (M): web page "Stacje PSE"
 
-- New route `/stacje`, nav label "Stacje PSE". A table of stations (name, odległość do najbliższej dobrej działki,
+- New route `/stacje`, its own nav tab "Stacje PSE (beta)" (owner, 18.12.2026: a separate tab marked beta, so
+  everyone knows it is a test). A block "Założenia trybu PSE 100+" at the top lists every rule the page applies
+  (20 km, 100 MW, 110 kV does not qualify, no published capacity is not an exclusion, two lines, 3–4 years, which
+  stations count), each read from config, so the page itself shows what the instruction says and what is assumed.
+- A table of stations (name, odległość do najbliższej dobrej działki,
   liczba działek ≥ 100 MW w promieniu 20 km, linie 220/400 kV, uwagi) that expands to the site list sorted by
   distance from the station; links to the site card and to the map centred on the station with the 20 km ring.
-- Fixed notes on the page: "110 kV nie wystarcza w tym trybie", "brak opublikowanej mocy nie wyklucza stacji",
-  "przyłączenie: co najmniej 3–4 lata".
 - Done when: page tests cover an empty state and a station with sites; Polish formatting via `web/src/lib/format.ts`.
 
 ### E4 (S): MCP `stations`
