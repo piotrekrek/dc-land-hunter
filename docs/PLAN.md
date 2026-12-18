@@ -1977,3 +1977,133 @@ Data we have:
 E1 → E2 → E3 and E4 in parallel → E5 once the instruction is final. No production rescore is needed for E1–E4
 (new column and backfill only; backup before the migration). After shipping, send Aleksander the feedback report the
 instruction asks for: what was built, what differs from the instruction and why, station and site counts.
+
+## Site feedback: "Zgłoś błąd" on the site card (plan of 18.12.2026)
+
+Owner, 18.12.2026: the team looks at a site (orthophoto, Street View, a visit) and sees that the search got it wrong,
+for example the land is already built up. Collect that as structured feedback, one reason plus free text, and use it
+to improve the search. No automatic effect on scores in this version: a report is a signal for us, not a verdict.
+
+### Product design
+
+- **Entry point:** a "Zgłoś błąd" button (icon `Flag`, `variant="outline" size="sm"`) in the card header next to
+  the watch and pipeline buttons (`ProjectActions`). Logged-in users only (the card already requires login).
+- **Dialog** (the existing `Sheet`/dialog pattern from `components/check`), title "Zgłoś błąd w tej lokalizacji":
+  1. "Co się nie zgadza?" — one choice from a radio list (required):
+
+     | code | label (PL) | hint under the label |
+     |---|---|---|
+     | `built_up` | Teren zabudowany | budynki, hale, magazyny na działce |
+     | `land_use` | Inne użytkowanie terenu | las, woda, osiedle, aktywna uprawa, droga |
+     | `zoning` | Błędne przeznaczenie w planie | MPZP / plan ogólny mówi co innego |
+     | `grid` | Błędne dane o sieci | GPZ lub linia 110 kV nie istnieje albo jest gdzie indziej |
+     | `parcels` | Błędne granice lub powierzchnia | działki, kształt, hektary |
+     | `restriction` | Pominięte ograniczenie | Natura 2000, powódź, teren górniczy, domy zbyt blisko |
+     | `unavailable` | Teren niedostępny | sprzedany, w budowie, inna inwestycja |
+     | `other` | Inne | — |
+
+  2. "Opis (opcjonalnie)" — textarea, max 1000 characters, with a counter. **Required for `other`.**
+     Placeholder: "np. na ortofoto z 2025 widać trzy hale w północnej części".
+  3. RODO notice under the field (brief 9.6): "Nie wpisuj danych osobowych (np. nazwisk właścicieli, telefonów).
+     Zgłoszenie można usunąć w każdej chwili."
+  4. Buttons "Wyślij zgłoszenie" / "Anuluj". On success: the dialog closes, a short confirmation
+     "Dziękujemy, zgłoszenie zapisane" and the card refreshes. On error: a Polish error in the dialog, the input
+     stays.
+- **On the card after a report:** a small "Zgłoszenia (n)" block under the header badges lists open reports
+  (reason label, first 140 characters of text, author email, date `dd.mm.rrrr`, status). The author and an admin see
+  "Usuń". Plus a warning badge in the header, `variant="warn"`: "Zgłoszono: teren zabudowany" (the most frequent
+  open reason), so the next person sees it before reading the score.
+- **Review (admin):** Ustawienia gets a section "Zgłoszenia błędów": a table (date, site link, place, reason,
+  text, author, status) with filters by status and reason, a status select per row (`new` → `confirmed` /
+  `rejected` / `fixed`) and "Eksportuj CSV" for the analysis. Non-admins see the table read-only.
+- **Out of scope now:** reports from the map popup and the list, a link from MCP/Claude, an automatic exclusion or
+  score penalty, photos/attachments, e-mail notifications. Candidates for v2 once we see real volume.
+
+### Data model (migration 0024)
+
+```sql
+CREATE TABLE site_feedback (
+    id          bigserial PRIMARY KEY,
+    site_id     text NOT NULL,              -- no FK: the nightly search rewrites `sites` by powiat
+    reason      text NOT NULL CHECK (reason IN ('built_up','land_use','zoning','grid','parcels',
+                                                 'restriction','unavailable','other')),
+    comment     text CHECK (comment IS NULL OR char_length(comment) <= 1000),
+    snapshot    jsonb NOT NULL,             -- the site as the reporter saw it, see below
+    status      text NOT NULL DEFAULT 'new' CHECK (status IN ('new','confirmed','rejected','fixed')),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    created_by  integer REFERENCES users (id) ON DELETE SET NULL,
+    resolved_at timestamptz,
+    resolved_by integer REFERENCES users (id) ON DELETE SET NULL,
+    CHECK (reason <> 'other' OR comment IS NOT NULL)
+);
+CREATE INDEX site_feedback_site_ix ON site_feedback (site_id);
+CREATE INDEX site_feedback_status_ix ON site_feedback (status, created_at DESC);
+```
+
+- `snapshot` is written by the API from the `sites` row at report time: `parcel_ids`, `teryt`, `powiat`, `gmina`,
+  `area_ha`, `score`, `verdict_built`, `verdict_container`, `scored_at`, the built-up share if the row has one, and
+  the centroid in EPSG:4326. Why: `site_id` hashes the parcel set, so a later search can give the same land a new id;
+  the snapshot keeps the report usable for analysis (e.g. "how many `built_up` reports had a built-up share under
+  5 %?" → tune the threshold from #259).
+- The free text is personal-data-adjacent (brief 9.6): it can be deleted entirely (hard delete), and it is never sent
+  to outside services.
+
+### API (router `sites.py` plus a small `feedback.py`)
+
+- `POST /api/sites/{site_id}/feedback` (any logged-in user) → 201 with the row. 404 if the site does not exist,
+  422 on a bad reason, a text over 1000 characters, or `other` without text. The text is stripped; empty → null.
+- `GET /api/sites/{site_id}/feedback` → reports for this site (all statuses, newest first), also for a site that has
+  since left the list. `SiteDetail` gains `feedback_open: int` and `feedback_top_reason: str | null` for the badge.
+- `GET /api/feedback?status=&reason=&limit=&offset=` → the review table, joined with `users.email`.
+  `GET /api/feedback.csv` → the same as CSV (UTF-8 with BOM for Excel, `;` separator).
+- `PATCH /api/feedback/{id}` `{status}` → admin only (`admin_user` in `security.py`), sets `resolved_at/by` for a final status.
+- `DELETE /api/feedback/{id}` → the author or an admin; 403 otherwise; 204, idempotent on a missing row.
+- Regenerate `api/openapi.json` and `web/src/api/schema.d.ts`.
+
+### Tasks
+
+- F1 (S) Migration 0024 + API endpoints + pytest (DB tests): create, each 422 case, 404 site, 401 anonymous,
+  snapshot content, delete by author / admin / other user (403), admin-only PATCH, list filters, CSV header and BOM.
+- F2 (M) Web: `ReportProblem` dialog + "Zgłoszenia (n)" block + header badge on `SiteCardPage`; labels in
+  `web/src/lib/feedback.ts` (one map, used by the card and the review table); vitest: opens, `other` needs text,
+  1000-char limit, submit sends the right body, error state keeps input, badge and list render, delete shown only to
+  author/admin.
+- F3 (S) Ustawienia section "Zgłoszenia błędów" with filters, status change (admin), CSV export; vitest.
+- F4 (S) Docs: STATUS.md entry, GLOSSARY.md "zgłoszenie błędu", RUNBOOK one-liner on exporting reports.
+
+Done when: a teammate can report "Teren zabudowany" with a comment from the card on production, the card shows it,
+the admin sees it in Ustawienia, can mark it `confirmed` and export it to CSV, and the author can delete it.
+
+### QA path (before and after the production deploy)
+
+**Before the deploy (on the branch):**
+1. Fast checks: `uv run ruff check . && uv run ruff format --check . && uv run mypy`, `uv run pytest` **with**
+   `DCLH_TEST_DATABASE_URL` set to a throwaway `*_test` database (so the new DB tests run, not skip),
+   `cd web && pnpm lint && pnpm typecheck && pnpm test`.
+2. `alembic upgrade head` then `alembic downgrade -1` then `upgrade head` on the test database (migration reversible).
+3. Local stack (`docker compose -f infra/docker-compose.yml up --build` or the CI compose smoke test) and a browser
+   walk-through: log in → open a site card → "Zgłoś błąd" → pick `Teren zabudowany`, type text → send → block and badge
+   appear → `Inne` without text is blocked → Ustawienia → change status → CSV opens in Excel with Polish characters →
+   delete. Repeat at phone width (390 px). Check the browser console for errors.
+4. Regression on the card: watch, pipeline stage + note, power evidence, RTB link, connection cost calculator.
+5. CI green on the PR; then merge with `gh pr merge <n> --squash`.
+
+**Production baseline right before the deploy:**
+6. Time is outside 21:00–07:00 Warsaw and no job runs (`/zadania` or the jobs table). Record `alembic current`
+   (expect 0023), `/api/health`, and that a known site card opens.
+7. `scripts/backup_db.sh` (the deploy runs a migration), confirm the dump exists.
+
+**Deploy:** `scripts/deploy.sh` on a clean `main`.
+
+**After the deploy (production):**
+8. `alembic current` = 0024; `/api/health` OK; `docker compose ps` all healthy; API and web logs have no new errors.
+9. Hard-refresh the browser, open the same known site card: it renders as before (regression: score, profiles,
+   map, power evidence, project actions).
+10. End-to-end on production: submit a test report (`Inne`, text "TEST QA — usunąć"), see the block and badge, find it
+    in Ustawienia, change its status, export CSV, then **delete it** and confirm the table is empty again
+    (`SELECT count(*) FROM site_feedback`).
+11. MCP still answers (`get_site` on the same site) — the `SiteDetail` change must not break it.
+12. Write the result (both QA rounds, what passed, anything skipped) in STATUS.md and in the PR.
+
+Rollback: `scripts/deploy.sh` of the previous `main` commit plus `alembic downgrade 0023` (the table is new, so the
+only loss is reports typed since the deploy), or restore the backup from step 7.
