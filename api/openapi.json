@@ -5580,6 +5580,22 @@
             "minimum": 0.0,
             "title": "Residential Yellow M",
             "default": 400.0
+          },
+          "choczewo_station_osm_id": {
+            "type": "integer",
+            "title": "Choczewo Station Osm Id",
+            "default": 1001119590976
+          },
+          "choczewo_voivodeship_teryt": {
+            "type": "string",
+            "title": "Choczewo Voivodeship Teryt",
+            "default": "22"
+          },
+          "choczewo_km": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Choczewo Km",
+            "default": 60.0
           }
         },
         "additionalProperties": false,
@@ -6231,7 +6247,10 @@
               "parcels_yellow_over": 10,
               "forest_yellow_pct": 10.0,
               "soil_iii_yellow_pct": 30.0,
-              "residential_yellow_m": 400.0
+              "residential_yellow_m": 400.0,
+              "choczewo_station_osm_id": 1001119590976,
+              "choczewo_voivodeship_teryt": "22",
+              "choczewo_km": 60.0
             }
           },
           "pse100": {
@@ -6258,6 +6277,13 @@
                 "qualifying_ha",
                 "best_score"
               ]
+            }
+          },
+          "stations": {
+            "$ref": "#/components/schemas/Stations",
+            "default": {
+              "verified": false,
+              "res_km": 30.0
             }
           },
           "area_zones": {
@@ -7337,6 +7363,136 @@
         "title": "StationClassShare",
         "description": "110 kV/SN stations of one voivodeship by class; a high `unknown_share` means a guessed GPZ score."
       },
+      "StationNote": {
+        "properties": {
+          "modernised_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modernised Year"
+          },
+          "sections": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sections"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modernised_year",
+          "sections",
+          "note",
+          "date",
+          "source"
+        ],
+        "title": "StationNote",
+        "description": "The owner's hand note on a station (`data/manual/pse_stations_notes.csv`)."
+      },
+      "StationRes": {
+        "properties": {
+          "wind_mw": {
+            "type": "number",
+            "title": "Wind Mw"
+          },
+          "solar_mw": {
+            "type": "number",
+            "title": "Solar Mw"
+          },
+          "wind_objects": {
+            "type": "integer",
+            "title": "Wind Objects"
+          },
+          "solar_objects": {
+            "type": "integer",
+            "title": "Solar Objects"
+          },
+          "radius_km": {
+            "type": "number",
+            "title": "Radius Km"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "wind_mw",
+          "solar_mw",
+          "wind_objects",
+          "solar_objects",
+          "radius_km",
+          "source_id",
+          "as_of",
+          "confidence",
+          "verified"
+        ],
+        "title": "StationRes",
+        "description": "Wind and PV MW within `radius_km` of the station, from OSM (an estimate, information only)."
+      },
       "StationRow": {
         "properties": {
           "station_id": {
@@ -7395,6 +7551,26 @@
           "capacity_note": {
             "type": "string",
             "title": "Capacity Note"
+          },
+          "res": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StationRes"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StationNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sites": {
             "type": "integer",
@@ -7461,6 +7637,8 @@
           "circuits",
           "lines_confidence",
           "capacity_note",
+          "res",
+          "notes",
           "sites",
           "verdicts",
           "two_station_sites",
@@ -7599,6 +7777,25 @@
           "items"
         ],
         "title": "StationSitesPage"
+      },
+      "Stations": {
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "title": "Verified",
+            "default": false
+          },
+          "res_km": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Res Km",
+            "default": 30.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Stations",
+        "description": "Information on PSE station rows (`/stacje`, MCP, map popup); never a rule or a ranking key."
       },
       "StationsPage": {
         "properties": {

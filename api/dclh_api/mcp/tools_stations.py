@@ -22,6 +22,8 @@ NOTE = (
     "Tryb PSE 100+ jest w wersji beta, a reguły (config pse100) czekają na akceptację. "
     "Dwie niezależne linie to dwie niezależne stacje PSE 220/400 kV w zasięgu (decyzja 19.12.2026). "
     "Liczba linii 220/400 kV pochodzi z OpenStreetMap (szacunek, tylko informacja). "
+    "Pole res to moc wiatrowa i PV (MW) w promieniu radius_km od stacji, z OpenStreetMap: szacunek, "
+    "niezweryfikowany, tylko informacja (nie wpływa na kolejność). Pole notes to ręczna notatka właściciela. "
     "PSE nie publikuje wolnej mocy dla odbiorów, więc brak danych o mocy nie wyklucza stacji. "
     "Przyłączenie trwa co najmniej 3-4 lata."
 )
@@ -46,7 +48,8 @@ def register(mcp: FastMCP, public_url: str) -> None:
         sprawdzić?"): stations with sites of `min_mw` or more within `max_km`, best first (land of sites that
         have a second independent station in range, then qualifying land, then the best site's score). Each
         row has `two_station_sites`/`two_station_ha`, the sites by verdict, the lines count (OSM, an
-        estimate, for information only) and the best sites with `url`, second station and its distance."""
+        estimate, for information only), `res` (wind and PV MW nearby, OSM estimate), `notes` (the owner's
+        hand note) and the best sites with `url`, second station and its distance."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             return stations.top_stations(
@@ -60,6 +63,9 @@ def register(mcp: FastMCP, public_url: str) -> None:
         for item in result["items"]:
             item["name"] = public_text(item["name"])
             item["operator"] = public_text(item["operator"])
+            if item["notes"] is not None:  # the owner's free text
+                for key in ("sections", "note", "source"):
+                    item["notes"][key] = public_text(item["notes"][key])
             for site in item["best_sites"]:
                 site["url"] = site_url(public_url, site["site_id"])
                 site["second_station_name"] = public_text(site["second_station_name"])

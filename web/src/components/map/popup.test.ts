@@ -52,6 +52,17 @@ describe("stationPopup", () => {
     expect(m.coordinates).toBe("52,2; 18,2");
   });
 
+  it("shows the wind and PV capacity and the owner's note of a PSE node, and nothing on a GPZ", () => {
+    const node = { ...props, cls: "NODE_220_400", res_wind_mw: 120.4, res_solar_mw: 45, res_km: 30, station_note: "Modernizacja 2019" };
+    const rows = Object.fromEntries(stationPopup(node, 18, 52).rows.map((r) => [r.label, sp(r.value)]));
+    expect(rows["OZE w pobliżu"]).toBe("wiatr 120,4 MW, PV 45 MW w promieniu 30 km (OSM, szacunek)");
+    expect(rows["Notatka"]).toBe("Modernizacja 2019");
+    const plain = stationPopup({ ...node, res_wind_mw: null, station_note: null }, 18, 52).rows.map((r) => r.label);
+    expect(plain).not.toContain("OZE w pobliżu");
+    expect(plain).not.toContain("Notatka");
+    expect(stationPopup({ ...node, cls: "GPZ_110_SN" }, 18, 52).rows.map((r) => r.label)).not.toContain("Notatka");
+  });
+
   it("shows whose station it is and what decided it", () => {
     const rows = (p: Record<string, unknown>) =>
       Object.fromEntries(stationPopup({ ...props, ...p }, 15, 52).rows.map((r) => [r.label, r.value]));

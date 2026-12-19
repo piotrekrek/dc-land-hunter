@@ -40,6 +40,30 @@ class Verdicts(BaseModel):
     manual: int
 
 
+class StationRes(BaseModel):
+    """Wind and PV MW within `radius_km` of the station, from OSM (an estimate, information only)."""
+
+    wind_mw: float
+    solar_mw: float
+    wind_objects: int
+    solar_objects: int
+    radius_km: float
+    source_id: str
+    as_of: str | None
+    confidence: str
+    verified: bool
+
+
+class StationNote(BaseModel):
+    """The owner's hand note on a station (`data/manual/pse_stations_notes.csv`)."""
+
+    modernised_year: int | None
+    sections: str | None
+    note: str | None
+    date: str | None
+    source: str | None
+
+
 class StationRow(BaseModel):
     station_id: int  # OSM id
     name: str | None
@@ -51,6 +75,8 @@ class StationRow(BaseModel):
     circuits: int
     lines_confidence: str
     capacity_note: str
+    res: StationRes | None  # None until `dclh backfill-station-res` has run
+    notes: StationNote | None
     sites: int
     verdicts: Verdicts
     two_station_sites: int  # sites of this station with a second independent station in range
