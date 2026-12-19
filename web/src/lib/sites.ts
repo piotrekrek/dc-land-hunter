@@ -39,6 +39,7 @@ export const PROFILE_OPTIONS = [
   { value: "", label: "Wszystkie" },
   { value: "built", label: "Budowane" },
   { value: "container", label: "Kontenerowe" },
+  { value: "pse100", label: "Kampus PSE 100+ (beta)" },
 ] as const;
 export type ProfileKey = (typeof PROFILE_OPTIONS)[number]["value"];
 

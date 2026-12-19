@@ -13,7 +13,7 @@ from dclh_pipeline.config import load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.model.planning import gmina_plan_fact
-from dclh_pipeline.profiles import features_from_detail, penalty_flags, profile_verdicts
+from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.run import to_jsonable
 from dclh_pipeline.scoring.zones import area_zone, zoned_profiles
 from dclh_pipeline.settings import get_settings
@@ -30,6 +30,7 @@ def reprofile_sites() -> int:
     features keep what the search saw. Returns the number of sites.
     """
     cfg, scoring = load_profiles(), load_scoring()
+    rules = scoring.pse100
     register = load_plan_register(SnapshotStore(get_settings().raw_dir), load_sources().get("ru_acts"))
     done, last = 0, ""
     # In pages by site_id: all 100k+ sites' features at once do not fit in a worker's memory.
@@ -38,13 +39,14 @@ def reprofile_sites() -> int:
             rows = session.execute(
                 text(
                     "SELECT site_id, detail -> 'features', parcel_ids[1], kind, "
-                    "ST_AsBinary(ST_Centroid(geom)), detail -> 'score' -> 'exclusions' "
+                    "ST_AsBinary(ST_Centroid(geom)), detail -> 'score' -> 'exclusions', "
+                    "node_km, node2_km "
                     "FROM sites WHERE site_id > :last "
                     "ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": REPROFILE_PAGE},
             ).all()
-            for site_id, stored, parcel_id, kind, centroid, exclusions in rows:
+            for site_id, stored, parcel_id, kind, centroid, exclusions, node_km, node2_km in rows:
                 features = features_from_detail(stored)
                 if register is not None:
                     features = replace(features, gmina_plan_ogolny=gmina_plan_fact(parcel_id or "", register))
@@ -53,18 +55,22 @@ def reprofile_sites() -> int:
                     if kind == "small" or centroid is None
                     else area_zone(scoring, wkb.loads(bytes(centroid)))
                 )
+                stations = StationDistances(
+                    rules.max_km, node_km is not None, node_km, node2_km, rules.min_stations
+                )
                 verdicts = profile_verdicts(
-                    features, zoned_profiles(cfg, zone), penalty_flags(exclusions or [])
+                    features, zoned_profiles(cfg, zone), penalty_flags(exclusions or []), stations
                 )
                 session.execute(
                     text(
                         "UPDATE sites SET profiles = CAST(:p AS jsonb), verdict_built = :b, "
-                        "verdict_container = :c WHERE site_id = :id"
+                        "verdict_container = :c, verdict_pse100 = :q WHERE site_id = :id"
                     ),
                     {
                         "p": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
                         "b": verdicts["built"].category.value,
                         "c": verdicts["container"].category.value,
+                        "q": verdicts["pse100"].category.value,
                         "id": site_id,
                     },
                 )

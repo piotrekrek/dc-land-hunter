@@ -94,7 +94,7 @@ class SiteSummary(BaseModel):
     mw_fact: FactOut
     # Category per investor profile; null for a site stored before profiles existed, and for parcel checks.
     profile_categories: (
-        dict[Literal["built", "container"], Literal["green", "yellow", "red", "manual"]] | None
+        dict[Literal["built", "container", "pse100"], Literal["green", "yellow", "red", "manual"]] | None
     ) = None
 
 
@@ -168,7 +168,7 @@ class ProfileToCheckOut(BaseModel):
 class ProfileVerdictOut(BaseModel):
     """One investor profile's verdict: green / yellow / red, or manual when a missing answer decides it."""
 
-    profile: Literal["built", "container"]
+    profile: Literal["built", "container", "pse100"]
     category: Literal["green", "yellow", "red", "manual"]
     score: float
     blockers: list[ProfileReasonOut]

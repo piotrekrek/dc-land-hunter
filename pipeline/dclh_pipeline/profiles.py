@@ -47,6 +47,21 @@ class Category(StrEnum):
 
 
 @dataclass(frozen=True)
+class StationDistances:
+    """The two nearest PSE 220/400 kV stations of a site in km (`sites.node_km`, `node2_km`) for PSE 100+.
+
+    `linked` False: the distances are not stored yet (backfill pending): "unknown", not "none in range".
+    `second_km` None on a linked site: the table holds no second station at all.
+    """
+
+    max_km: float
+    linked: bool = False
+    nearest_km: float | None = None
+    second_km: float | None = None
+    min_stations: int = 2  # `pse100.min_stations`: 1 drops the second-station rule
+
+
+@dataclass(frozen=True)
 class Reason:
     key: str
     text_pl: str
@@ -85,6 +100,7 @@ MANUAL_CHECKS = (
 MPZP_TEXT_PL = {
     "built": "Zapisy MPZP: ograniczenia zabudowy (wysokość, intensywność, minima)",
     "container": "Zapisy MPZP: zakaz obiektów kontenerowych lub tymczasowych, minima",
+    "pse100": "Zapisy MPZP: ograniczenia zabudowy (wysokość, intensywność, minima)",
 }
 
 
@@ -116,8 +132,56 @@ def penalty_flags(exclusions: Iterable[Exclusion | dict[str, Any]]) -> list[Reas
     return out
 
 
+def _pse_stations(
+    st: StationDistances | None, blockers: list[Reason], to_check: list[ToCheck], positives: list[Reason]
+) -> None:
+    """The PSE 100+ grid rule: a station within `max_km` and a second independent one (owner 19.12.2026)."""
+    if st is None or not st.linked:
+        to_check.append(
+            ToCheck("pse_stations", "Brak danych: odległość do stacji PSE 220/400 kV (do uzupełnienia)", True)
+        )
+        return
+    near, second, limit = st.nearest_km, st.second_km, st.max_km
+    if near is None or near > limit:
+        where = "brak" if near is None else f"najbliższa w {_n(near)} km"
+        blockers.append(
+            Reason("pse_stations", f"stacja PSE 220/400 kV dalej niż {_n(limit, 0)} km ({where})")
+        )
+    elif st.min_stations > 1 and (second is None or second > limit):
+        far = "druga dalej niż" if second is not None else "brak drugiej w promieniu"
+        blockers.append(
+            Reason(
+                "pse_stations",
+                f"brak drugiej niezależnej stacji PSE 220/400 kV w promieniu {_n(limit, 0)} km "
+                f"(najbliższa: {_n(near)} km; {far} {_n(limit, 0)} km)",
+            )
+        )
+    elif second is None or second > limit:  # only reachable when one station is enough
+        positives.append(Reason("pse_stations", f"stacja PSE 220/400 kV w odległości {_n(near)} km"))
+    else:
+        positives.append(
+            Reason(
+                "pse_stations",
+                f"dwie niezależne stacje PSE 220/400 kV w promieniu {_n(limit, 0)} km: "
+                f"{_n(near)} km i {_n(second)} km",
+            )
+        )
+    to_check.append(
+        ToCheck(
+            "pse_capacity",
+            "Moc przyłączeniowa stacji PSE: brak danych publicznych (PSE nie publikuje jej dla odbiorów); "
+            "warunki przyłączenia 3–4 lata",
+            False,
+        )
+    )
+
+
 def profile_verdict(
-    f: SiteFeatures, name: str, cfg: ProfilesConfig, flags: Sequence[Reason] = ()
+    f: SiteFeatures,
+    name: str,
+    cfg: ProfilesConfig,
+    flags: Sequence[Reason] = (),
+    stations: StationDistances | None = None,
 ) -> ProfileVerdict:
     """`flags`: `penalty_flags` of the site's score. Each one caps the verdict at yellow (TAK rule: a former
     deal-killer is shown, never decided automatically, and never reads "Warto")."""
@@ -146,6 +210,9 @@ def profile_verdict(
                 "area", f"za mała powierzchnia: {_n(area.value, 2)} ha < {_n(spec.min_area_ha, 2)} ha", area
             )
         )
+
+    if name == "pse100":
+        _pse_stations(stations, blockers, to_check, positives)
 
     # --- shared hard filters: overlap with protected land
     hard = cfg.hard
@@ -456,9 +523,14 @@ def features_from_detail(stored: dict[str, Any]) -> SiteFeatures:
 
 
 def profile_verdicts(
-    f: SiteFeatures, cfg: ProfilesConfig, flags: Sequence[Reason] = ()
+    f: SiteFeatures,
+    cfg: ProfilesConfig,
+    flags: Sequence[Reason] = (),
+    stations: StationDistances | None = None,
 ) -> dict[str, ProfileVerdict]:
-    return {name: profile_verdict(f, name, cfg, flags) for name in ("built", "container")}
+    """Both investor profiles; the PSE 100+ one too when `stations` is given (a parcel check has none)."""
+    names = ("built", "container") + (("pse100",) if stations is not None else ())
+    return {name: profile_verdict(f, name, cfg, flags, stations) for name in names}
 
 
 __all__ = [

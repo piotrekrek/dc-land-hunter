@@ -1817,6 +1817,10 @@ the path: the build months are only physical work.
 
 ### D2 (must, M): grid path by project size
 
+> **Superseded by E5 (owner, 19.12.2026): the third profile is "Kampus PSE 100+ (beta)" (`pse100`), not "Kampus PSE
+> 200–300 MW".** The `large_campus_mw` 100 decision below stands; the profile bullet, its node-within-15-km rule and
+> the `rescore-all` done-when no longer apply (the new profile needs only `backfill-node-id` and `reprofile`).
+
 - Owner decision on B4 option (a), backed by this meeting: `large_campus_mw` 150 → 100.
 - A third investor profile (next to DC budowane and DC kontenerowe), working name "Kampus PSE 200–300 MW":
   `target_mw` 250 (configurable), minimum land from `target_mw / mw_per_ha`, a 220/400 kV node within 15 km
@@ -1965,12 +1969,22 @@ Data we have:
 
 ### E5 (S, with the final instruction): mode rules
 
-- "Two independent lines": decide with the instruction whether this is a station attribute (two or more 220/400 kV
-  lines entering it) or a site attribute (two stations within range, D5). Default: station attribute, shown as
-  "do weryfikacji" because OSM line data is `estimated`.
-- Relation to D2 ("Kampus PSE 200–300 MW", node within 15 km): this mode likely replaces D2 as the third profile
-  with `min_mw` 100 and `max_node_km` 20. The expert's 10–15 km (C2) is a sort hint inside the 20 km, not a cut.
-- Time to power: show "najwcześniej za 3–4 lata" in this mode (aligns with D1/D3).
+Decided by the owner on 19.12.2026 (built the same day):
+
+1. **"Two independent lines" = two independent PSE 220/400 kV stations** within `pse100.max_km` of the site ("nikt nie
+   pozwoli się wciąć do linii, tylko podłączyć do stacji"). A site attribute: the nearest and the second-nearest
+   station (same `station_classes`) and their distances, stored as `sites.node_km`, `node2_osm_id`, `node2_km`
+   (migration 0026; `dclh backfill-node-id` fills stored sites). `min_lines` is replaced by `min_stations: 2`. The OSM
+   line count stays on the station row as information (estimated), never a rule or a ranking key. `/api/stations`,
+   `/stacje` and `top_stations` count per station the sites that have a second station (`two_station_sites`,
+   `two_station_ha`); the ranking is `two_station_ha`, `qualifying_ha`, `best_score`.
+2. **The mode replaces D2** as the third investor profile `pse100`, "Kampus PSE 100+ (beta)": minimum power
+   `pse100.min_mw`, minimum land `min_mw / mw_per_ha`, nearest station ≤ `max_km` and a second independent one
+   ≤ `max_km` as the grid rule (none = red with a clear Polish reason, distances not stored yet = "Do weryfikacji"),
+   the same net-area blockers as the other profiles, its own verdict (`sites.verdict_pse100`, filled by
+   `dclh reprofile`, no `rescore-all`), the list filter and the MCP `profile` argument. `/stacje` reads this verdict.
+3. **No "najwcześniej za 3–4 lata" line on site cards** ("tego raczej nie będzie"). The 3–4 years stay only in the
+   "Założenia trybu PSE 100+" block.
 
 ### Order and report
 

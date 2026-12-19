@@ -1,9 +1,9 @@
-# Investor profiles: "DC budowane" (built) and "DC kontenerowe" (container).
+# Investor profiles: "DC budowane" (built), "DC kontenerowe" (container) and "Kampus PSE 100+ (beta)" (pse100).
 # A profile verdict is a lens on the same site features as the score; it does not change the score.
 # Every number below is a practice assumption (see docs/SCORING.md), not a legal value. Tune freely.
 # Distances in km or m as named, areas in ha, percentages 0-100.
 
-# Hard filters shared by both profiles. Flood, forest and mining: an overlap over these shares is built around while the net area (outside
+# Hard filters shared by all profiles. Flood, forest and mining: an overlap over these shares is built around while the net area (outside
 # nature, flood, forest and mining area together) still meets the profile's min_area_ha: then the verdict is at most
 # yellow and the overlap is listed to check. Below that minimum it is red (docs/SCORING.md, "Profiles").
 hard:
@@ -46,3 +46,15 @@ profiles:
     gpz110_km: {full: 1, zero: 5}
     headroom_mw: {full: 60, zero: 0}
     weights: {housing: 15, gpz110: 15, headroom: 10, soil: 8}
+  # "Kampus PSE 100+ (beta)": the PSE 100+ mode as a profile (PLAN.md E5; replaces the planned D2 profile). Same
+  # blockers and soft score as "built". On top of them the grid rule of scoring.yaml `pse100`: the nearest PSE
+  # 220/400 kV station within max_km AND a second, independent station within max_km (red when there is none,
+  # "Do weryfikacji" when the distances are not stored yet). min_area_ha is not set here: it is
+  # pse100.min_mw / target.mw_per_ha (100 MW / 6 MW/ha = 16,7 ha), filled in by load_profiles.
+  pse100:
+    label_pl: Kampus PSE 100+ (beta)
+    zoning_other: block
+    housing_m: {full: 400, min: 250}
+    gpz110_km: {full: 3, zero: 15}
+    headroom_mw: {full: 60, zero: 0}
+    weights: {housing: 15, gpz110: 20, headroom: 15, soil: 8}

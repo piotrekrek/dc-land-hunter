@@ -24,6 +24,10 @@ class StationSite(BaseModel):
     estimated_mw: float
     verdict: str | None
     dist_km: float
+    two_stations: bool  # a second independent PSE station lies within max_km
+    second_station_id: int | None
+    second_station_name: str | None
+    second_station_km: float | None
     qualifying: bool  # not rejected by the profile (verdict other than red)
     lat: float
     lon: float
@@ -43,13 +47,14 @@ class StationRow(BaseModel):
     voltages_kv: list[int]
     lat: float
     lon: float
-    lines: int  # 220/400 kV lines ending at the station (OSM)
+    lines: int  # 220/400 kV lines ending at the station (OSM, estimate: information only)
     circuits: int
     lines_confidence: str
-    two_lines: bool
     capacity_note: str
     sites: int
     verdicts: Verdicts
+    two_station_sites: int  # sites of this station with a second independent station in range
+    two_station_ha: float
     qualifying_sites: int
     qualifying_ha: float
     nearest_km: float | None
@@ -79,7 +84,7 @@ def list_stations(
     session: Annotated[Session, Depends(db_session)],
     max_km: MaxKm = None,
     min_mw: MinMw = None,
-    profile: stations.Profile = "built",
+    profile: stations.Profile = "pse100",
     limit: Annotated[int, Query(ge=1, le=300)] = 100,
 ) -> dict[str, Any]:
     try:
@@ -94,7 +99,7 @@ def station_sites(
     session: Annotated[Session, Depends(db_session)],
     max_km: MaxKm = None,
     min_mw: MinMw = None,
-    profile: stations.Profile = "built",
+    profile: stations.Profile = "pse100",
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> dict[str, Any]:
     try:

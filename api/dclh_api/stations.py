@@ -1,10 +1,14 @@
 """Stations of the "PSE 100+" beta view (PLAN.md E2): one row per PSE 220/400 kV station, with its sites.
 
 A site belongs to its nearest station (`sites.node_osm_id`, migration 0024), and counts when it lies within
-`max_km` of it, is not excluded and has `min_mw` or more of estimated land capacity. The rules come from
-`pse100` in `config/scoring.yaml`; the web page, the API and the MCP tool all read this module, so they agree.
+`max_km` of it, is not excluded and has `min_mw` or more of estimated land capacity. "Two independent lines"
+means two independent stations (owner, 19.12.2026): a site has a second station when `node2_km` (0026) is
+within `max_km` too. The rules come from `pse100` in `config/scoring.yaml`; the web page, the API and the MCP
+tool all read this module, so they agree. The default profile is `pse100`, whose verdict holds the same
+two-station rule.
 
-Lines entering a station come from OSM (`lines`), so their number is an estimate, never a fact.
+Lines entering a station come from OSM (`lines`): their number is information, an estimate, never a rule or a
+ranking key.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from dclh_pipeline.config import Pse100, load_scoring
 
-Profile = Literal["built", "container"]
+Profile = Literal["built", "container", "pse100"]
 VERDICTS = ("green", "yellow", "red", "manual")
 CAPACITY_NOTE = "brak danych o mocy (PSE nie publikuje dla odbiorów)"
 
@@ -26,10 +30,13 @@ _IN_RANGE = """
     SELECT s.node_osm_id AS station_id, s.site_id, s.score, s.area_ha, s.estimated_mw,
            s.verdict_{profile} AS verdict, ST_Distance(s.geom, n.geom) / 1000.0 AS dist_km,
            s.verdict_{profile} IS DISTINCT FROM 'red' AS qualifying,
+           s.node2_km AS second_km, s.node2_osm_id AS second_id, n2.name AS second_name,
+           coalesce(s.node2_km <= :max_km, false) AS two_stations,
            ST_X(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lon,
            ST_Y(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lat
     FROM sites s
     JOIN substations n ON n.osm_id = s.node_osm_id
+    LEFT JOIN substations n2 ON n2.osm_id = s.node2_osm_id
     WHERE s.kind = 'standard' AND NOT s.excluded AND s.estimated_mw >= :min_mw
       AND n.cls = 'NODE_220_400' AND n.station_class = ANY(:classes)
       AND ST_DWithin(s.geom, n.geom, :max_m){station}
@@ -37,7 +44,12 @@ _IN_RANGE = """
 
 
 def _params(rules: Pse100, max_km: float, min_mw: float) -> dict[str, Any]:
-    return {"min_mw": min_mw, "max_m": max_km * 1000.0, "classes": list(rules.station_classes)}
+    return {
+        "min_mw": min_mw,
+        "max_m": max_km * 1000.0,
+        "max_km": max_km,
+        "classes": list(rules.station_classes),
+    }
 
 
 def _in_range(profile: Profile, station: bool = False) -> str:
@@ -51,6 +63,8 @@ _STATIONS = """
            count(*) FILTER (WHERE r.verdict = 'yellow') AS yellow,
            count(*) FILTER (WHERE r.verdict = 'red') AS red,
            count(*) FILTER (WHERE r.verdict IS NULL OR r.verdict NOT IN ('green', 'yellow', 'red')) AS manual,
+           count(*) FILTER (WHERE r.two_stations) AS two_station_sites,
+           coalesce(sum(r.area_ha) FILTER (WHERE r.two_stations), 0) AS two_station_ha,
            count(*) FILTER (WHERE r.qualifying) AS qualifying_sites,
            coalesce(sum(r.area_ha) FILTER (WHERE r.qualifying), 0) AS qualifying_ha,
            min(r.dist_km) FILTER (WHERE r.qualifying) AS nearest_km,
@@ -91,6 +105,10 @@ def _site(row: Any) -> dict[str, Any]:
         "estimated_mw": row["estimated_mw"],
         "verdict": row["verdict"],
         "dist_km": round(row["dist_km"], 2),
+        "two_stations": row["two_stations"],
+        "second_station_id": row["second_id"],
+        "second_station_name": row["second_name"],
+        "second_station_km": None if row["second_km"] is None else round(row["second_km"], 2),
         "qualifying": row["qualifying"],
         "lat": row["lat"],
         "lon": row["lon"],
@@ -107,7 +125,7 @@ def top_stations(
     *,
     max_km: float | None = None,
     min_mw: float | None = None,
-    profile: Profile = "built",
+    profile: Profile = "pse100",
     limit: int = 100,
 ) -> dict[str, Any]:
     """Stations with at least one site in range, best first by the configured ranking keys."""
@@ -146,10 +164,11 @@ def top_stations(
                 "lines": n_lines,
                 "circuits": int(lines[r["station_id"]]["circuits"]),
                 "lines_confidence": "estimated",
-                "two_lines": n_lines >= rules.min_lines,
                 "capacity_note": CAPACITY_NOTE,
                 "sites": r["sites"],
                 "verdicts": {v: r[v] for v in VERDICTS},
+                "two_station_sites": r["two_station_sites"],
+                "two_station_ha": round(float(r["two_station_ha"]), 1),
                 "qualifying_sites": r["qualifying_sites"],
                 "qualifying_ha": round(float(r["qualifying_ha"]), 1),
                 "nearest_km": None if r["nearest_km"] is None else round(r["nearest_km"], 2),
@@ -161,7 +180,11 @@ def top_stations(
     # Each key is "bigger is better"; a missing best score sorts last.
     def key(item: dict[str, Any]) -> tuple[list[float], int]:
         best = -1.0 if item["best_score"] is None else float(item["best_score"])
-        value = {"qualifying_ha": item["qualifying_ha"], "lines": item["lines"], "best_score": best}
+        value = {
+            "two_station_ha": item["two_station_ha"],
+            "qualifying_ha": item["qualifying_ha"],
+            "best_score": best,
+        }
         return [-float(value[k]) for k in rules.ranking], item["station_id"]
 
     items.sort(key=key)
@@ -179,7 +202,7 @@ def station_sites(
     *,
     max_km: float | None = None,
     min_mw: float | None = None,
-    profile: Profile = "built",
+    profile: Profile = "pse100",
     limit: int = 200,
 ) -> dict[str, Any]:
     """The sites in range of one station, nearest first (red ones included, flagged `qualifying: false`)."""

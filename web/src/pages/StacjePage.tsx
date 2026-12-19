@@ -49,6 +49,11 @@ function StationSites({ station, minMw }: { station: StationRow; minMw: number }
             <span className="w-20 tabular-nums">{formatMW(site.estimated_mw)}</span>
             <span className="w-16 tabular-nums">{formatNumber(site.score, 0)} pkt</span>
             <VerdictBadge verdict={site.verdict} />
+            <span className="text-xs text-muted-foreground" data-testid="second-station">
+              {site.two_stations && site.second_station_km != null
+                ? `druga stacja: ${site.second_station_name ?? `OSM ${site.second_station_id}`}, ${formatKm(site.second_station_km)}`
+                : "bez drugiej stacji w zasięgu"}
+            </span>
             <Link to={mapLink(site.lat, site.lon, 15, site.site_id)} className="ml-auto text-xs text-accent hover:underline">
               Na mapie
             </Link>
@@ -86,8 +91,12 @@ function StationItem({ station, minMw, maxKm }: { station: StationRow; minMw: nu
         <span className="w-28 text-sm tabular-nums" title={`Działki od ${formatMW(minMw)} w promieniu ${formatKm(maxKm)}`}>
           {formatNumber(station.qualifying_sites, 0)} dz. · {formatHa(station.qualifying_ha)}
         </span>
-        <span className="flex w-36 items-center gap-1 text-sm">
-          {formatNumber(station.lines, 0)} {station.two_lines ? <Badge variant="ok">2+ linie</Badge> : <Badge variant="warn">do weryfikacji</Badge>}
+        <span
+          className="flex w-36 items-center gap-1 text-sm tabular-nums"
+          title="Działki, przy których w zasięgu jest druga niezależna stacja PSE"
+          data-testid="two-stations"
+        >
+          {formatNumber(station.two_station_sites, 0)} dz. · {formatHa(station.two_station_ha)}
         </span>
         <span className="flex w-52 flex-wrap gap-1">
           {(["green", "yellow", "red", "manual"] as const).map((k) =>
@@ -100,6 +109,7 @@ function StationItem({ station, minMw, maxKm }: { station: StationRow; minMw: nu
         </span>
         <span className="min-w-0 basis-full text-xs text-muted-foreground lg:basis-60 lg:flex-1">
           {station.capacity_note.charAt(0).toUpperCase() + station.capacity_note.slice(1)}
+          {` · linie OSM: ${formatNumber(station.lines, 0)} (szacunek)`}
           {" · "}
           <Link to={mapLink(station.lat, station.lon, 9)} className="text-accent hover:underline">
             Na mapie
@@ -168,8 +178,8 @@ export function StacjePage() {
                   <span className="flex-1 pl-6">Stacja</span>
                   <span className="w-24">Najbliższa działka</span>
                   <span className="w-28">Działki w zasięgu</span>
-                  <span className="w-36">Linie 220/400 kV</span>
-                  <span className="w-52">Oceny</span>
+                  <span className="w-36">Z drugą stacją</span>
+                  <span className="w-52">Oceny (Kampus PSE 100+)</span>
                   <span className="flex-1">Uwagi</span>
                 </div>
                 <ul>

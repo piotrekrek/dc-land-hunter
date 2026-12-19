@@ -114,7 +114,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
         ] = 60,
         min_ha: Annotated[float, Field(ge=0)] = 0,
         profile: Annotated[
-            Literal["built", "container"] | None,
+            Literal["built", "container", "pse100"] | None,
             Field(description="Investor profile that `hide_red`, `verdict` and the reasons refer to"),
         ] = None,
         hide_red: Annotated[
@@ -169,7 +169,7 @@ def register(mcp: FastMCP, public_url: str) -> None:
 
     @mcp.tool(annotations=READ_ONLY)
     async def top_picks(
-        profile: Annotated[Literal["built", "container"], Field(description="Investor profile")],
+        profile: Annotated[Literal["built", "container", "pse100"], Field(description="Investor profile")],
         per_region: Annotated[
             int, Field(ge=1, le=5, description="Best sites per voivodeship (one per gmina each)")
         ] = 1,
@@ -271,7 +271,8 @@ def register(mcp: FastMCP, public_url: str) -> None:
             list[str], Field(min_length=2, max_length=MAX_COMPARE, description="2 to 8 site ids")
         ],
         profile: Annotated[
-            Literal["built", "container"] | None, Field(description="Show only this profile's reasons")
+            Literal["built", "container", "pse100"] | None,
+            Field(description="Show only this profile's reasons"),
         ] = None,
     ) -> dict[str, Any]:
         """Sites side by side: area, estimated MW, score by category, verdicts, blockers and what is left to

@@ -210,7 +210,7 @@ async def test_area_and_profile_filters(mcp: FastMCP) -> None:
     assert (await call(mcp, "what_changed", voivodeship="02"))["counts"]["new"] == 0
     only_container = await call(mcp, "what_changed", profile="container")
     assert only_container["counts"]["verdict_changes"] == 0  # a's container verdict did not change
-    assert set(only_container["new_sites"][0]["verdicts"]) == {"built", "container"}
+    assert set(only_container["new_sites"][0]["verdicts"]) == {"built", "container", "pse100"}
 
 
 async def test_the_limit_is_per_category_and_capped_and_counts_stay_whole(mcp: FastMCP) -> None:

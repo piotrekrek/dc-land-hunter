@@ -1,5 +1,26 @@
 # Status
 
+## PSE 100+ E5: two independent stations and the "Kampus PSE 100+ (beta)" profile (19.12.2026)
+
+- **Owner's decisions (19.12.2026):** (1) "two independent lines" means two independent PSE 220/400 kV **stations** within
+  range of the site ("nobody lets you tap a line, you connect to a station"); (2) the PSE 100+ mode replaces the planned D2
+  profile, as a third investor profile; (3) no "najwcześniej za 3–4 lata" line on site cards, the 3–4 years stay in the
+  assumptions block only.
+- **What:** migration `0026` adds `sites.node_km`, `node2_osm_id`, `node2_km` and `verdict_pse100` (index). `station_link`
+  stores the two nearest stations (one SQL for the search and for `dclh backfill-node-id`, which now selects on
+  `node_km IS NULL`). `config/scoring.yaml` `pse100`: `min_lines` replaced by `min_stations: 2`; ranking keys are now
+  `two_station_ha`, `qualifying_ha`, `best_score`. Profile `pse100` ("Kampus PSE 100+ (beta)") in `config/profiles.yaml`,
+  `profiles.py`: land minimum `min_mw / mw_per_ha`, nearest station and a second one within `max_km` (none: red with a
+  Polish reason; distances not stored: "Do weryfikacji"), same net-area blockers as the others. Written by every search,
+  refreshed by `dclh reprofile` (no `rescore-all`).
+- **API, web, MCP:** `/api/stations` and `top_stations` count `two_station_sites` / `two_station_ha` per station and give
+  each site its second station and distance; default profile `pse100`. `/stacje` shows the column "Z drugą stacją", the
+  second station per site and the OSM line count as information. Third card on the site card, `profile=pse100` list
+  filter, MCP `profile` argument. `docs/SCORING.md` and PLAN.md (D2 superseded, E5 decided) updated.
+- **Known limits:** two OSM points of one physical substation count as two stations; `verdict_pse100` is computed with
+  the configured `max_km`/`min_mw`, so the page's `max_km`/`min_mw` overrides change the counts but not the verdict.
+- **Production run:** see the note below once shipped.
+
 ## Planner: powiats east of the Vistula no longer slip in; their sites are hidden (19.12.2026)
 
 - **Bug:** `powiats_outside_aoi` counted any overlap with the AOI as inside. The AOI follows the OSM Vistula and the
@@ -81,8 +102,7 @@
   - A site belongs to its nearest station only; a site within 20 km of two stations shows under one.
   - Closed-switchyard, ODB and planned-PSE-station flags per station are not shown: those lists live in raw snapshot
     files, not in the database the API reads.
-  - "Two independent lines" is a station attribute here (OSM, estimated, "do weryfikacji"); a double-circuit way counts once
-    in `lines` (circuits are returned too).
+  - (Decided 19.12.2026, see the E5 section above: two independent lines = two independent stations.)
   - The map link centres on the station (zoom 9); the 20 km ring is not drawn.
   - The profile of the verdicts is fixed to `built` in the page; no switch yet.
 - **State:** see the deploy note below once shipped.

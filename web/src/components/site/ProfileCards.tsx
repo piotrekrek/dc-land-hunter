@@ -13,7 +13,7 @@ const CATEGORY = {
   manual: { icon: CircleHelp, tone: "text-muted-foreground border-border", word: "Do weryfikacji" },
 } as const;
 
-const PROFILE_LABEL = { built: "DC budowane", container: "DC kontenerowe" } as const;
+const PROFILE_LABEL = { built: "DC budowane", container: "DC kontenerowe", pse100: "Kampus PSE 100+ (beta)" } as const;
 
 /** One line under the chip: the deciding reason first (a blocker, a red flag, what blocks the answer, the best sign). */
 function headline(p: ProfileVerdict): string {
@@ -119,16 +119,18 @@ function LegalBasis({ reasonKey }: { reasonKey: string }) {
   );
 }
 
-/** Two investor profiles side by side. Nothing renders for a site stored before profiles existed. */
+/** The investor profiles side by side (the PSE 100+ one only where it is stored). Nothing renders for a site stored before profiles existed. */
 export function ProfileCards({ profiles, className }: { profiles?: Record<string, ProfileVerdict> | null; className?: string }) {
   const built = profiles?.built;
   const container = profiles?.container;
+  const pse100 = profiles?.pse100;
   if (!built || !container) return null;
   return (
     <section aria-label="Profile inwestora" className={className} data-testid="profiles">
       <div className="grid gap-4 md:grid-cols-2">
         <ProfileCard profile={built} />
         <ProfileCard profile={container} />
+        {pse100 && <ProfileCard profile={pse100} />}
       </div>
       <p className="mt-2 mb-0 text-xs text-muted-foreground">
         Progi to założenia robocze. Moc z sieci jest szacunkowa; wiąże ekspertyza do warunków przyłączenia. Ocena prawna wymaga

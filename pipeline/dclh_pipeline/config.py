@@ -275,7 +275,10 @@ class Pse100(_Model):
     min_mw: float = Field(default=100.0, ge=0)  # the mode applies from this connection power
     voltage_110_qualifies: bool = False  # 110 kV alone does not qualify
     published_capacity_required: bool = False  # PSE publishes nothing for loads: no data is no exclusion
-    min_lines: int = Field(default=2, ge=1)  # independent 220/400 kV lines entering the station
+    # Independent PSE stations within `max_km` a site needs (owner, 19.12.2026: you can't tap a line, you
+    # connect to a station, so "two independent lines" means two stations).
+    min_stations: int = Field(default=2, ge=1, le=2)
+    # The OSM line count on a station row is information only (estimated), never a rule or a ranking key.
     line_min_voltage_kv: float = Field(default=220.0, gt=0)
     line_end_within_m: float = Field(
         default=300.0, gt=0
@@ -285,9 +288,9 @@ class Pse100(_Model):
         "operator_gpz",
     )
     best_sites: int = Field(default=5, ge=1, le=50)  # sites shown per station in the table row
-    ranking: tuple[Literal["qualifying_ha", "lines", "best_score"], ...] = (
+    ranking: tuple[Literal["two_station_ha", "qualifying_ha", "best_score"], ...] = (
+        "two_station_ha",
         "qualifying_ha",
-        "lines",
         "best_score",
     )
 
@@ -540,12 +543,12 @@ class ProfileThresholds(_Model):
 class ProfilesConfig(_Model):
     hard: ProfileHard
     thresholds: ProfileThresholds
-    profiles: dict[Literal["built", "container"], ProfileSpec]
+    profiles: dict[Literal["built", "container", "pse100"], ProfileSpec]
 
     @model_validator(mode="after")
-    def _both(self) -> ProfilesConfig:
-        if set(self.profiles) != {"built", "container"}:
-            raise ValueError("profiles must define exactly 'built' and 'container'")
+    def _all(self) -> ProfilesConfig:
+        if set(self.profiles) != {"built", "container", "pse100"}:
+            raise ValueError("profiles must define exactly 'built', 'container' and 'pse100'")
         return self
 
 
@@ -564,7 +567,14 @@ def load_scoring(path: Path | None = None) -> ScoringConfig:
 
 def load_profiles(path: Path | None = None) -> ProfilesConfig:
     path = path or get_settings().config_dir / "profiles.yaml"
-    return ProfilesConfig.model_validate(_read_yaml(path))
+    data = _read_yaml(path)
+    pse = (data.get("profiles") or {}).get("pse100")
+    if pse is not None and "min_area_ha" not in pse:
+        # The PSE 100+ profile's land minimum follows its power: min_mw / density (scoring.yaml), not a number
+        # of its own. The scoring file sits next to the profiles file.
+        scoring = load_scoring(path.with_name("scoring.yaml"))
+        pse["min_area_ha"] = scoring.pse100.min_mw / scoring.target.mw_per_ha
+    return ProfilesConfig.model_validate(data)
 
 
 def load_sources(path: Path | None = None) -> SourcesConfig:
