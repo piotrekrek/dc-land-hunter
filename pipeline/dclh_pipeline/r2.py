@@ -147,6 +147,10 @@ def make_client(settings: Settings) -> Any:
             # R2 does not accept the default CRC32 trailer of newer boto3 versions.
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
+            # One client is shared by the threads that check (16) or upload (up to 32) objects. With the
+            # default pool of 10, urllib3 logged "Connection pool is full, discarding connection" during the
+            # nightly trim (19.12.2026) and opened a new TLS connection for every request past the tenth.
+            max_pool_connections=32,
         ),
     )
 
