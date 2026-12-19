@@ -93,12 +93,13 @@ class PlanOgolnyLayer:
 
 def resolution_number(href: str | None) -> str | None:
     """'…/POG_Rzepin_XXXIV_224_2026_uchwalajaca' → 'XXXIV/224/2026'."""
-    m = _RESOLUTION.search((href or "").rstrip("/").rsplit("/", 1)[-1])
+    # A missing link in a GeoDataFrame column is NaN (a float), not None.
+    m = _RESOLUTION.search((href if isinstance(href, str) else "").rstrip("/").rsplit("/", 1)[-1])
     return f"{m.group(1)}/{m.group(2)}/{m.group(3)}" if m else None
 
 
 def _in_force(status_href: str | None) -> bool:
-    return (status_href or "").rstrip("/").rsplit("/", 1)[-1] == _IN_FORCE
+    return (status_href if isinstance(status_href, str) else "").rstrip("/").rsplit("/", 1)[-1] == _IN_FORCE
 
 
 def _text(raw: Any) -> str | None:

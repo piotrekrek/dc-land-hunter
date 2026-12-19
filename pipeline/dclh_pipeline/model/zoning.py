@@ -53,7 +53,8 @@ def zoning_kind_from_code(raw: str, *, procedure_in_progress: bool = False) -> Z
 
 
 def _code_list_value(href: str | None) -> str:
-    return (href or "").rstrip("/").rsplit("/", 1)[-1]
+    # A missing link in a GeoDataFrame column is NaN (a float), not None.
+    return (href if isinstance(href, str) else "").rstrip("/").rsplit("/", 1)[-1]
 
 
 def plan_ogolny_kind(zone_href: str | None, status_href: str | None) -> ZoningKind | None:
