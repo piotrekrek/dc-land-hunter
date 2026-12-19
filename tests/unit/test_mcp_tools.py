@@ -334,6 +334,7 @@ async def test_bulk_get_site_lists_unknown_ids_instead_of_failing(
 
     monkeypatch.setattr(sites, "get_site", fake)
     monkeypatch.setattr(tools_read, "site_prices", lambda *_a, **_kw: None)
+    monkeypatch.setattr(sites, "load_node2_km", lambda *_a, **_kw: None)
     result = await call(mcp, "get_site", site_ids=["site-1", "gone", "site-1"])
     assert [s["site_id"] for s in result["sites"]] == ["site-1"] and result["not_found"] == ["gone"]
     assert {"geometry", "map", "project_note"}.isdisjoint(result["sites"][0])
@@ -438,9 +439,11 @@ async def test_get_site_drops_the_geometry_the_map_and_the_project_note(
         project_note="TAJNA-NOTATKA-123",
     )
     monkeypatch.setattr(sites, "get_site", lambda *_a, **_kw: detail)
+    monkeypatch.setattr(sites, "load_node2_km", lambda *_a, **_kw: None)
     monkeypatch.setattr(tools_read, "site_prices", lambda *_a, **_kw: _prices())
     result = await call(mcp, "get_site", site_id="site-1")
     assert {"geometry", "map", "project_note"}.isdisjoint(result)
+    assert result["tier_backup_pl"].count("brak danych") == 2
     comparables = result["price_comparables"]
     assert comparables["agricultural"] == {
         "count": 5,
@@ -485,6 +488,7 @@ async def test_get_site_says_the_rail_distance_in_polish(
         stage="analysis",
     )
     monkeypatch.setattr(sites, "get_site", lambda *_a, **_kw: detail)
+    monkeypatch.setattr(sites, "load_node2_km", lambda *_a, **_kw: None)
     monkeypatch.setattr(tools_read, "site_prices", lambda *_a, **_kw: None)
     result = await call(mcp, "get_site", site_id="site-1")
     assert result["context_pl"] == ["Linia kolejowa: 2,3 km"]

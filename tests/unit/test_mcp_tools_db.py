@@ -345,3 +345,23 @@ async def test_connection_costs_uses_the_site_estimated_mw(seeded: None, mcp: Fa
     assert out["site_id"] == site_id and out["mw"] > 0
     with pytest.raises(ToolError, match="Nie znaleziono lokalizacji"):
         await call(mcp, "connection_costs", site_id="nie-ma")
+
+
+@pytest.mark.parametrize("node2_km", [None, 18.34])
+async def test_tier_backup_line_is_the_same_in_the_rtb_annex_and_get_site(
+    seeded: None, mcp: FastMCP, node2_km: float | None
+) -> None:
+    from dclh_api.routers.rtb import get_rtb
+
+    site_id = await first_site_id(mcp)
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE sites SET node2_km = :k WHERE site_id = :s"), {"k": node2_km, "s": site_id}
+        )
+    card = await call(mcp, "get_site", site_id=site_id)
+    with session_scope() as session:
+        annex = get_rtb(site_id, session)
+    power = next(w for w in annex.workstreams if w.key == "power")
+    line = next(r.text_pl for r in power.reasons if r.text_pl.startswith("Rezerwa z innego źródła (tier)"))
+    assert card["tier_backup_pl"] == line
+    assert ("18,3 km" in line) == (node2_km is not None)

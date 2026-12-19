@@ -506,6 +506,12 @@ def load_power_evidence(session: Session, site_id: str) -> PowerEvidenceOut:
     return PowerEvidenceOut(**row, recorded=True) if row is not None else PowerEvidenceOut()
 
 
+def load_node2_km(session: Session, site_id: str) -> float | None:
+    """Distance in km to the second independent PSE station (`sites.node2_km`); None until it is filled."""
+    value = session.execute(text("SELECT node2_km FROM sites WHERE site_id = :s"), {"s": site_id}).scalar()
+    return None if value is None else float(value)
+
+
 @router.put("/sites/{site_id}/power-evidence", response_model=PowerEvidenceOut)
 def put_power_evidence(
     site_id: str,
