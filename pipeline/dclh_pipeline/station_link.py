@@ -15,7 +15,7 @@ from typing import NamedTuple
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from dclh_pipeline.config import Pse100
+from dclh_pipeline.config import Pse100, load_scoring
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.profiles import StationDistances
 
@@ -29,24 +29,29 @@ class StationRow(NamedTuple):
     node2_km: float | None
 
 
-# The two nearest stations of a geometry, as one row: (id, km, second id, second km). Exact distance to the
-# site outline, not the bounding-box `<->` order: there are only about 100 stations. Both are distinct rows
-# (the second PSE station of the PSE 100+ rule, migration 0026). The row is all NULL when there is none.
+# The nearest station of a geometry and the nearest one that is independent of it, as one row: (id, km, second
+# id, second km). Exact distance to the site outline, not the bounding-box `<->` order: there are only about
+# 100 stations. The second station lies at least `:sep_m` metres from the first
+# (`pse100.min_station_separation_km`):
+# OSM can hold one physical substation as two points (Świebodzice, 329 m), which are not independent. The row
+# is NULL where there is none.
 def _nearest(geom: str) -> str:
     return f"""
-    (SELECT max(x.osm_id) FILTER (WHERE x.rk = 1), max(x.km) FILTER (WHERE x.rk = 1),
-            max(x.osm_id) FILTER (WHERE x.rk = 2), max(x.km) FILTER (WHERE x.rk = 2)
-     FROM (SELECT n.osm_id, ST_Distance({geom}, n.geom) / 1000.0 AS km,
-                  row_number() OVER (ORDER BY ST_Distance({geom}, n.geom), n.osm_id) AS rk
-           FROM substations n
-           WHERE n.cls = 'NODE_220_400' AND n.station_class = 'operator_gpz') x
-     WHERE x.rk <= 2)"""
+    (WITH r AS (SELECT n.osm_id, n.geom AS g, ST_Distance({geom}, n.geom) / 1000.0 AS km,
+                       row_number() OVER (ORDER BY ST_Distance({geom}, n.geom), n.osm_id) AS rk
+                FROM substations n
+                WHERE n.cls = 'NODE_220_400' AND n.station_class = 'operator_gpz')
+     SELECT f.osm_id, f.km, s2.osm_id, s2.km
+     FROM r f LEFT JOIN LATERAL (SELECT r2.osm_id, r2.km FROM r r2
+                                 WHERE r2.rk > 1 AND ST_Distance(r2.g, f.g) >= :sep_m
+                                 ORDER BY r2.rk LIMIT 1) s2 ON true
+     WHERE f.rk = 1)"""
 
 
 _LINK_BATCH = text(
     f"""
     UPDATE sites s SET (node_osm_id, node_km, node2_osm_id, node2_km) = {_nearest("s.geom")}
-    WHERE s.site_id IN (SELECT site_id FROM sites WHERE kind = 'standard' AND node_km IS NULL
+    WHERE s.site_id IN (SELECT site_id FROM sites WHERE kind = 'standard' AND (node_km IS NULL OR :redo)
                         AND site_id > :last ORDER BY site_id LIMIT :n)
     RETURNING s.site_id, s.node_osm_id
     """
@@ -56,19 +61,23 @@ _LINK_BATCH = text(
 _FOR_GEOMETRIES = text(
     f"""
     SELECT g.ord, n.id1, n.km1, n.id2, n.km2
-    FROM unnest(CAST(:wkbs AS bytea[])) WITH ORDINALITY AS g(w, ord),
-         LATERAL (SELECT * FROM {_nearest("ST_SetSRID(ST_GeomFromWKB(g.w), 2180)")}
-                  AS t(id1, km1, id2, km2)) n
+    FROM unnest(CAST(:wkbs AS bytea[])) WITH ORDINALITY AS g(w, ord)
+         LEFT JOIN LATERAL (SELECT * FROM {_nearest("ST_SetSRID(ST_GeomFromWKB(g.w), 2180)")}
+                  AS t(id1, km1, id2, km2)) n ON true
     ORDER BY g.ord
     """
 )
 
 
+def _sep_m() -> float:
+    return load_scoring().pse100.min_station_separation_km * 1000.0
+
+
 def for_geometries(session: Session, wkbs: Sequence[bytes]) -> list[StationRow]:
-    """The two nearest stations of each outline (EPSG:2180 WKB), in the order given."""
+    """The nearest station and the nearest independent one of each outline (EPSG:2180 WKB), in order."""
     if not wkbs:
         return []
-    rows = session.execute(_FOR_GEOMETRIES, {"wkbs": list(wkbs)}).all()
+    rows = session.execute(_FOR_GEOMETRIES, {"wkbs": list(wkbs), "sep_m": _sep_m()}).all()
     return [StationRow(r[1], r[2], r[3], r[4]) for r in rows]
 
 
@@ -85,8 +94,10 @@ class LinkStats:
     linked: int = 0  # sites that got a station (zero when the substations table has no such station)
 
 
-def backfill_node_ids(*, dry_run: bool = False, limit: int | None = None) -> LinkStats:
-    """Fill `node_osm_id` on standard sites that have none, page by page (a dry run only counts them).
+def backfill_node_ids(*, dry_run: bool = False, limit: int | None = None, redo: bool = False) -> LinkStats:
+    """Fill the stations on standard sites that have none, page by page (a dry run only counts them).
+
+    `redo`: recompute every standard site, e.g. after `min_station_separation_km` changed.
 
     Sites with no station in the table stay NULL, so a rerun sees them again (cheap, writes nothing new).
     `limit` stops after about that many sites.
@@ -97,17 +108,19 @@ def backfill_node_ids(*, dry_run: bool = False, limit: int | None = None) -> Lin
             if dry_run:
                 ids = session.scalars(
                     text(
-                        "SELECT site_id FROM sites WHERE kind = 'standard' AND node_km IS NULL "
+                        "SELECT site_id FROM sites WHERE kind = 'standard' AND (node_km IS NULL OR :redo) "
                         "AND site_id > :last ORDER BY site_id LIMIT :n"
                     ),
-                    {"last": last, "n": PAGE},
+                    {"last": last, "n": PAGE, "redo": redo},
                 ).all()
                 stats.sites += len(ids)
                 if len(ids) < PAGE:
                     break
                 last = ids[-1]
                 continue
-            rows = session.execute(_LINK_BATCH, {"last": last, "n": PAGE}).all()
+            rows = session.execute(
+                _LINK_BATCH, {"last": last, "n": PAGE, "redo": redo, "sep_m": _sep_m()}
+            ).all()
             if not rows:
                 break
             last = max(r[0] for r in rows)
