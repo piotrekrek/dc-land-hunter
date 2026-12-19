@@ -1,5 +1,16 @@
 # Status
 
+## `large_campus_mw` 100 and the "Druga faza z PSE" line (19.12.2026, PLAN.md R1)
+
+- `config/scoring.yaml` `target.large_campus_mw` 150 → 100 (owner decision). Comparison stays strict.
+- RTB power workstream: a note "Druga faza z PSE" next to `project_mw`/`spare_ha`: spare land is room for a second
+  phase, not power; above about 100 MW a separate PSE connection and own substation; nearest 220/400 kV node from
+  `dist_node_220_400_km` (OSM, estimate; "brak danych" when unknown). For a target above the threshold: "wniosek od razu
+  do PSE". A note only: no status, no points. Web card, RTB export and API all read the same reasons.
+- Brief and CLAUDE.md non-goal wording fixed to ">500 MW" hyperscale.
+- Measured read-only on production (19.12.2026): 338 003 sites, 0 with `large_campus`, 0 with `project_mw` > 100
+  (max 60). No stored site or flag changes; no rescore.
+
 ## PSE 100+ E5: two independent stations and the "Kampus PSE 100+ (beta)" profile (19.12.2026)
 
 - **Owner's decisions (19.12.2026):** (1) "two independent lines" means two independent PSE 220/400 kV **stations** within
