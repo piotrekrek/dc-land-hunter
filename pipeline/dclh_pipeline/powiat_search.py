@@ -7,13 +7,14 @@ nightly run and a manual run use the same code. The planner only chooses; the se
 from __future__ import annotations
 
 import errno
+import json
 import logging
 import shutil
 import statistics
 import tempfile
 import threading
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -279,25 +280,70 @@ def ru_partial_powiats(runs: Iterable[tuple[str, str | None]]) -> set[str]:
     return {t for t, error in runs if error is not None and error.startswith(RU_PARTIAL_NOTE)}
 
 
-def powiats_outside_aoi(session: Session) -> set[str]:
-    """Powiats whose area does not reach the stored AOI (brief 2.1), for example those east of the Vistula.
+# The AOI follows the OSM Vistula and the powiats follow PRG; the two lines differ by tens of metres, so 26
+# powiats east of the river overlap the AOI by 0.01-0.6% of their area. The smallest real overlap is 7.3%
+# (oświęcimski, 19.12.2026). Searching the slivers cost 4.1 h of the night of 18/19.12.2026.
+AOI_MIN_SHARE = 0.01
 
-    A powiat the river cuts through counts as inside, and one that only touches the AOI's edge as outside.
-    Read from the `aoi` table, which the owner can edit, so no list of codes is kept anywhere. With no AOI
-    loaded nothing is outside: the planner then searches every powiat, as before the AOI existed.
+
+def powiats_outside_aoi(session: Session) -> set[str]:
+    """Powiats with under `AOI_MIN_SHARE` of their area in the stored AOI (brief 2.1), e.g. east of Wisła.
+
+    A powiat the river cuts through counts as inside; one that only touches the AOI, or overlaps it by a
+    sliver where the river line and the PRG border disagree, counts as outside. Read from the `aoi` table,
+    which the owner can edit, so no list of codes is kept anywhere. With no AOI loaded nothing is outside:
+    the planner then searches every powiat, as before the AOI existed.
     """
     rows = session.execute(
         text(
             """
             SELECT p.teryt FROM admin_units p
             WHERE p.level = 'powiat' AND EXISTS (SELECT 1 FROM aoi)
-              AND NOT EXISTS (
-                SELECT 1 FROM aoi a WHERE ST_Intersects(p.geom, a.geom) AND NOT ST_Touches(p.geom, a.geom)
-              )
+              AND COALESCE(
+                (SELECT sum(ST_Area(ST_Intersection(p.geom, a.geom)))
+                 FROM aoi a WHERE ST_Intersects(p.geom, a.geom)),
+                0
+              ) < :share * ST_Area(p.geom)
             """
-        )
+        ),
+        {"share": AOI_MIN_SHARE},
     )
     return {str(t) for t in rows.scalars()}
+
+
+OUTSIDE_AOI_KEY = "outside_aoi"
+_OUTSIDE_AOI_EXCLUSION = {
+    "key": OUTSIDE_AOI_KEY,
+    "mode": "exclude",
+    "reason_pl": "poza obszarem poszukiwań: powiat leży poza obszarem zainteresowania (na wschód od Wisły)",
+    "penalty_points": 0.0,
+}
+
+
+def hide_sites_outside_aoi(session: Session, outside: Collection[str]) -> int:
+    """Mark stored sites in `outside` powiats as excluded, with the reason on the site card. Returns how many.
+
+    They were found before the planner skipped those powiats. They stay in the database (an owner who widens
+    the AOI gets them back with the next search of the powiat), but leave the lists, rankings and MCP answers.
+    Sites already excluded for another reason are left as they are, so a second run changes nothing.
+    """
+    if not outside:
+        return 0
+    result = session.execute(
+        text(
+            """
+            UPDATE sites SET excluded = true,
+                detail = jsonb_set(
+                    detail, '{score,exclusions}',
+                    COALESCE(detail #> '{score,exclusions}', '[]'::jsonb)
+                        || jsonb_build_array(CAST(:reason AS jsonb))
+                )
+            WHERE powiat = ANY(:outside) AND NOT excluded
+            """
+        ),
+        {"outside": sorted(outside), "reason": json.dumps(_OUTSIDE_AOI_EXCLUSION, ensure_ascii=False)},
+    )
+    return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
 
 def merge_priority(from_payload: Sequence[object], saved: Sequence[str]) -> list[str]:

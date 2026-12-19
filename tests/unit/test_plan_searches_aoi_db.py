@@ -16,19 +16,26 @@ from dclh_pipeline.powiat_search import powiats_outside_aoi
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
 
 
-def box(x0: int, x1: int) -> str:
+def box(x0: float, x1: float) -> str:
     return f"ST_Multi(ST_GeomFromText('POLYGON(({x0} 0, {x1} 0, {x1} 10, {x0} 10, {x0} 0))', 2180))"
 
 
-# AOI = x 0..100. West sits inside, "river" straddles the edge, east is outside, edge only touches it.
-POWIATS = {"0001": box(10, 20), "0002": box(90, 110), "0003": box(200, 210), "0004": box(100, 150)}
+# AOI = x 0..100. West sits inside, "river" straddles the edge, east is outside, edge only touches it, and
+# "sliver" reaches 0.1 of its 50.1 width into the AOI (0.2%, like mielecki east of the Vistula).
+POWIATS = {
+    "0001": box(10, 20),
+    "0002": box(90, 110),
+    "0003": box(200, 210),
+    "0004": box(100, 150),
+    "0005": box(99.9, 150),
+}
 
 
 @pytest.fixture(autouse=True)
 def tables() -> Iterator[None]:
     def wipe() -> None:
         with session_scope() as session:
-            for table in ("jobs", "powiat_priority", "search_runs", "admin_units", "aoi"):
+            for table in ("jobs", "powiat_priority", "search_runs", "admin_units", "aoi", "sites"):
                 session.execute(text(f"DELETE FROM {table}"))
 
     wipe()
@@ -47,10 +54,10 @@ def load_aoi() -> None:
         session.execute(text(f"INSERT INTO aoi (geom) VALUES ({box(0, 100)})"))
 
 
-def test_outside_means_not_reaching_the_aoi_and_a_straddling_powiat_is_inside() -> None:
+def test_outside_means_under_one_percent_in_the_aoi_and_a_straddling_powiat_is_inside() -> None:
     load_aoi()
     with session_scope() as session:
-        assert powiats_outside_aoi(session) == {"0003", "0004"}
+        assert powiats_outside_aoi(session) == {"0003", "0004", "0005"}
 
 
 def test_with_no_aoi_loaded_nothing_is_outside() -> None:
@@ -75,10 +82,52 @@ def test_the_plan_skips_powiats_outside_the_aoi(monkeypatch: pytest.MonkeyPatch)
     assert plan(monkeypatch) == ["0001", "0002"]
 
 
+def add_site(site_id: str, powiat: str, *, excluded: bool = False) -> None:
+    with session_scope() as session:
+        session.execute(
+            text(
+                "INSERT INTO sites (site_id, parcel_ids, area_ha, compactness, estimated_mw, score, upside_score, "
+                "completeness, excluded, grid_badge, large_campus, split_suggested, detail, scored_at, geom, powiat) "
+                "VALUES (:id, ARRAY['p'], 12, 0.5, 72, 50, 0, 0.5, :excluded, 'proxy', false, false, "
+                "CAST(:detail AS jsonb), now(), ST_GeomFromText('POINT(1 1)', 2180), :powiat)"
+            ),
+            {
+                "id": site_id,
+                "powiat": powiat,
+                "excluded": excluded,
+                "detail": '{"score": {"exclusions": []}}',
+            },
+        )
+
+
+def site(site_id: str) -> tuple[bool, list[str]]:
+    with session_scope() as session:
+        excluded, detail = session.execute(
+            text("SELECT excluded, detail FROM sites WHERE site_id = :id"), {"id": site_id}
+        ).one()
+    return excluded, [e["key"] for e in detail["score"]["exclusions"]]
+
+
+def test_the_plan_hides_sites_found_earlier_outside_the_aoi_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    load_aoi()
+    add_site("in", "0002")
+    add_site("sliver", "0005")
+    add_site("east", "0003", excluded=True)  # already excluded for another reason: left alone
+    plan(monkeypatch)
+    assert site("in") == (False, [])
+    assert site("sliver") == (True, ["outside_aoi"])
+    assert site("east") == (True, [])
+    with session_scope() as session:
+        assert (
+            jobs.hide_sites_outside_aoi(session, powiats_outside_aoi(session)) == 0
+        )  # second run: no change
+    assert site("sliver") == (True, ["outside_aoi"])
+
+
 def test_a_priority_powiat_outside_the_aoi_is_not_searched(monkeypatch: pytest.MonkeyPatch) -> None:
     load_aoi()
     assert plan(monkeypatch, priority=["0003"]) == ["0001", "0002"]
 
 
 def test_without_an_aoi_the_plan_searches_everything(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert plan(monkeypatch) == ["0001", "0002", "0003", "0004"]
+    assert plan(monkeypatch) == ["0001", "0002", "0003", "0004", "0005"]

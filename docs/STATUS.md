@@ -1,5 +1,19 @@
 # Status
 
+## Planner: powiats east of the Vistula no longer slip in; their sites are hidden (19.12.2026)
+
+- **Bug:** `powiats_outside_aoi` counted any overlap with the AOI as inside. The AOI follows the OSM Vistula and the
+  powiats follow PRG, so 26 powiats east of the river overlapped it by 0.01-0.6% of their area (mielecki,
+  stalowowolski, tarnobrzeski, Tarnobrzeg, Grudziądz, chełmiński, otwocki, legionowski, wadowicki, bielski and
+  others). On the night of 18/19.12 four of them took 4.1 h of the 10 h window. A powiat now needs 1% of its area
+  in the AOI (`AOI_MIN_SHARE`); the smallest real overlap is oświęcimski with 7.3%. Same rule for the Kolejka
+  `in_aoi` badge, `search_now`, the MCP queue and the monthly RCN import.
+- **Hidden sites:** `plan_searches` marks stored sites in outside powiats as excluded, with an `outside_aoi`
+  exclusion ("poza obszarem poszukiwań") on the card. About 7,800 listed sites in 17 such powiats on 19.12. They
+  stay in the database and on the map as grey (excluded) shapes; they leave the lists, rankings and MCP answers.
+  It runs every night, so a full rescore that un-hides them is undone by the next plan, and an owner who narrows
+  the AOI gets the same. Widening the AOI does not un-hide them: the next search of the powiat rewrites its sites.
+
 ## Built-up brownfields go to "Do weryfikacji"; building backfill reads zips from R2 (19.12.2026)
 
 - **Why:** the first "Zgłoś błąd" report (site-dd65f16738b8, Włocławek, "Teren zabudowany") was a working plant shown

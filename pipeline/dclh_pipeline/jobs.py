@@ -28,6 +28,7 @@ from dclh_pipeline.powiat_search import (
     WINDOW_END_HOUR,
     PowiatSearch,
     expected_seconds,
+    hide_sites_outside_aoi,
     merge_priority,
     next_window_end,
     not_after_of,
@@ -176,6 +177,8 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
     priority = merge_priority(payload.get("priority", []), list(saved))
     busy = queued_powiats(session)
     outside = powiats_outside_aoi(session)  # also drops outside powiats that were put on the priority list
+    # Sites found there earlier (or un-hidden by a full rescore) leave the lists; most nights: nothing to do.
+    hidden = hide_sites_outside_aoi(session, outside)
     teryts = [t for t in powiats_from_prg(snapshot) if t not in busy and t not in outside]
     runs = list(session.scalars(select(SearchRunRow)))
     last = {row.teryt: row.last_attempt_at for row in runs}
@@ -186,7 +189,12 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
         enqueue(
             session, "search", {"powiat": teryt, "not_after": deadline.isoformat()}, requested_by="planner"
         )
-    return {"queued": chosen, "not_after": deadline.isoformat(), "already_queued": sorted(busy)}
+    return {
+        "queued": chosen,
+        "not_after": deadline.isoformat(),
+        "already_queued": sorted(busy),
+        "hidden_outside_aoi": hidden,
+    }
 
 
 def _job_import_rcn(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
