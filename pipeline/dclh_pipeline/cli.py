@@ -16,7 +16,7 @@ from rich.console import Console
 from rich.table import Table
 
 from dclh_pipeline import __version__, capture, followup, parcel_spike
-from dclh_pipeline.config import load_aoi_config, load_profiles, load_scoring, load_sources
+from dclh_pipeline.config import SourceSpec, load_aoi_config, load_profiles, load_scoring, load_sources
 from dclh_pipeline.discovery import STATUS_ICON, discover, render_markdown, save_report, update_sources_doc
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.response_cache import ResponseCache
@@ -27,7 +27,12 @@ from dclh_pipeline.sources.egib import EgibConnector
 from dclh_pipeline.sources.energa import EnergaConnector
 from dclh_pipeline.sources.gdos import GdosConnector
 from dclh_pipeline.sources.heat import HeatConnector
-from dclh_pipeline.sources.manual import MANUAL_CAPACITY, MANUAL_POINTS
+from dclh_pipeline.sources.manual import (
+    MANUAL_CAPACITY,
+    MANUAL_POINTS,
+    ManualFileSource,
+    ManualStationNotes,
+)
 from dclh_pipeline.sources.osm_power import OsmPowerConnector, summarize_grid
 from dclh_pipeline.sources.prg import PrgConnector
 from dclh_pipeline.sources.psi import PsiConnector
@@ -174,7 +179,9 @@ def fetch_cmd(
 
 @app.command("import-manual")
 def import_manual_cmd(
-    source: Annotated[str, typer.Argument(help="enea, energa, tauron, pse_closed, pse_odb or pse_avail")],
+    source: Annotated[
+        str, typer.Argument(help="enea, energa, tauron, pse_closed, pse_odb, pse_avail or pse_station_notes")
+    ],
     file: Annotated[Path, typer.Argument(help="CSV or XLSX with the canonical columns (sources/manual.py)")],
 ) -> None:
     """Import a published file for a source with no verified endpoint.
@@ -182,12 +189,23 @@ def import_manual_cmd(
     Validates every row, then stores a snapshot. A rejected file is not stored, and the file itself is left
     where it is.
     """
-    manual = {**MANUAL_CAPACITY, **MANUAL_POINTS}
+    manual: dict[str, type[ManualFileSource]] = {
+        **MANUAL_CAPACITY,
+        **MANUAL_POINTS,
+        ManualStationNotes.id: ManualStationNotes,
+    }
     if source not in manual:
         raise typer.BadParameter(f"{source!r} has no manual import; available: {sorted(manual)}")
     if not file.is_file():
         raise typer.BadParameter(f"no such file: {file}")
-    spec = next(s for s in load_sources().sources if s.id == source)
+    # The owner's station notes are not a public source, so they have no entry in sources.yaml.
+    spec = next((s for s in load_sources().sources if s.id == source), None) or SourceSpec(
+        id=source,
+        name="Notatki o stacjach PSE",
+        used_for="Informacja przy stacji",
+        plan="manual",
+        cadence="none",
+    )
     connector = manual[source](spec, file)
     store = SnapshotStore(get_settings().raw_dir)
     try:
@@ -196,6 +214,13 @@ def import_manual_cmd(
         raise typer.BadParameter(f"{file.name} was not imported: {exc}") from exc
     console.print(f"snapshot {snapshot.sha256[:12]} · {snapshot.size_bytes} bytes · {snapshot.path}")
     console.print(f"validated {len(table)} rows · columns {list(table.columns)}")
+    if source == ManualStationNotes.id:  # the page reads the notes from the database
+        from dclh_pipeline.db import session_scope
+        from dclh_pipeline.station_info import store_station_notes
+
+        with session_scope() as session:
+            store_station_notes(session, table)
+        console.print(f"station notes stored: {len(table)}")
 
 
 @app.command("gpz-report")
@@ -567,6 +592,35 @@ def backfill_node_id_cmd(
     console.print(
         f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji bez stacji, "
         f"z przypisaną stacją: {st.linked}"
+    )
+
+
+@app.command("backfill-station-res")
+def backfill_station_res_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the figures (default: dry run)")] = False,
+) -> None:
+    """Wind and PV MW within `stations.res_km` of each PSE 220/400 kV station (OSM RES layer, estimate).
+
+    Parses the latest `osm_power` snapshot (a few minutes) and replaces `station_res`; no site changes, no
+    rescore. Dry run by default; see `station_info.py`.
+    """
+    from dclh_pipeline.db import session_scope
+    from dclh_pipeline.sources.osm_res import read_res
+    from dclh_pipeline.station_info import load_nodes, station_res, store_station_res
+
+    snapshot = SnapshotStore(get_settings().raw_dir).latest("osm_power")
+    if snapshot is None:
+        raise typer.BadParameter("no saved snapshot of 'osm_power'; run `dclh fetch osm_power` first")
+    radius = load_scoring().stations.res_km
+    objects = read_res(snapshot.path)
+    with session_scope() as session:
+        rows = station_res(objects, load_nodes(session), radius)
+        if write:
+            store_station_res(session, rows, radius_km=radius, as_of=snapshot.fetched_at)
+    for r in sorted(rows, key=lambda r: -(r.wind_mw + r.solar_mw))[:10]:
+        console.print(f"{r.station_id:>14}  wind {r.wind_mw:7.0f} MW  PV {r.solar_mw:7.0f} MW")
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {len(rows)} stacji, promień {radius:g} km"
     )
 
 

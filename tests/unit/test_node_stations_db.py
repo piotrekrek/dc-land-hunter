@@ -327,3 +327,113 @@ def test_two_station_counts_follow_the_second_station(
     assert list(rows) == [FAR, NEAR]
     # A shorter range leaves the second station out of reach.
     assert all(r["two_station_sites"] == 0 for r in _rows(client, min_mw=0, max_km=3)["items"])
+
+
+def _store_res_and_notes() -> None:
+    from datetime import UTC, datetime
+
+    import pandas as pd
+
+    from dclh_pipeline.station_info import StationRes, store_station_notes, store_station_res
+
+    with session_scope() as session:
+        store_station_res(
+            session,
+            [StationRes(NEAR, 120.44, 45.0, 60, 3), StationRes(FAR, 0.0, 0.0, 0, 0)],
+            radius_km=30.0,
+            as_of=datetime(2026, 12, 1, tzinfo=UTC),
+        )
+        store_station_notes(
+            session,
+            pd.DataFrame(
+                [
+                    {
+                        "osm_id": NEAR,
+                        "name": "x",
+                        "modernised_year": 2019,
+                        "sections": "2 sekcje",
+                        "note": "Rozbudowa",
+                        "date": None,
+                        "source": "PSE",
+                    }
+                ]
+            ),
+        )
+
+
+def test_station_rows_carry_res_and_notes_and_the_tile_view_too(
+    stations: None,
+    client: TestClient,  # noqa: F811
+) -> None:
+    backfill_node_ids()
+    before = _rows(client, min_mw=0)["items"][0]
+    assert before["res"] is None and before["notes"] is None  # nothing backfilled yet
+    _store_res_and_notes()
+    row = _rows(client, min_mw=0)["items"][0]
+    assert row["station_id"] == NEAR
+    assert row["res"] == {
+        "wind_mw": 120.4, "solar_mw": 45.0, "wind_objects": 60, "solar_objects": 3, "radius_km": 30.0,
+        "source_id": "osm_power", "as_of": "2026-12-01", "confidence": "estimated", "verified": False,
+    }  # fmt: skip
+    assert row["notes"] == {
+        "modernised_year": 2019, "sections": "2 sekcje", "note": "Rozbudowa", "date": None, "source": "PSE"
+    }  # fmt: skip
+    # The ranking does not read them: the same order and counts as before.
+    assert {k: row[k] for k in ("sites", "qualifying_ha")} == {
+        k: before[k] for k in ("sites", "qualifying_ha")
+    }
+    with session_scope() as session:
+        tile = session.execute(
+            text(
+                "SELECT res_wind_mw, res_solar_mw, res_km, station_note FROM tiles.substations WHERE osm_id = :i"
+            ),
+            {"i": NEAR},
+        ).one()
+        bare = session.execute(
+            text("SELECT res_wind_mw, station_note FROM tiles.substations WHERE osm_id = :i"), {"i": EMPTY}
+        ).one()
+    assert tuple(tile) == (pytest.approx(120.44), 45.0, 30.0, "Rozbudowa") and tuple(bare) == (None, None)
+
+
+@pytest.mark.anyio
+async def test_top_stations_tool_carries_the_same_res_and_notes(
+    stations: None,
+    client: TestClient,  # noqa: F811
+    mcp: FastMCP,  # noqa: F811
+) -> None:
+    backfill_node_ids()
+    _store_res_and_notes()
+    api = _rows(client, min_mw=0)["items"][0]
+    tool = (await call(mcp, "top_stations", min_mw=0))["items"][0]
+    assert tool["res"] == api["res"] and tool["notes"] == api["notes"]
+
+
+def test_choczewo_distance_needs_the_voivodeship_and_the_range(stations: None) -> None:
+    from dclh_api.routers.rtb import choczewo_distance_km
+    from dclh_pipeline.config import load_scoring
+
+    cfg = load_scoring()
+    with session_scope() as session:
+        site_id, powiat = session.execute(
+            text("SELECT site_id, powiat FROM sites WHERE NOT excluded LIMIT 1")
+        ).one()
+        aimed = cfg.model_copy(
+            update={
+                "rtb": cfg.rtb.model_copy(
+                    update={"choczewo_station_osm_id": NEAR, "choczewo_voivodeship_teryt": powiat[:2]}
+                )
+            }
+        )
+        km = choczewo_distance_km(session, site_id, aimed)
+        assert km is not None and 0 < km <= 60
+        # Another voivodeship, a station out of range or a station not in the grid: no note.
+        other = aimed.model_copy(
+            update={"rtb": aimed.rtb.model_copy(update={"choczewo_voivodeship_teryt": "22"})}
+        )
+        assert choczewo_distance_km(session, site_id, other) is None
+        far = aimed.model_copy(
+            update={"rtb": aimed.rtb.model_copy(update={"choczewo_station_osm_id": EMPTY})}
+        )
+        assert choczewo_distance_km(session, site_id, far) is None
+        gone = aimed.model_copy(update={"rtb": aimed.rtb.model_copy(update={"choczewo_station_osm_id": 1})})
+        assert choczewo_distance_km(session, site_id, gone) is None

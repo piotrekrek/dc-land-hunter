@@ -8,7 +8,7 @@ import { PageScroll } from "@/components/PageScroll";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatHa, formatKm, formatMW, formatNumber } from "@/lib/format";
-import { ruleLines, useStations, useStationSites } from "@/lib/stations";
+import { noteLine, resLine, ruleLines, useStations, useStationSites } from "@/lib/stations";
 
 const VERDICT = {
   green: { variant: "ok", word: "Warto" },
@@ -114,6 +114,16 @@ function StationItem({ station, minMw, maxKm }: { station: StationRow; minMw: nu
           <Link to={mapLink(station.lat, station.lon, 9)} className="text-accent hover:underline">
             Na mapie
           </Link>
+          {station.res && (
+            <span className="block" data-testid="station-res">
+              {resLine(station.res)}
+            </span>
+          )}
+          {station.notes && (
+            <span className="block" data-testid="station-note">
+              Notatka: {noteLine(station.notes)}
+            </span>
+          )}
         </span>
       </div>
       {open && <StationSites station={station} minMw={minMw} />}

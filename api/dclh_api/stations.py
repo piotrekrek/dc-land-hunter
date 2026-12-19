@@ -88,6 +88,21 @@ _LINES = text(
     """
 )
 
+# Wind and PV capacity near a station (`dclh backfill-station-res`) and the owner's notes (`dclh import-manual
+# pse_station_notes`): information on the row, never a rule or a ranking key (PLAN.md R4).
+_RES = text(
+    """
+    SELECT station_id, wind_mw, solar_mw, wind_objects, solar_objects, radius_km, source_id, as_of, confidence
+    FROM station_res WHERE station_id = ANY(:ids)
+    """
+)
+_NOTES = text(
+    """
+    SELECT station_id, modernised_year, sections, note, noted_on, source
+    FROM station_notes WHERE station_id = ANY(:ids)
+    """
+)
+
 _BEST = """
     SELECT * FROM (
         SELECT r.*, row_number() OVER (PARTITION BY r.station_id ORDER BY r.score DESC, r.site_id) AS rank
@@ -112,6 +127,36 @@ def _site(row: Any) -> dict[str, Any]:
         "qualifying": row["qualifying"],
         "lat": row["lat"],
         "lon": row["lon"],
+    }
+
+
+def _res(row: Any) -> dict[str, Any] | None:
+    """Wind and PV MW within `radius_km` of the station (OSM estimate), None until the backfill has run."""
+    if row is None:
+        return None
+    return {
+        "wind_mw": round(row["wind_mw"], 1),
+        "solar_mw": round(row["solar_mw"], 1),
+        "wind_objects": row["wind_objects"],
+        "solar_objects": row["solar_objects"],
+        "radius_km": row["radius_km"],
+        "source_id": row["source_id"],
+        "as_of": None if row["as_of"] is None else row["as_of"].date().isoformat(),
+        "confidence": row["confidence"],
+        "verified": load_scoring().stations.verified,
+    }
+
+
+def _notes(row: Any) -> dict[str, Any] | None:
+    """The owner's hand note on the station (`pse_stations_notes.csv`), None when there is none."""
+    if row is None:
+        return None
+    return {
+        "modernised_year": row["modernised_year"],
+        "sections": row["sections"],
+        "note": row["note"],
+        "date": None if row["noted_on"] is None else row["noted_on"].isoformat(),
+        "source": row["source"],
     }
 
 
@@ -145,6 +190,8 @@ def top_stations(
             {"ids": ids, "min_v": rules.line_min_voltage_kv * 1000, "end_m": rules.line_end_within_m},
         ).mappings()
     }
+    res = {r["station_id"]: r for r in session.execute(_RES, {"ids": ids}).mappings()}
+    notes = {r["station_id"]: r for r in session.execute(_NOTES, {"ids": ids}).mappings()}
     best: dict[int, list[dict[str, Any]]] = {}
     for b in session.execute(
         text(_BEST.format(in_range=_in_range(profile))), params | {"best": rules.best_sites}
@@ -165,6 +212,8 @@ def top_stations(
                 "circuits": int(lines[r["station_id"]]["circuits"]),
                 "lines_confidence": "estimated",
                 "capacity_note": CAPACITY_NOTE,
+                "res": _res(res.get(r["station_id"])),
+                "notes": _notes(notes.get(r["station_id"])),
                 "sites": r["sites"],
                 "verdicts": {v: r[v] for v in VERDICTS},
                 "two_station_sites": r["two_station_sites"],

@@ -263,11 +263,28 @@ def _pv_farm(f: _Builder) -> None:
     )
 
 
+def _choczewo(f: _Builder, km: float | None) -> None:
+    """B5.3: a site of Pomorskie near the new Choczewo 400 kV station; a note only, never a status."""
+    if km is None:
+        return
+    text = (
+        f"Rejon Choczewa: nowa stacja 400 kV PSE ({_n(km, 0)} km od lokalizacji), kolejka odbiorców w ODB; "
+        "szacunek z OSM, do weryfikacji w PSE."
+    )
+    f.say_from(None, text, "osm_power")
+
+
 def _power(
-    f: _Builder, cfg: ScoringConfig, evidence: PowerEvidence, project_mw: float | None, today: date
+    f: _Builder,
+    cfg: ScoringConfig,
+    evidence: PowerEvidence,
+    project_mw: float | None,
+    today: date,
+    choczewo_km: float | None = None,
 ) -> Workstream:
     _grid_distances(f, cfg)
     _pv_farm(f)
+    _choczewo(f, choczewo_km)
     label = EVIDENCE_LABEL_PL.get(evidence.level, evidence.level)
     when = evidence.document_date.isoformat() if evidence.document_date else None
     f.say_from(None, f"Dowód mocy: {label}.", POWER_EVIDENCE_SOURCE, when)
@@ -393,8 +410,12 @@ def propose_rag(
     cfg: ScoringConfig,
     *,
     today: date | None = None,
+    choczewo_km: float | None = None,
 ) -> list[Workstream]:
-    """Six workstreams with a proposed status and reasons, from a site's `detail` JSON."""
+    """Six workstreams with a proposed status and reasons, from a site's `detail` JSON.
+
+    `choczewo_km` is the distance to the Choczewo 400 kV station when the site lies in the configured
+    voivodeship within `rtb.choczewo_km` of it (the caller checks, see `choczewo_distance_km`), else None."""
     if evidence.level not in EVIDENCE_LEVELS:
         raise ValueError(f"unknown power evidence level: {evidence.level!r}")
     score = detail.get("score") or {}
@@ -408,7 +429,7 @@ def propose_rag(
 
     return [
         _land(new(), cfg),
-        _power(new(), cfg, evidence, float(project_mw) if project_mw is not None else None, day),
+        _power(new(), cfg, evidence, float(project_mw) if project_mw is not None else None, day, choczewo_km),
         _planning(new()),
         _environment(new(), cfg, exclusions),
         _concept(new(), cfg, exclusions, bool(score.get("split_suggested"))),

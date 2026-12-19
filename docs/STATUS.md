@@ -1,5 +1,22 @@
 # Status
 
+## PSE stations: wind and PV nearby, owner's notes, Choczewo line (R4, 19.12.2026)
+
+- **What:** migration `0027` adds `station_res` (wind and PV MW within `stations.res_km`, default 30 km, `verified: false`,
+  per PSE 220/400 kV station) and `station_notes` (the owner's table), and appends `res_wind_mw`, `res_solar_mw`, `res_km`
+  and `station_note` to the map view `tiles.substations`. The RES figures cannot be computed in the API (the OSM RES layer
+  is parsed from the `osm_power` snapshot, not stored), so `dclh backfill-station-res [--write]` fills the table (a few
+  minutes of parsing; dry run by default; rerun after each OSM refresh). Per source the larger of the object sum and the
+  plant-outline sum counts, as for clusters; rooftop PV under 0.1 MW is dropped. Informational, estimated, not a ranking key.
+- **Shown on:** `/stacje` row ("OZE w promieniu 30 km (OSM, szacunek): wiatr .. MW, PV .. MW", plus "Notatka"), `top_stations`
+  (`res`, `notes`), the node popup on the map. Before the backfill `res` is `null`.
+- **Owner's notes:** `data/manual/pse_stations_notes.csv` (osm_id, name, modernised_year, sections, note, date, source;
+  empty template). `dclh import-manual pse_station_notes data/manual/pse_stations_notes.csv` validates it, stores the
+  snapshot and replaces `station_notes`. `osm_id` is `123`, `n123` or `w123`.
+- **Choczewo (B5.3):** the RTB power workstream says "Rejon Choczewa: nowa stacja 400 kV PSE (N km od lokalizacji), kolejka
+  odbiorców w ODB" for sites of Pomorskie (`rtb.choczewo_voivodeship_teryt` 22) within `rtb.choczewo_km` (60) of the Choczewo
+  400 kV station (`rtb.choczewo_station_osm_id`, OSM way 1119590976). A note only, no status change.
+
 ## PSE 100+ E5: two independent stations and the "Kampus PSE 100+ (beta)" profile (19.12.2026)
 
 - **Owner's decisions (19.12.2026):** (1) "two independent lines" means two independent PSE 220/400 kV **stations** within

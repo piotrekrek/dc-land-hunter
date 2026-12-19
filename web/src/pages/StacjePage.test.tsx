@@ -48,6 +48,18 @@ const station: StationRow = {
   circuits: 4,
   lines_confidence: "estimated",
   capacity_note: "brak danych o mocy (PSE nie publikuje dla odbiorów)",
+  res: {
+    wind_mw: 120.4,
+    solar_mw: 45,
+    wind_objects: 60,
+    solar_objects: 3,
+    radius_km: 30,
+    source_id: "osm_power",
+    as_of: "2026-12-01",
+    confidence: "estimated",
+    verified: false,
+  },
+  notes: { modernised_year: 2019, sections: "2 sekcje 400 kV", note: "Rozbudowa w toku", date: "2026-12-10", source: "PSE" },
   sites: 3,
   verdicts: { green: 1, yellow: 1, red: 1, manual: 0 },
   two_station_sites: 2,
@@ -117,6 +129,12 @@ describe("StacjePage", () => {
     expect(within(row).getByTestId("two-stations")).toHaveTextContent("2 dz. · 25 ha");
     expect(within(row).getByText(/linie OSM: 3 \(szacunek\)/)).toBeInTheDocument();
     expect(within(row).getByText(/Brak danych o mocy/)).toBeInTheDocument();
+    expect(within(row).getByTestId("station-res").textContent?.replaceAll("\u00a0", " ")).toBe(
+      "OZE w promieniu 30 km (OSM, szacunek): wiatr 120,4 MW, PV 45 MW",
+    );
+    expect(within(row).getByTestId("station-note")).toHaveTextContent(
+      "Notatka: modernizacja 2019 · sekcje: 2 sekcje 400 kV · Rozbudowa w toku",
+    );
     expect(screen.queryByTestId("station-sites")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Rozwiń działki stacji Stacja Mory" }));
