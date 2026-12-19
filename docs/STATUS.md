@@ -1,5 +1,16 @@
 # Status
 
+## PSE 100+: the second station must be independent of the first (19.12.2026)
+
+- **Why:** "SE Świebodzice" and "Świebodzice" are two OSM points 329 m apart, one substation: each counted as the
+  other's second station and they headed the ranking. Owner: "popraw".
+- **What:** `pse100.min_station_separation_km` (default 1.0, `verified: false`). The second station of a site is the
+  nearest one lying at least that far from the first; nearer twins are skipped. One SQL (`station_link._nearest`) serves
+  the search and `dclh backfill-node-id`, which has a new `--redo` flag to recompute sites already filled. The profile
+  rule reads the stored `node2_km`, so it follows. Test: two points 329 m apart and a third 10 km away
+  (`test_a_station_beside_the_first_is_not_independent`). The assumptions block on `/stacje` states the separation.
+- **Production run:** see below once shipped.
+
 ## PSE 100+ E5: two independent stations and the "Kampus PSE 100+ (beta)" profile (19.12.2026)
 
 - **Owner's decisions (19.12.2026):** (1) "two independent lines" means two independent PSE 220/400 kV **stations** within

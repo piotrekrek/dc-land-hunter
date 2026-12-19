@@ -327,3 +327,31 @@ def test_two_station_counts_follow_the_second_station(
     assert list(rows) == [FAR, NEAR]
     # A shorter range leaves the second station out of reach.
     assert all(r["two_station_sites"] == 0 for r in _rows(client, min_mw=0, max_km=3)["items"])
+
+
+def test_a_station_beside_the_first_is_not_independent(stations: None) -> None:
+    """One substation held as two OSM points (Świebodzice, 329 m): the second station is the next one beyond 1 km."""
+    with session_scope() as session:
+        session.execute(
+            text("DELETE FROM substations WHERE osm_id IN (:far, :cust, :empty)"),
+            {"far": FAR, "cust": CUSTOMER, "empty": EMPTY},
+        )
+    _station(9101, "Bliźniak", X0 + 10_329, Y0, "operator_gpz")  # 329 m from NEAR
+    _station(9102, "Trzecia", X0 + 20_000, Y0, "operator_gpz")  # 10 km from NEAR
+    backfill_node_ids()
+    assert _pairs() == {(NEAR, 9102)}  # not (NEAR, 9101)
+    with session_scope() as session:
+        km = session.scalar(text("SELECT max(node2_km) FROM sites WHERE kind = 'standard'"))
+    assert km is not None and 10 < km < 20
+    # A smaller separation makes the twin count; --redo applies it to sites that are already filled.
+    from unittest import mock
+
+    from dclh_pipeline import station_link
+
+    with mock.patch.object(station_link, "_sep_m", return_value=100.0):
+        assert backfill_node_ids().sites == 0  # nothing to fill without redo
+        assert backfill_node_ids(redo=True).sites > 0
+    assert _pairs() == {(NEAR, 9101)}
+    # The search writes the same pair as the backfill.
+    backfill_node_ids(redo=True)
+    assert _pairs() == {(NEAR, 9102)}
