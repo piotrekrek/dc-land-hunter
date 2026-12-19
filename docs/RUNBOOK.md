@@ -634,6 +634,9 @@ scripts/deploy.sh
 The script refuses to run on a dirty tree or on any branch other than `main`, fast-forwards to
 `origin/main`, rebuilds, shows `docker compose ps`, removes dangling images and caps the BuildKit cache at 2 GB
 (`DCLH_BUILD_CACHE_KEEP=3GB scripts/deploy.sh` changes the cap), prints the free disk and the commit it deployed.
+A second `scripts/deploy.sh` started while one runs waits for it (lock `/tmp/dclh-deploy.lock`, up to 15 minutes)
+and then deploys the `main` of that moment. The lock covers only this script: do not run `docker compose up` or
+`build` for production by hand, and do not deploy while a command runs in the `api` or `worker` container.
 Docker has no "keep the last N images" setting; tagged images (`postgis`, `martin`, the `node` build base) are
 deliberately kept, so they are not pulled again from Docker Hub. If it refuses because
 of local changes, do not stash them blindly: look at `git diff`, move anything worth keeping into a branch

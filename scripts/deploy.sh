@@ -5,6 +5,15 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Two deploys at once (two sessions, 15.12.2026) removed each other's containers and left the API down for minutes.
+# The second one waits for the first (up to 15 minutes), then deploys whatever `main` is by then.
+lock="${DCLH_DEPLOY_LOCK:-/tmp/dclh-deploy.lock}"
+exec 9>"$lock"
+if ! flock -n 9; then
+  echo "another deploy is running; waiting for it (lock $lock)" >&2
+  flock -w 900 9 || { echo "refusing to deploy: the other deploy still holds $lock after 15 minutes" >&2; exit 1; }
+fi
+
 branch=$(git rev-parse --abbrev-ref HEAD)
 if [ "$branch" != "main" ]; then
   echo "refusing to deploy: on branch '$branch', not 'main'" >&2
