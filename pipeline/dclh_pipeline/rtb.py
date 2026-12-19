@@ -11,7 +11,8 @@ Rules that hold whatever the data says:
 - concept and commercial are the team's judgement: yellow unless data clearly rules the site out.
 
 The power workstream also lists the grid expert's checks (meeting 07.12.2026) as fixed "do weryfikacji"
-lines and names a large PV farm nearby. Neither changes the status: public data cannot answer them.
+lines, names a large PV farm nearby and gives the tier backup distances. None of them changes the status:
+public data cannot answer them.
 """
 
 from __future__ import annotations
@@ -263,6 +264,33 @@ def _pv_farm(f: _Builder) -> None:
     )
 
 
+def tier_backup_pl(node2_km: float | None, second_gpz_km: float | None) -> str:
+    """The tier backup line (D5): a feed from a second source, as distances only. Informational, no points.
+
+    `node2_km` is the second independent PSE 220/400 kV station (`sites.node2_km`, E5); `second_gpz_km` the
+    second operator GPZ (`dist_second_gpz_km`, B2). A missing value names what fills it.
+    """
+    pse = (
+        f"druga niezależna stacja PSE {_n(node2_km)} km"
+        if node2_km is not None
+        else "druga niezależna stacja PSE: brak danych (uzupełnia `dclh backfill-node-id --write` albo "
+        "kolejne wyszukiwanie w powiecie)"
+    )
+    gpz = (
+        f"druga stacja operatora {_n(second_gpz_km)} km"
+        if second_gpz_km is not None
+        else "druga stacja operatora: brak danych (uzupełni je kolejne wyszukiwanie w powiecie)"
+    )
+    return f"Rezerwa z innego źródła (tier): {pse} / {gpz}; odległości z OSM, szacunek; do weryfikacji."
+
+
+def _tier_backup(f: _Builder, node2_km: float | None) -> None:
+    fact = f.fact("dist_second_gpz_km")
+    text = tier_backup_pl(node2_km, f.number("dist_second_gpz_km"))
+    source = fact.get("source_id") if fact else "osm_power"
+    f.say_from(None, text, source, fact.get("as_of") if fact else None)
+
+
 def _second_phase(f: _Builder, cfg: ScoringConfig, project_mw: float | None, spare_ha: float | None) -> None:
     """ "Druga faza z PSE" (R1): spare land is room for a second phase, not power; a note, not a status."""
     large = cfg.target.large_campus_mw
@@ -292,8 +320,10 @@ def _power(
     project_mw: float | None,
     spare_ha: float | None,
     today: date,
+    node2_km: float | None = None,
 ) -> Workstream:
     _grid_distances(f, cfg)
+    _tier_backup(f, node2_km)
     _pv_farm(f)
     _second_phase(f, cfg, project_mw, spare_ha)
     label = EVIDENCE_LABEL_PL.get(evidence.level, evidence.level)
@@ -421,6 +451,7 @@ def propose_rag(
     cfg: ScoringConfig,
     *,
     today: date | None = None,
+    node2_km: float | None = None,
 ) -> list[Workstream]:
     """Six workstreams with a proposed status and reasons, from a site's `detail` JSON."""
     if evidence.level not in EVIDENCE_LEVELS:
@@ -444,6 +475,7 @@ def propose_rag(
             float(project_mw) if project_mw is not None else None,
             float(spare_ha) if spare_ha is not None else None,
             day,
+            node2_km,
         ),
         _planning(new()),
         _environment(new(), cfg, exclusions),

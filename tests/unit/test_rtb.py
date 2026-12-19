@@ -274,3 +274,35 @@ def test_no_phase_two_line_without_spare_land_or_a_large_target() -> None:
     d["score"]["spare_ha"] = 0.0
     assert _phase_two(streams(d)["power"]) is None
     assert _phase_two(streams(clean_detail())["power"]) is None
+
+
+def tier_reason(node2_km: float | None, second_gpz_km: float | None) -> tuple[str, str | None]:
+    detail = clean_detail()
+    if second_gpz_km is not None:
+        detail["features"]["dist_second_gpz_km"] = fact(second_gpz_km, "osm_power", "estimated")
+    before = streams(detail)["power"]
+    result = propose_rag(detail, PowerEvidence(), CFG, today=TODAY, node2_km=node2_km)
+    power = next(w for w in result if w.key == "power")
+    assert power.status == before.status  # informational: no verdict change
+    line = next(r for r in power.reasons if r.text_pl.startswith("Rezerwa z innego źródła (tier)"))
+    return line.text_pl, line.source_id
+
+
+def test_tier_backup_with_both_distances() -> None:
+    text, source = tier_reason(12.34, 7.5)
+    assert "druga niezależna stacja PSE 12,3 km" in text and "druga stacja operatora 7,5 km" in text
+    assert "brak danych" not in text and "do weryfikacji" in text and source == "osm_power"
+
+
+def test_tier_backup_with_one_distance_names_what_fills_the_other() -> None:
+    text, _ = tier_reason(None, 7.5)
+    assert "druga stacja operatora 7,5 km" in text
+    assert "druga niezależna stacja PSE: brak danych" in text and "backfill-node-id" in text
+    text, _ = tier_reason(12.34, None)
+    assert "druga niezależna stacja PSE 12,3 km" in text
+    assert "druga stacja operatora: brak danych" in text and "wyszukiwanie" in text
+
+
+def test_tier_backup_with_none_still_says_so() -> None:
+    text, _ = tier_reason(None, None)
+    assert text.count("brak danych") == 2 and "do weryfikacji" in text

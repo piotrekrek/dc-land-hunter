@@ -1,5 +1,18 @@
 # Status
 
+## R3 = D5: tier backup line (19.12.2026)
+
+- **What:** an informational line "Rezerwa z innego źródła (tier): druga niezależna stacja PSE Y km / druga stacja
+  operatora Z km; odległości z OSM, szacunek; do weryfikacji." Built by `tier_backup_pl` in `rtb.py`; it is a reason of the
+  RTB power workstream (so also in the annex export `/api/sites/{id}/rtb`) and the field `tier_backup_pl` of MCP
+  `get_site`. Y is `sites.node2_km` (E5), Z the feature `dist_second_gpz_km` (B2). A missing value says "brak danych" and
+  names what fills it (`dclh backfill-node-id --write` or the next search in the powiat). No points, no status change,
+  no migration, no backfill, no deploy-time data step.
+- **Tests:** unit (both / one / none, status unchanged) in `test_rtb.py`; DB parity test API annex vs MCP in
+  `test_mcp_tools_db.py`. Not on the web site card (not in the plan's scope).
+- **Known:** `test_parallel_sampling.py::test_two_hosts_do_not_wait_for_each_other` is timing-based and failed once under
+  the VPS load of other sessions (load average about 35); it passes alone most of the time and is untouched here.
+
 ## `large_campus_mw` 100 and the "Druga faza z PSE" line (19.12.2026, PLAN.md R1)
 
 - `config/scoring.yaml` `target.large_campus_mw` 150 → 100 (owner decision). Comparison stays strict.
