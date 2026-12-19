@@ -46,6 +46,7 @@ from dclh_pipeline.model.features import (
     ZoningLayer,
     build_grid_index,
 )
+from dclh_pipeline.model.osd import OsdLayer
 from dclh_pipeline.model.planning import PlanOgolnyLayer, PlanRegister, build_plan_layer
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.psi import PsiLayer
@@ -88,6 +89,7 @@ from dclh_pipeline.sources.ru import (
     tiles_in,
 )
 from dclh_pipeline.sources.uke import telecom_node_layer
+from dclh_pipeline.sources.ure_osd import load_osd_layer
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +132,7 @@ class StaticLayers:
     plan_register: PlanRegister | None = None  # `dclh fetch ru_acts`
     telecom: Layer | None = None  # `dclh fetch uke`: SIIS fibre nodes
     pv_farms: PvFarmLayer | None = None  # OSM solar plants of 50 MW or more (B5.1)
+    osd_private: OsdLayer | None = None  # `dclh fetch ure_osd`: private distribution operators (B5.2)
     nature: NatureDistanceLayer | None = None  # GDOŚ nearest-area distances (TAK 4.4)
     airports: Layer | None = None  # `connectivity.airports` in scoring.yaml
     rail: Layer | None = None  # OSM railway lines in use (TAK 1.24, context only)
@@ -223,6 +226,7 @@ def load_static_layers(
         big_cities=big_city_layer(gminas, cfg.connectivity.cities, prg_snapshot.fetched_at),
         plan_register=load_plan_register(store, config.get("ru_acts")),
         telecom=telecom_node_layer(store, config.get("uke")),
+        osd_private=load_osd_layer(store, config.get("ure_osd"), admin),
         airports=airport_layer(cfg.connectivity),
     )
 
@@ -506,6 +510,7 @@ def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer 
         big_cities=static.big_cities,
         res_clusters=static.res_clusters,
         pv_farms=static.pv_farms,
+        osd_private=static.osd_private,
         nature=static.nature,
         airports=static.airports,
         rail=static.rail,

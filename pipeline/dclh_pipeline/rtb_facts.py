@@ -95,6 +95,7 @@ FACT_SPECS: tuple[tuple[str, str, str | None, str], ...] = (
     ("dist_node_220_400_km", "Odległość do węzła 220/400 kV", "km", "osm_power"),
     ("dist_other_station_km", "Odległość do stacji wytwórcy lub odbiorcy", "km", "osm_power"),
     ("powered_brownfield", "Teren poprzemysłowy z własną stacją", None, "osm_power"),
+    ("osd_private_in_gmina", "Prywatni operatorzy sieci w gminie (rejestr URE)", None, "ure_osd"),
     ("dist_pse_planned_station_km", "Odległość do planowanej stacji PSE", "km", "pse_avail"),
     ("dist_pse_odb_km", "Odległość do wpisu ODB PSE", "km", "pse_odb"),
     ("closed_switchyard_nearby", "Zamknięta rozdzielnia PSE w pobliżu", None, "pse_closed"),

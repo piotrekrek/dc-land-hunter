@@ -303,6 +303,18 @@ sources:
       # Rejestr koncesji URE (rejestry.ure.gov.pl); PCC = przesyłanie i dystrybucja ciepła.
       - {kind: http, method: GET, url: "https://api.ure.gov.pl/api/ConcessionOtherFuel?rodzajKoncesji=PCC"}
 
+  - id: ure_osd
+    name: Prywatni operatorzy sieci dystrybucyjnych (rejestr URE + koncesje)
+    used_for: Informacja na karcie – prywatny OSD w gminie (B5.2); 110 kV wzmacnia teren poprzemysłowy z własną stacją
+    plan: mvp
+    cadence: static
+    core: false
+    licence_expected: "Informacja publiczna URE"
+    notes: "Obszar działania z pkt 1 decyzji koncesyjnej (PDF). Bez NIP, REGON i adresów; tylko spółki z formą prawną. Limit 25 zapytań/min."
+    probes:
+      # Rejestr operatorów systemów elektroenergetycznych (art. 23 ust. 2 pkt 6 Prawa energetycznego).
+      - {kind: http, method: GET, url: "https://api.ure.gov.pl/api/operatorelectricitysystem"}
+
   - id: bazaoos
     name: GDOŚ – Baza OOŚ (decyzje środowiskowe)
     used_for: Decyzje środowiskowe – tylko link

@@ -1,0 +1,107 @@
+# Licence areas of private distribution operators with a 110 kV network, read by hand from section 1 of each
+# licence decision (URE register, 19.12.2026). Used instead of the text parser for these operators.
+# dkn = licence id in the URE register; teryt = PRG gmina (7 digits); kv = voltages in that gmina, '/'-separated
+# (blank = as named for the whole licence; WN = high voltage with no number; 6 or 15 = medium voltage only).
+# The company name comes from the register. No NIP, REGON or address.
+dkn,teryt,kv,note
+90,1203053,110/20/6,rafineria
+90,1807043,110/15/6,miasto Jedlicze
+90,2410042,110/6,KWK Pniówek
+90,2467011,110/6,KWK Zofiówka
+90,2473011,110/6,KWK Chwałowice
+154,3064011,,Veolia Energia Poznań
+564,1603011,,Zakłady Azotowe Kędzierzyn
+580,3211043,,Zakłady Chemiczne Police
+591,0607011,,FŁT Kraśnik
+683,1808053,,miasto Nowa Sarzyna
+728,1818011,,tereny przemysłowe i podstrefa Stalowa Wola
+731,2416021,,zakład w Zawierciu
+738,0464011,,miasto Włocławek
+1064,2261011,,Morski Port Gdańsk
+1197,2415021,110/6,
+1197,2465011,6,
+1197,2478011,6,
+1249,0225033,,teren przy Elektrowni Turów
+1249,1001042,,gmina z licencji
+1249,1001072,,gmina z licencji
+1249,1009022,,gmina z licencji
+1249,1009052,,gmina z licencji
+1249,1009082,,gmina Sulmierzyce (łódzkie)
+1249,1012053,,gmina z licencji
+1249,2473011,,strefa przemysłowa w Rybniku
+1345,1001011,110/30/15/6,powiat Bełchatów
+1345,1001022,110/30/15/6,powiat Bełchatów
+1345,1001032,110/30/15/6,powiat Bełchatów
+1345,1001042,110/30/15/6,powiat Bełchatów
+1345,1001052,110/30/15/6,powiat Bełchatów
+1345,1001062,110/30/15/6,powiat Bełchatów
+1345,1001072,110/30/15/6,powiat Bełchatów
+1345,1001083,110/30/15/6,powiat Bełchatów
+1345,2807043,110/30,GPZ Kisielice
+1381,2473011,110/20,miasto Rybnik
+2678,0203011,,miasto Głogów
+2678,0203022,,gmina Głogów
+2678,0203032,,
+2678,0211011,,miasto Lubin
+2678,0211022,,gmina Lubin
+2678,0211032,,
+2678,0216032,,
+2678,0216043,,
+2678,0216062,,
+2678,0262011,,miasto Legnica
+3273,1213011,,Gmina Miasto Oświęcim
+3273,1213062,,Gmina Wiejska Oświęcim
+3473,1820043,,gmina Nowa Dęba
+3473,1864011,,miasto Tarnobrzeg
+4191,2611011,,SSE Starachowice
+4336,1261011,110/30/6,oddział ArcelorMittal
+4336,1605053,110/15/6,oddział ArcelorMittal
+4336,2401081,110/20/6,oddział ArcelorMittal
+4336,2465011,110/20/6,oddział ArcelorMittal
+4336,2475011,110/6,oddział ArcelorMittal
+4336,2476011,110/6,oddział ArcelorMittal
+4399,0617011,,Gmina Miejska Świdnik
+4399,0663011,,dzielnice Lublina
+5430,2463011,,miasto Chorzów
+9256,0222013,WN,miejscowość Brzeg Dolny
+9257,1861011,,gmina z licencji
+9257,1863011,,gmina z licencji
+9257,2407042,,gmina z licencji
+9257,2414011,,gmina z licencji
+9257,2414042,,gmina z licencji
+9257,2416021,,gmina z licencji
+9257,2461011,,gmina z licencji
+9257,2477011,,gmina z licencji
+18728,2403122,,gmina Zebrzydowice
+18872,2601072,110/6,Obszar Dobrów
+18872,2612043,110/15/6,Obszar Osiek
+18872,2612073,110/30/15/6,"Grzybów, Wiązownica Mała"
+21804,1811011,,SSE Euro-Park Mielec
+21860,2409042,15,
+21860,2464011,110/15,zakład Polontex
+22078,1805011,,Jasło
+23522,1262011,6,zakład Tokai COBEX
+23522,2411011,6,
+24767,0215011,110/20,miasto Oława
+24767,0215042,110/20,gmina Oława
+24767,0223083,110/20,
+24767,0223092,110/20,
+24767,1601011,15,obręby Rataje i Południe
+24767,1601022,15,podstrefa Skarbimierz
+32033,3214011,WN,Gmina Miasto Stargard
+32033,3214062,WN,Gmina Kobylanka
+32033,3214102,WN,Gmina Stargard
+41718,0225011,110/20,powiat zgorzelecki
+41718,0225021,110/20,powiat zgorzelecki
+41718,0225033,110/20,powiat zgorzelecki
+41718,0225043,110/20,powiat zgorzelecki
+41718,0225052,110/20,powiat zgorzelecki
+41718,0225063,110/20,powiat zgorzelecki
+41718,0225072,110/20,powiat zgorzelecki
+66828,2469011,,"rejon ulic Żelaznej, Chorzowskiej, Brackiej"
+70576,2212022,,
+70576,2212082,,
+70576,3213042,,
+70576,3213052,,
+70576,3213062,,gmina Sławno (sławieński)
+71628,3218043,,miejscowość Sosnowo
