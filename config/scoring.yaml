@@ -8,7 +8,7 @@ target:
   mw_per_ha: 6            # 60 MW ≈ 10 ha
   ha_min: 10
   ha_ideal: [10, 30]
-  large_campus_mw: 150    # when target_mw is above: flag "duży kampus", needs 220/400 kV
+  large_campus_mw: 100    # when target_mw is above: flag "duży kampus", needs 220/400 kV
   large_site_split_ha: 80 # above: flag "duży teren, do podziału" and suggest a 10–30 ha sub-site
   pue: 1.25               # IT power = project MW / PUE (TAK Partners: 60 MW -> 48 MW IT); shown only, no score impact
 

@@ -57,7 +57,7 @@ Out of scope by design: dense urban sites under 10 ha (for example Warsaw coloca
 
 ### 2.3 Non-goals for the MVP
 
-- No hyperscale (>100 MW) screening.
+- No hyperscale (>500 MW) screening.
 - No automated land and mortgage register (EKW) lookups: CAPTCHA, terms, personal data. Provide a manual link only.
 - No scraping of property portals (Otodom, OLX and similar) until their terms are checked.
 - No BIP (municipal bulletin) crawler. That is v2.
@@ -195,7 +195,7 @@ target:
   mw_per_ha: 6            # 60 MW ≈ 10 ha
   ha_min: 10
   ha_ideal: [10, 30]
-  large_campus_mw: 150    # above: flag "duży kampus", needs 220/400 kV
+  large_campus_mw: 100    # above: flag "duży kampus", needs 220/400 kV
 weights: {grid: 45, zoning: 25, land: 15, connectivity: 5, bonus: 10}   # sum = 100
 grid:
   line110_km_full: 1.0

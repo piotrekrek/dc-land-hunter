@@ -43,7 +43,7 @@ The brief gives distances and bonus sizes but not how sub-criteria share a categ
 |---|---|---|
 | **Grid** | Proximity: the better of "110 kV line ≤ 1 km → 3 km" and "GPZ ≤ 2 km → 8 km", linear in between | 60 |
 | | Two independent 110 kV lines within 3 km (N-1) | 10 |
-| | 220/400 kV node within 25 km (20 instead of 10 when est. power > 150 MW) | 10 / 20 |
+| | 220/400 kV node within 25 km (20 instead of 10 when est. power > 100 MW) | 10 / 20 |
 | | Planned PSE load station within 25 km | 5 |
 | | DSO-published headroom at the nearest GPZ (signal only) | 5 |
 | | PSE ODB entry within 15 km (demand signal) | 3 |
@@ -96,7 +96,7 @@ known, "Brak danych" when neither. The score is a proxy: it never promises conne
 
 ## Estimated power and flags
 
-`szacowana_moc_MW = area_ha × mw_per_ha` (6). Flags: above 150 MW "duży kampus" (needs a 220/400 kV node),
+`szacowana_moc_MW = area_ha × mw_per_ha` (6). Flags: above 100 MW "duży kampus" (needs a 220/400 kV node),
 above 80 ha "duży teren, do podziału", under 60 MW a note that the estimate is below the minimum.
 
 ## Connection-cost calculator

@@ -11,7 +11,8 @@ Rules that hold whatever the data says:
 - concept and commercial are the team's judgement: yellow unless data clearly rules the site out.
 
 The power workstream also lists the grid expert's checks (meeting 07.12.2026) as fixed "do weryfikacji"
-lines and names a large PV farm nearby. Neither changes the status: public data cannot answer them.
+lines, names a large PV farm nearby and gives the tier backup distances. None of them changes the status:
+public data cannot answer them.
 """
 
 from __future__ import annotations
@@ -274,17 +275,70 @@ def _choczewo(f: _Builder, km: float | None) -> None:
     f.say_from(None, text, "osm_power")
 
 
+def tier_backup_pl(node2_km: float | None, second_gpz_km: float | None) -> str:
+    """The tier backup line (D5): a feed from a second source, as distances only. Informational, no points.
+
+    `node2_km` is the second independent PSE 220/400 kV station (`sites.node2_km`, E5); `second_gpz_km` the
+    second operator GPZ (`dist_second_gpz_km`, B2). A missing value names what fills it.
+    """
+    pse = (
+        f"druga niezależna stacja PSE {_n(node2_km)} km"
+        if node2_km is not None
+        else "druga niezależna stacja PSE: brak danych (uzupełnia `dclh backfill-node-id --write` albo "
+        "kolejne wyszukiwanie w powiecie)"
+    )
+    gpz = (
+        f"druga stacja operatora {_n(second_gpz_km)} km"
+        if second_gpz_km is not None
+        else "druga stacja operatora: brak danych (uzupełni je kolejne wyszukiwanie w powiecie)"
+    )
+    return f"Rezerwa z innego źródła (tier): {pse} / {gpz}; odległości z OSM, szacunek; do weryfikacji."
+
+
+def _tier_backup(f: _Builder, node2_km: float | None) -> None:
+    fact = f.fact("dist_second_gpz_km")
+    text = tier_backup_pl(node2_km, f.number("dist_second_gpz_km"))
+    source = fact.get("source_id") if fact else "osm_power"
+    f.say_from(None, text, source, fact.get("as_of") if fact else None)
+
+
+def _second_phase(f: _Builder, cfg: ScoringConfig, project_mw: float | None, spare_ha: float | None) -> None:
+    """ "Druga faza z PSE" (R1): spare land is room for a second phase, not power; a note, not a status."""
+    large = cfg.target.large_campus_mw
+    node = f.number("dist_node_220_400_km")
+    where = (
+        f"najbliższy węzeł 220/400 kV: {_n(node)} km (OSM, szacunek)"
+        if node is not None
+        else ("najbliższy węzeł 220/400 kV: brak danych")
+    )
+    when = f.as_of("dist_node_220_400_km")
+    if project_mw is not None and project_mw > large:
+        text = f"Druga faza z PSE: wniosek od razu do PSE; {where}."
+    elif spare_ha is not None and spare_ha > 0:
+        text = (
+            f"Druga faza z PSE: zapas terenu {_n(spare_ha)} ha to miejsce na drugą fazę, nie moc. "
+            f"Powyżej ok. {_n(large, 0)} MW potrzebne osobne przyłączenie do PSE i własna stacja; {where}."
+        )
+    else:
+        return
+    f.say_from(None, text, "osm_power", when)
+
+
 def _power(
     f: _Builder,
     cfg: ScoringConfig,
     evidence: PowerEvidence,
     project_mw: float | None,
+    spare_ha: float | None,
     today: date,
+    node2_km: float | None = None,
     choczewo_km: float | None = None,
 ) -> Workstream:
     _grid_distances(f, cfg)
+    _tier_backup(f, node2_km)
     _pv_farm(f)
     _choczewo(f, choczewo_km)
+    _second_phase(f, cfg, project_mw, spare_ha)
     label = EVIDENCE_LABEL_PL.get(evidence.level, evidence.level)
     when = evidence.document_date.isoformat() if evidence.document_date else None
     f.say_from(None, f"Dowód mocy: {label}.", POWER_EVIDENCE_SOURCE, when)
@@ -410,6 +464,7 @@ def propose_rag(
     cfg: ScoringConfig,
     *,
     today: date | None = None,
+    node2_km: float | None = None,
     choczewo_km: float | None = None,
 ) -> list[Workstream]:
     """Six workstreams with a proposed status and reasons, from a site's `detail` JSON.
@@ -422,6 +477,7 @@ def propose_rag(
     features = detail.get("features") or {}
     exclusions: Sequence[Mapping[str, Any]] = score.get("exclusions") or []
     project_mw = score.get("project_mw")
+    spare_ha = score.get("spare_ha")
     day = today or datetime.now(UTC).date()
 
     def new() -> _Builder:
@@ -429,7 +485,16 @@ def propose_rag(
 
     return [
         _land(new(), cfg),
-        _power(new(), cfg, evidence, float(project_mw) if project_mw is not None else None, day, choczewo_km),
+        _power(
+            new(),
+            cfg,
+            evidence,
+            float(project_mw) if project_mw is not None else None,
+            float(spare_ha) if spare_ha is not None else None,
+            day,
+            node2_km,
+            choczewo_km,
+        ),
         _planning(new()),
         _environment(new(), cfg, exclusions),
         _concept(new(), cfg, exclusions, bool(score.get("split_suggested"))),
