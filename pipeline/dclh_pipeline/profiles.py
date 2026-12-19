@@ -351,7 +351,9 @@ def _built_up(
     """Existing buildings on the site (BDOT10k, any function). Adds a blocker or a check; True caps at yellow.
 
     Too much under buildings, or too little land clear of them, means a working business (a logistics park, a
-    shop, a plant): red. A powered brownfield keeps its old halls as a check, since they may come down. Any
+    shop, a plant): red. A powered brownfield with that much on it is "Do weryfikacji" (a blocking check): its
+    old halls may come down, but BDOT10k cannot tell a closed plant from a working one (owner, 19.12.2026).
+    Any
     smaller share of buildings is someone's yard or farm: never "Warto" before a look at the photo.
     """
     pct, free = f.built_up_pct, f.built_free_ha
@@ -366,11 +368,20 @@ def _built_up(
     if too_much and not brownfield:
         blockers.append(Reason("built_up", f"{text} (działający zakład lub firma)", pct.source_id, pct.as_of))
         return False
-    what = "teren poprzemysłowy z zabudową" if too_much else "na terenie stoją budynki"
+    if too_much:
+        to_check.append(
+            ToCheck(
+                "built_up",
+                f"Teren poprzemysłowy z zabudową ({_pct(pct.value)} powierzchni, wolne od zabudowy "
+                f"{_n(free.value)} ha): sprawdź, czy zakład działa i czy hale są do rozbiórki",
+                True,
+            )
+        )
+        return True
     to_check.append(
         ToCheck(
             "built_up",
-            f"{what.capitalize()} ({_pct(pct.value)} powierzchni): {PHOTO_CHECK_PL}, "
+            f"Na terenie stoją budynki ({_pct(pct.value)} powierzchni): {PHOTO_CHECK_PL}, "
             "czy teren nie jest użytkowany",
             False,
         )

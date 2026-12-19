@@ -226,11 +226,21 @@ def test_any_building_on_the_site_caps_green_and_asks_for_the_photo(name: str) -
 
 
 @pytest.mark.parametrize("name", ["built", "container"])
-def test_a_powered_brownfield_keeps_its_old_halls_as_a_check(name: str) -> None:
-    # Old halls next to the plant's own 110 kV station may come down: the gold case is not thrown away.
-    v = verdict(name, built_up_pct=F(40.0), built_free_ha=F(2.0), powered_brownfield=F(True))
+def test_a_built_over_powered_brownfield_is_to_verify_not_red(name: str) -> None:
+    # Old halls next to the plant's own 110 kV station may come down, but the plant may also still work
+    # (owner, 19.12.2026, after a report on a Włocławek site: 12.3% built, 7.8 ha free): "Do weryfikacji".
+    v = verdict(name, built_up_pct=F(12.3), built_free_ha=F(7.8), powered_brownfield=F(True))
+    assert v.blockers == [] and v.category is Category.MANUAL
+    check = next(c for c in v.to_check if c.key == "built_up")
+    assert check.blocking
+    assert "Teren poprzemysłowy z zabudową" in check.text_pl and "czy zakład działa" in check.text_pl
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_a_powered_brownfield_under_the_threshold_is_only_capped(name: str) -> None:
+    v = verdict(name, built_up_pct=F(2.0), built_free_ha=F(19.0), powered_brownfield=F(True))
     assert v.blockers == [] and v.category is Category.YELLOW
-    assert "Teren poprzemysłowy z zabudową" in next(c for c in v.to_check if c.key == "built_up").text_pl
+    assert not next(c for c in v.to_check if c.key == "built_up").blocking
 
 
 @pytest.mark.parametrize("name", ["built", "container"])

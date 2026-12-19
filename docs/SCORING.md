@@ -147,8 +147,10 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   `built_free_ha` the largest piece of the site at least 20 m (`BUILDING_CLEARANCE_M`) from every building.
   More than `built_up_pct_over` (5%; 10% until the evening of 17.12.2026) under buildings, or `built_free_ha` below the profile minimum, is a working
   business: a blocker ("teren zabudowany"). Any smaller share caps the verdict at yellow and asks for a look at the
-  satellite photo (a farm, a shed). A powered brownfield is never blocked by its buildings, only capped: its old
-  halls may come down. Missing data is listed, not capped (stored sites get the facts from `dclh backfill-buildings`).
+  satellite photo (a farm, a shed). A powered brownfield is never blocked by its buildings: its old halls may
+  come down. Over the threshold (or with too little free land) it is "Do weryfikacji" with a blocking check (is the
+  plant still working, are the halls to be demolished?), since BDOT10k cannot tell a closed plant from a working one
+  (owner, 19.12.2026, after the first "Zgłoś błąd" report); under it, only capped at yellow. Missing data is listed, not capped (stored sites get the facts from `dclh backfill-buildings`).
   Yards, car parks and roads are not buildings, and BDOT10k lags new halls by a year or two, so the card links the
   satellite photo either way. No score points: the facts drive the verdicts only.
 - **Soft score** (0-100): distance to housing (400 m built, 150 m container, zero at 250/80 m), distance to a 110 kV GPZ,
