@@ -167,18 +167,31 @@ export function stationPopup(props: TileProps, lng: number, lat: number): PopupM
   };
 }
 
+/** "1 tor", "2 tory", "5 torów": Polish plural of a line's circuit count. */
+function circuitsLabel(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  const word = n === 1 ? "tor" : mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14) ? "tory" : "torów";
+  return `${formatNumber(n, 0)} ${word}`;
+}
+
 export function linePopup(props: TileProps, lng: number, lat: number): PopupModel {
   const volts = Number(props.voltage);
   const rows: PopupRow[] = [];
   if (Number.isFinite(volts) && volts > 0) rows.push({ label: "Napięcie", value: formatKv(volts) });
   const circuits = Number(props.circuits);
-  if (Number.isFinite(circuits) && circuits > 0) rows.push({ label: "Obwody", value: formatNumber(circuits, 0) });
+  if (Number.isFinite(circuits) && circuits > 0) rows.push({ label: "Obwody", value: circuitsLabel(circuits) });
+  const cables = Number(props.cables);
+  if (Number.isFinite(cables) && cables > 0) rows.push({ label: "Przewody", value: formatNumber(cables, 0) });
   const operator = operatorRow(props);
   if (operator) rows.push(operator);
   rows.push(confidenceRow(props));
   const osmId = Number(props.osm_id);
+  const base = Number.isFinite(volts) && volts > 0 ? `Linia ${formatKv(volts)}` : "Linia WN";
+  const name = text(props.name);
+  const ref = text(props.ref);
   return {
-    title: Number.isFinite(volts) && volts > 0 ? `Linia ${formatKv(volts)}` : "Linia WN",
+    title: `${base}${name ? ` „${name}”` : ""}${ref ? ` (${ref})` : ""}`,
     rows,
     links: links(Number.isFinite(osmId) ? osmId : null, lng, lat),
     coordinates: formatCoordinates(lng, lat),
