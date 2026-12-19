@@ -1,5 +1,19 @@
 # Status
 
+## Built-up brownfields go to "Do weryfikacji"; building backfill reads zips from R2 (19.12.2026)
+
+- **Why:** the first "Zgłoś błąd" report (site-dd65f16738b8, Włocławek, "Teren zabudowany") was a working plant shown
+  as "Warunkowo". Two causes: (1) only 25,049 of 338,003 stored sites (7 of 131 powiats) had `built_up_pct`, because
+  `dclh backfill-buildings` kept only zips present on disk and #260 had evicted most of them to R2 (4 of 148 left
+  locally), and `dclh reprofile` had not run since #258; (2) a powered brownfield was only capped at yellow however
+  built over it was. On the real BDOT10k zip this site is 12.3% under buildings with 7.8 ha free.
+- **What:** the backfill takes every powiat zip in the manifest and downloads an evicted one from R2 when its powiat
+  comes up. A powered brownfield over the threshold (or with too little free land) is now "Do weryfikacji" with a
+  blocking check "sprawdź, czy zakład działa i czy hale są do rozbiórki" (owner, 19.12.2026: not "Odpada", since
+  the halls may come down); under the threshold it stays capped at yellow. `docs/SCORING.md` updated.
+- **Production run:** see below (backfill for all powiats with a stored zip, then reprofile; verdict counts before
+  and after).
+
 ## Site feedback: "Zgłoś błąd" on the site card (18.12.2026)
 
 - **What:** a team member reports from the card that the search got the site wrong (one of 8 reasons, optional text up

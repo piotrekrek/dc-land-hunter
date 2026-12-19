@@ -304,8 +304,9 @@ docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # af
 docker exec dclh-api-1 dclh reprofile
 ```
 
-A powiat listed as missing has stored sites but no zip on disk: its sites keep "Brak danych: zabudowy terenu" until
-its next search.
+Zips evicted from the local cache are downloaded from R2 as their powiat comes up (since 19.12.2026), so the local
+cache fills and evicts as the run goes. A powiat listed as missing has stored sites but no stored zip at all: its
+sites keep "Brak danych: zabudowy terenu" until its next search.
 
 ## Site snapshots (regression check around scoring changes)
 
