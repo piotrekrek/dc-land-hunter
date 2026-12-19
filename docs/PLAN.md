@@ -2154,7 +2154,11 @@ session and worktree and ends in its own PR. The session refines its section her
 - Fix the brief's non-goal wording (">100 MW" hyperscale) to ">500 MW" in `PROJECT_BRIEF.md` and CLAUDE.md section 2.3.
 - Done when: config, card, API and MCP agree (test), the PR states the measured zero effect.
 
-### R2 = D3 (M, v1): time to power. **Waits for the owner** (see below)
+### R2 = D3 (M, v1): time to power. **Skipped (owner, 19.12.2026: "Pomiń D3")**
+
+Not built. The owner's decision of the same day (no "najwcześniej za 3–4 lata" line on site cards) stands; the
+plan below is kept for reference only.
+
 
 Lookup, not a model: zoning state × grid path × power-evidence level → a year range from D1's lead times
 (`connection_timing`), never a single date; unknown inputs widen the range and say why. Fact `time_to_power_years`
