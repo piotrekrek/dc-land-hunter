@@ -103,8 +103,15 @@
   comes up. A powered brownfield over the threshold (or with too little free land) is now "Do weryfikacji" with a
   blocking check "sprawdź, czy zakład działa i czy hale są do rozbiórki" (owner, 19.12.2026: not "Odpada", since
   the halls may come down); under the threshold it stays capped at yellow. `docs/SCORING.md` updated.
-- **Production run:** see below (backfill for all powiats with a stored zip, then reprofile; verdict counts before
-  and after).
+- **Production run (19.12.2026):** backup `dclh-nightly-20261219-0757.dump`; `dclh backfill-buildings --write` in 12
+  batches of ~30,000 with a vacuum after each (in `docker compose run` one-off containers, since parallel deploys
+  restarted `api` and cut the first try), then `dclh reprofile` at 19:18 (6 min). A reprofile by another session
+  had run mid-backfill and left 182,292 sites with "Brak danych: zabudowy"; the final one fixed that.
+  Building facts: 25,049 → 338,002 of 338,003 sites (powiat 1009 has no stored zip). Checks after: 0 sites over 5%
+  built (not a brownfield) without a red verdict in either profile; 202 brownfields "Do weryfikacji" for buildings;
+  site-dd65f16738b8 (Włocławek) is "Do weryfikacji" for both profiles. Verdicts (built/container), before 07:57 →
+  after 19:24 (the PSE 100+ changes #270–#279 shipped in between, so not all of the shift is buildings): a site
+  green or yellow in some profile 3,880 → 2,514; green in some profile 10 → 5; red in both 95,327 → 126,178.
 
 ## Site feedback: "Zgłoś błąd" on the site card (18.12.2026)
 
