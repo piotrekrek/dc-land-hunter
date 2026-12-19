@@ -2121,3 +2121,99 @@ the admin sees it in Ustawienia, can mark it `confirmed` and export it to CSV, a
 
 Rollback: `scripts/deploy.sh` of the previous `main` commit plus `alembic downgrade 0023` (the table is new, so the
 only loss is reports typed since the deploy), or restore the backup from step 7.
+
+## Backlog round of 19.12.2026: plans for the open items
+
+Owner, 19.12.2026: "przygotuj plany dla każdego punktu i zróbmy wszystkie punkty w osobnych sesjach". Open items
+after E5 (#270, which replaced the D2 profile) and C3 (which shipped the B5.1 PV farm fact). Each item runs in its own
+session and worktree and ends in its own PR. The session refines its section here before coding.
+
+**Rules for every session in this round**
+
+- Informational facts first: a new fact carries `source_id`, `as_of`, `confidence` and moves no score unless the
+  section says so. No `dclh rescore-all` on production without the owner's yes.
+- Facts on stored sites come from a backfill command run on the VPS between 07:00 and 21:00, in batches of at most
+  a few thousand rows per transaction, rows taken with `FOR UPDATE SKIP LOCKED` or in `site_id` order (19.12.2026: two
+  backfills and an UPDATE deadlocked on `sites`). Run it with `docker compose run --rm`, not `docker exec` into
+  `api`/`worker`, so a deploy does not kill it.
+- Migrations: take the next free number from `origin/main` right before the PR; if another PR took it first, renumber
+  (merge `main` into the branch, no force-push). Backup (`scripts/backup_db.sh`) before deploying a migration.
+- Deploy with `scripts/deploy.sh` (it waits for a running deploy) only 07:00–21:00, with no running or pending job and
+  no backfill running (`pgrep -af 'dclh backfill|compose run'`).
+- UI text Polish, formats from `web/src/lib/format.ts`; web/API/MCP parity test for every new field.
+
+### R1 = D2 remainder (S): `large_campus_mw` 100 and the phase-2 line
+
+- `config/scoring.yaml` `target.large_campus_mw` 150 → 100 (owner decision, B4 option (a)). Strict comparison stays
+  (`target_mw > large_campus_mw`). Zero effect on stored data while `target_mw` is 60: measure it read-only and
+  say so in the PR; no rescore.
+- Card (RTB power workstream and the site card's power block): a line "Druga faza z PSE" next to `project_mw` and
+  `spare_ha`: "Zapas terenu X ha to miejsce na drugą fazę, nie moc. Powyżej ok. 100 MW potrzebne osobne przyłączenie
+  do PSE i własna stacja; najbliższy węzeł 220/400 kV: Y km (OSM, szacunek)." For a target above `large_campus_mw`:
+  "wniosek od razu do PSE". Reuse `dist_node_220_400_km` / `dist_node_km`; no new fact.
+- Fix the brief's non-goal wording (">100 MW" hyperscale) to ">500 MW" in `PROJECT_BRIEF.md` and CLAUDE.md section 2.3.
+- Done when: config, card, API and MCP agree (test), the PR states the measured zero effect.
+
+### R2 = D3 (M, v1): time to power. **Skipped (owner, 19.12.2026: "Pomiń D3")**
+
+Not built. The owner's decision of the same day (no "najwcześniej za 3–4 lata" line on site cards) stands; the
+plan below is kept for reference only.
+
+
+Lookup, not a model: zoning state × grid path × power-evidence level → a year range from D1's lead times
+(`connection_timing`), never a single date; unknown inputs widen the range and say why. Fact `time_to_power_years`
+(`source_id` `dclh_model`, `confidence` `estimated` or `missing`). List filter "start budowy do 2028".
+Open before building: (1) on 19.12.2026 the owner decided "no 'najwcześniej za 3–4 lata' line on site cards" for the
+PSE 100+ mode; does that also drop D3's card line, or only the PSE wording? (2) The expert's thresholds (meeting of
+15.12) are not recorded here.
+
+### R3 = D5 (S): tier backup line
+
+- RTB power workstream: "Rezerwa z innego źródła (tier): druga niezależna stacja PSE Y km (`node2_km`, E5) /
+  druga stacja operatora Z km (`dist_second_gpz_km`, B2); do weryfikacji." Missing values say "brak danych" and name
+  the backfill or the next search that fills them. No points, no verdict change.
+- Same line in the RTB annex export and MCP `get_site`.
+- Done when: unit tests for the three cases (both, one, none), parity test API/MCP.
+
+### R4 = D6 nice part + B5.3 (M): PSE station attractiveness
+
+- Per PSE node (`substations.cls = 'NODE_220_400'`): wind and PV MW within `stations.res_km` (default 30 km,
+  `verified: false`) from the OSM RES layer (`osm_res`), stored on the station row or computed in `api/dclh_api/stations.py`
+  (prefer computed if it stays under 1 s for all stations; else a cached column filled by a command). Shown on
+  `/stacje`, `top_stations` (MCP) and the node popup on the map; informational, not a ranking key.
+- Hand table `data/manual/pse_stations_notes.csv` (osm_id, name, modernised_year, sections, note, date, source),
+  empty template plus `dclh import-manual` support; notes shown on the station row when present.
+- B5.3 Choczewo: one line in the RTB power note for sites in Pomorskie within 60 km of the Choczewo 400 kV station
+  ("rejon Choczewa: nowa stacja 400 kV PSE, kolejka odbiorców w ODB"), from config, no new layer.
+- Done when: station rows carry the RES numbers (test on two stations), page and MCP show them, the CSV imports.
+
+### R5 = D7 (M): line description in the map popup
+
+- `lines` already has `circuits`, `operator`, `dso` columns; check how many rows have them filled (most are empty).
+  Load `name`, `ref`, `operator`, `circuits`, `cables` from the OSM extract on the next `dclh fetch osm_power` parse
+  (migration for `name`, `ref`), keep `confidence: estimated`.
+- Martin tile/function for lines exposes the new tags; the web popup shows "Linia 110 kV „name” (ref), operator,
+  2 tory; OSM, szacunek".
+- Done when: a parse test on a small OSM fixture fills the tags, the popup test shows them, production coverage
+  is reported after the refresh.
+
+### R6 = C5 (M–L): cable route difficulty proxy
+
+- Fact `route_corridor` for each site: straight line from the site to the nearest operator GPZ and to the nearest PSE
+  node; in a corridor of `route.corridor_m` (default 200 m) the share (%) of built-up land (BDOT10k buildings /
+  OSM landuse residential), Natura 2000 / parks / reserves, forest, and the count of crossings of rail, motorways
+  and rivers. `confidence: estimated`, informational on the card ("Trasa kabla do GPZ X: 12% zabudowy, przecina
+  autostradę A2 i rzekę"). No points in v1.
+- Compute at search time and with a backfill for stored sites; measure time per site first (budget: under 5% of a
+  powiat search).
+- Done when: unit tests on synthetic geometries for each share and crossing, card text test, backfill timing reported.
+
+### R7 = B5.2 (M): private distribution operators (OSDP)
+
+- Source: URE register `https://api.ure.gov.pl/api/operatorelectricitysystem` (JSON, verified in `docs/SOURCES.md`)
+  plus each operator's licence PDF for the area (polite: at most 25 requests/min, cached, raw snapshot to R2).
+- Parse section 1 of the licence (miejscowość, gmina, powiat, voltage) and match to PRG gminas; a hand-checked CSV
+  for operators with 110 kV (about 37) is acceptable as v1 if the parser is unreliable.
+- Fact `osd_private_in_gmina`: names (legal form only: no NIP, REGON or addresses) and voltages of private OSDs whose
+  licence covers the site's gmina; informational. A 110 kV private OSD strengthens the `powered_brownfield` note.
+- Done when: connector test on saved fixtures, matching test, card line, `docs/SOURCES.md` updated.

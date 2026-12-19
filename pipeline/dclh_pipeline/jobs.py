@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from dclh_pipeline.check_job import run_check_job
@@ -178,7 +179,12 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
     busy = queued_powiats(session)
     outside = powiats_outside_aoi(session)  # also drops outside powiats that were put on the priority list
     # Sites found there earlier (or un-hidden by a full rescore) leave the lists; most nights: nothing to do.
-    hidden = hide_sites_outside_aoi(session, outside)
+    try:
+        with session.begin_nested():
+            hidden: int | None = hide_sites_outside_aoi(session, outside)
+    except OperationalError as exc:  # a lock fight with a backfill must not cost the night's searches
+        log.warning("sites outside the AOI not hidden this time: %s", exc.orig or exc)
+        hidden = None
     teryts = [t for t in powiats_from_prg(snapshot) if t not in busy and t not in outside]
     runs = list(session.scalars(select(SearchRunRow)))
     last = {row.teryt: row.last_attempt_at for row in runs}
