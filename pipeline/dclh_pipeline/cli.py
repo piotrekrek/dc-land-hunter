@@ -34,6 +34,7 @@ from dclh_pipeline.sources.psi import PsiConnector
 from dclh_pipeline.sources.ru import RuActRegisterConnector
 from dclh_pipeline.sources.tauron import TauronConnector
 from dclh_pipeline.sources.uke import UkeConnector
+from dclh_pipeline.sources.ure_osd import UreOsdConnector
 
 app = typer.Typer(help="DC Land Hunter pipeline", no_args_is_help=True)
 console = Console()
@@ -49,6 +50,7 @@ CONNECTORS: dict[str, type[Source]] = {
     "psi": PsiConnector,
     "ru_acts": RuActRegisterConnector,
     "uke": UkeConnector,
+    "ure_osd": UreOsdConnector,
 }
 
 
@@ -596,6 +598,42 @@ def backfill_rail_cmd(
         f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
         f"do zapisu: {st.written}, bez odległości: {st.missing}"
     )
+
+
+@app.command("backfill-osd")
+def backfill_osd_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the facts (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Fill `osd_private_in_gmina` and `osd_private_110kv_in_gmina` (private distribution operators of the
+    site's gmina, B5.2) on every stored site, from the saved URE snapshot and PRG (no new search, no score
+    change). Dry run by default; see `backfill.py`."""
+    from shapely.geometry.base import BaseGeometry
+
+    from dclh_pipeline.backfill import backfill_fact
+    from dclh_pipeline.model.osd import osd_private_facts
+    from dclh_pipeline.scoring.types import Fact
+    from dclh_pipeline.sources.ure_osd import load_osd_layer
+
+    store, config = SnapshotStore(get_settings().raw_dir), load_sources()
+    prg = store.latest("prg")
+    if prg is None:
+        console.print("[red]brak zapisanej migawki PRG; uruchom `dclh fetch prg`[/red]")
+        raise typer.Exit(1)
+    layer = load_osd_layer(store, config.get("ure_osd"), PrgConnector(config.get("prg")).parse(prg))
+    if layer is None:
+        console.print("[red]brak migawki ure_osd; uruchom `dclh fetch ure_osd`[/red]")
+        raise typer.Exit(1)
+    for key in ("osd_private_in_gmina", "osd_private_110kv_in_gmina"):
+
+        def compute(geom: BaseGeometry, key: str = key) -> Fact[Any] | None:
+            return osd_private_facts(geom, layer)[key]
+
+        st = backfill_fact(key, compute, dry_run=not write, limit=limit)
+        console.print(
+            f"{key}: {'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+            f"do zapisu: {st.written}, bez wartości: {st.missing}"
+        )
 
 
 def _require_mirror() -> Any:

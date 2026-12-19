@@ -11,7 +11,7 @@ from dclh_pipeline.config import ScoringConfig, load_scoring, load_sources
 # Source ids from PROJECT_BRIEF.md section 4, by plan.
 BRIEF_MVP = {
     "prg", "osm_power", "osm_land", "bdot10k", "ru", "kimpzp", "egib", "uldk", "kiug", "gdos", "isok",
-    "midas", "nid", "pse_closed", "pse_odb", "pse_avail", "energa", "tauron", "uke", "psi",
+    "midas", "nid", "pse_closed", "pse_odb", "pse_avail", "energa", "tauron", "uke", "psi", "ure_osd",
     "invest_offers", "heat", "rcn",
     "ru_acts",  # 13.11.2026: the register's nationwide act list (which gminas have a plan ogólny)
 }  # fmt: skip

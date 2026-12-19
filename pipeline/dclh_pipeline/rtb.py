@@ -263,11 +263,31 @@ def _pv_farm(f: _Builder) -> None:
     )
 
 
+def _osd_private(f: _Builder) -> None:
+    """Private distribution operators in the gmina (B5.2): a note only, never a status."""
+    names = f.value("osd_private_in_gmina")
+    if not isinstance(names, str) or not names:
+        return
+    text = (
+        f"Prywatny operator sieci dystrybucyjnej w gminie (rejestr URE): {names}. "
+        "To drugi możliwy podmiot do pytania o przyłączenie, ale obszar koncesji nie mówi o wolnej mocy."
+    )
+    if f.value("osd_private_110kv_in_gmina") is True:
+        text += " Sieć 110 kV tego operatora"
+        text += (
+            " razem z terenem poprzemysłowym z własną stacją wzmacnia ślad istniejącego przyłącza."
+            if f.value("powered_brownfield") is True
+            else " może być punktem przyłączenia obok sieci OSD."
+        )
+    f.say(None, text, "osd_private_in_gmina")
+
+
 def _power(
     f: _Builder, cfg: ScoringConfig, evidence: PowerEvidence, project_mw: float | None, today: date
 ) -> Workstream:
     _grid_distances(f, cfg)
     _pv_farm(f)
+    _osd_private(f)
     label = EVIDENCE_LABEL_PL.get(evidence.level, evidence.level)
     when = evidence.document_date.isoformat() if evidence.document_date else None
     f.say_from(None, f"Dowód mocy: {label}.", POWER_EVIDENCE_SOURCE, when)
