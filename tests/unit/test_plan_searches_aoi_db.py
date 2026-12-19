@@ -124,6 +124,19 @@ def test_the_plan_hides_sites_found_earlier_outside_the_aoi_once(monkeypatch: py
     assert site("sliver") == (True, ["outside_aoi"])
 
 
+def test_a_failed_hide_does_not_stop_the_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    def deadlock(_session: object, _outside: object) -> int:
+        raise OperationalError("UPDATE sites", {}, Exception("deadlock detected"))
+
+    load_aoi()
+    add_site("sliver", "0005")
+    monkeypatch.setattr(jobs, "hide_sites_outside_aoi", deadlock)
+    assert plan(monkeypatch) == ["0001", "0002"]
+    assert site("sliver") == (False, [])
+
+
 def test_a_priority_powiat_outside_the_aoi_is_not_searched(monkeypatch: pytest.MonkeyPatch) -> None:
     load_aoi()
     assert plan(monkeypatch, priority=["0003"]) == ["0001", "0002"]

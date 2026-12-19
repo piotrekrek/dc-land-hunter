@@ -325,7 +325,9 @@ def hide_sites_outside_aoi(session: Session, outside: Collection[str]) -> int:
 
     They were found before the planner skipped those powiats. They stay in the database (an owner who widens
     the AOI gets them back with the next search of the powiat), but leave the lists, rankings and MCP answers.
-    Sites already excluded for another reason are left as they are, so a second run changes nothing.
+    Sites already excluded for another reason are left as they are, so a second run changes nothing. Rows
+    another transaction holds (a backfill writing sites) are skipped, not waited for, and hidden next time: on
+    19.12.2026 waiting on them ended in a deadlock.
     """
     if not outside:
         return 0
@@ -338,7 +340,10 @@ def hide_sites_outside_aoi(session: Session, outside: Collection[str]) -> int:
                     COALESCE(detail #> '{score,exclusions}', '[]'::jsonb)
                         || jsonb_build_array(CAST(:reason AS jsonb))
                 )
-            WHERE powiat = ANY(:outside) AND NOT excluded
+            WHERE site_id IN (
+                SELECT site_id FROM sites WHERE powiat = ANY(:outside) AND NOT excluded
+                ORDER BY site_id FOR UPDATE SKIP LOCKED
+            )
             """
         ),
         {"outside": sorted(outside), "reason": json.dumps(_OUTSIDE_AOI_EXCLUSION, ensure_ascii=False)},
