@@ -115,3 +115,11 @@ def test_mpzp_outline_is_a_procedure_only_while_in_procedure() -> None:
 )
 def test_sampled_mpzp_kind(points: list[list[str]], kind: ZoningKind | None) -> None:
     assert sampled_mpzp_kind(points) is kind
+
+
+# A GeoDataFrame column with a missing link holds NaN (a float), not None: the search of every powiat with such
+# a register entry failed on `'float' object has no attribute 'rstrip'`.
+@pytest.mark.parametrize("missing", [None, float("nan")])
+def test_a_missing_register_link_reads_as_no_value(missing: object) -> None:
+    assert plan_ogolny_kind(missing, missing) is None  # type: ignore[arg-type]
+    assert mpzp_outline_kind(missing) is None  # type: ignore[arg-type]

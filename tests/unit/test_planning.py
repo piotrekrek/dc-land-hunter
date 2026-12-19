@@ -358,3 +358,8 @@ def test_the_planning_rent_check_is_listed_but_changes_neither_score_nor_verdict
         a, b = profile_verdict(base, name, PROFILES), profile_verdict(flagged, name, PROFILES)
         assert (a.category, a.score) == (b.category, b.score)
     assert score_site(base, SCORING).score == score_site(flagged, SCORING).score
+
+
+@pytest.mark.parametrize("missing", [None, float("nan")])
+def test_a_missing_resolution_link_has_no_number(missing: object) -> None:
+    assert resolution_number(missing) is None  # type: ignore[arg-type]
