@@ -232,6 +232,50 @@ def test_rzepin_as_stored() -> None:
     assert streams(detail, "conditions_issued")["power"].status == "green"
 
 
+def _phase_two(p: Workstream) -> str | None:
+    return next((r.text_pl for r in p.reasons if r.text_pl.startswith("Druga faza z PSE")), None)
+
+
+def test_large_campus_threshold_is_100_mw_and_strict() -> None:
+    assert CFG.target.large_campus_mw == 100
+    d = clean_detail()
+    d["score"]["project_mw"] = 100.0  # strict comparison: exactly 100 MW is not a large campus
+    assert streams(d, "agreement_signed")["power"].status == "green"
+    d["score"]["project_mw"] = 101.0
+    assert streams(d, "agreement_signed")["power"].status == "yellow"
+
+
+def test_phase_two_line_names_spare_land_and_the_node() -> None:
+    d = clean_detail()
+    d["score"]["spare_ha"] = 2.5
+    d["features"]["dist_node_220_400_km"] = fact(12.3, "osm_power", "estimated")
+    p = streams(d)["power"]
+    text = _phase_two(p)
+    assert text is not None
+    assert "2,5 ha" in text and "nie moc" in text and "12,3 km" in text and "100 MW" in text
+    assert p.status == "yellow"  # a note only: rumour already caps it, the line adds nothing
+
+
+def test_phase_two_line_without_a_node_says_no_data() -> None:
+    d = clean_detail()
+    d["score"]["spare_ha"] = 1.0
+    assert "brak danych" in (_phase_two(streams(d)["power"]) or "")
+
+
+def test_phase_two_line_for_a_target_above_the_threshold_goes_to_pse() -> None:
+    d = clean_detail()
+    d["score"]["project_mw"] = 150.0
+    d["score"]["spare_ha"] = 0.0
+    assert "wniosek od razu do PSE" in (_phase_two(streams(d)["power"]) or "")
+
+
+def test_no_phase_two_line_without_spare_land_or_a_large_target() -> None:
+    d = clean_detail()
+    d["score"]["spare_ha"] = 0.0
+    assert _phase_two(streams(d)["power"]) is None
+    assert _phase_two(streams(clean_detail())["power"]) is None
+
+
 def tier_reason(node2_km: float | None, second_gpz_km: float | None) -> tuple[str, str | None]:
     detail = clean_detail()
     if second_gpz_km is not None:
