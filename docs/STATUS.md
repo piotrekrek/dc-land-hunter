@@ -19,7 +19,16 @@
   filter, MCP `profile` argument. `docs/SCORING.md` and PLAN.md (D2 superseded, E5 decided) updated.
 - **Known limits:** two OSM points of one physical substation count as two stations; `verdict_pse100` is computed with
   the configured `max_km`/`min_mw`, so the page's `max_km`/`min_mw` overrides change the counts but not the verdict.
-- **Production run:** see the note below once shipped.
+- **Production run (19.12.2026):** PR #270 merged and deployed 08:30 Warsaw (outside the search window, no job running);
+  backup `dclh-nightly-20261219-0825.dump` (986 MB) first; `alembic current` 0026, health OK. `dclh backfill-node-id
+  --write` linked 123,047 standard sites (about 1.5 min), then `dclh reprofile` over 338,003 sites (6.5 min); no
+  `rescore-all`. `verdict_pse100` of the 94,656 standard sites that are not excluded: green 1, yellow 117, manual 5,106
+  (distances known, the rest of the answer missing), red 88,432. Of 75,942 such sites with 100 MW or more, 38,234 have a
+  station within 20 km and 8,651 have two. The page lists 63 stations (47 with at least one two-station site);
+  38,234 sites in range, 5,224 not red for the profile. `/api/stations` takes about 2 s.
+- **Known overcount:** "SE Świebodzice" (220/110 kV) and "Świebodzice" (400/220/110 kV) are two OSM points 329 m apart,
+  one physical substation, so each counts as the other's second station (they head the ranking). It is the only such
+  pair within 1 km of the 113 operator stations. A minimum separation between the two stations would fix it (follow-up).
 
 ## Planner: powiats east of the Vistula no longer slip in; their sites are hidden (19.12.2026)
 
