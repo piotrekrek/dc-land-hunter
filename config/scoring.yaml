@@ -215,10 +215,11 @@ pse100:
   min_mw: 100                   # the mode applies from this connection power (estimated_mw of the site)
   voltage_110_qualifies: false  # 110 kV alone does not qualify
   published_capacity_required: false   # PSE publishes nothing for loads: a missing figure does not exclude a station
-  min_lines: 2                  # independent 220/400 kV lines entering the station (OSM, estimated)
+  min_stations: 2               # independent PSE stations within max_km (owner 19.12.2026: you connect to a station, not to a line)
+  # Information only, never a rule or a ranking key: OSM 220/400 kV lines entering a station (estimated).
   line_min_voltage_kv: 220
   line_end_within_m: 300        # a line enters a station when one of its ends is this close to it
   years_to_power: [3, 4]        # connection takes at least this long, DSO and PSE alike
   station_classes: [operator_gpz]   # customer and generator switchyards are not PSE stations
   best_sites: 5
-  ranking: [qualifying_ha, lines, best_score]
+  ranking: [two_station_ha, qualifying_ha, best_score]

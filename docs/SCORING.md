@@ -125,7 +125,7 @@ manual `power_evidence` level, and changes no score. Thresholds are in the `rtb:
 - Concept and commercial are the team's call: yellow ("do oceny przez zespol"); concept is red only when housing
   excludes the site or the area is under the minimum.
 
-## Investor profiles (DC budowane / DC kontenerowe)
+## Investor profiles (DC budowane / DC kontenerowe / Kampus PSE 100+ (beta))
 
 A lens on the same features as the score (`pipeline/dclh_pipeline/profiles.py`, values in `config/profiles.yaml`). It does
 not change the score. Each profile gets a category: **green** (worth pursuing), **yellow** (conditional), **red** (a blocker
@@ -170,6 +170,23 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   (the plot is frozen). `in_force`: the gmina has a plan, only the site's zone was not read. Both stay "do
   weryfikacji": an old MPZP may be missing from the register (incomplete until 30.11.2026), so "none" is `estimated`
   and never a blocker. The gmina is taken from the site's first parcel id (six TERYT digits).
+- **Kampus PSE 100+ (beta)** (`pse100`, 19.12.2026, PLAN.md E5; replaces the planned D2 profile). The same blockers,
+  soft score and thresholds as DC budowane, with two differences:
+  - **Land minimum from power:** `pse100.min_mw / target.mw_per_ha` (100 MW / 6 MW/ha = 16,7 ha), filled in by
+    `load_profiles`; the Warsaw-zone minimum still lowers it, as for the other profiles.
+  - **Grid rule: two independent PSE stations.** The site has a PSE 220/400 kV station (`substations`, `cls
+    NODE_220_400`, `station_class` in `pse100.station_classes`, default `operator_gpz`) within `pse100.max_km` (20 km)
+    **and a second, distinct one** within the same distance (owner: "nobody lets you tap a line, you connect to a
+    station"). Distances are site outline to station point, EPSG:2180, stored in `sites.node_km` / `node2_km`
+    (migration 0026; a search writes them with the site, `dclh backfill-node-id` fills stored sites). No second
+    station in range: **red**, "brak drugiej niezależnej stacji PSE 220/400 kV w promieniu 20 km (najbliższa: …)". Nearest
+    station beyond range: red. Distances not stored yet: **"Do weryfikacji"** (blocking check), never red. `min_stations: 1`
+    in `scoring.yaml` drops the second-station rule. Two OSM station points of one physical substation count as two
+    stations; that overstates the second station near such pairs and is a known limit.
+  - **No published capacity needed:** PSE publishes nothing for loads, so a missing figure does not exclude a station;
+    the card lists it as a check, with the 3–4 years to power. OSM line counts are information on the `/stacje` row only.
+  - Shown as a third card on the site card, a list filter (`profile=pse100`), the MCP `profile` argument, and as the
+    verdict of the `/stacje` page. Refreshed by `dclh reprofile` (and written by every search), not by `rescore-all`.
 - **Planning rent** (`planning_rent`, TAK question 3.13, added 16.12.2026): when the newest MPZP in force over at
   least 1% of the site took effect less than 5 years ago (`mpzp_from`, RU `obowiazujeOd`, `estimated`), "to check" says
   "Możliwa renta planistyczna – plan (MPZP) obowiązuje od dd.mm.rrrr (do 30% wzrostu wartości przez 5 lat, …)". Art. 36

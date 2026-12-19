@@ -361,9 +361,9 @@ def test_note_is_kept_across_stage_changes_and_deleted_with_the_project(
 def test_written_sites_carry_profile_verdicts(seeded: None, client: TestClient) -> None:
     body = client.get("/api/sites", params={"include_excluded": "true"}).json()
     for item in body["items"]:
-        assert set(item["profile_categories"]) == {"built", "container"}
+        assert set(item["profile_categories"]) == {"built", "container", "pse100"}
     detail = client.get(f"/api/sites/{body['items'][0]['site_id']}").json()
-    assert set(detail["profiles"]) == {"built", "container"}
+    assert set(detail["profiles"]) == {"built", "container", "pse100"}
 
 
 def test_hide_red_drops_the_sites_the_profile_rejects(seeded: None, client: TestClient) -> None:

@@ -20,7 +20,8 @@ MAX_LIMIT = 30
 
 NOTE = (
     "Tryb PSE 100+ jest w wersji beta, a reguły (config pse100) czekają na akceptację. "
-    "Liczba linii 220/400 kV pochodzi z OpenStreetMap (szacunek). "
+    "Dwie niezależne linie to dwie niezależne stacje PSE 220/400 kV w zasięgu (decyzja 19.12.2026). "
+    "Liczba linii 220/400 kV pochodzi z OpenStreetMap (szacunek, tylko informacja). "
     "PSE nie publikuje wolnej mocy dla odbiorów, więc brak danych o mocy nie wyklucza stacji. "
     "Przyłączenie trwa co najmniej 3-4 lata."
 )
@@ -37,15 +38,19 @@ def register(mcp: FastMCP, public_url: str) -> None:
             float | None, Field(ge=0, description="Minimum estimated MW of a site (default: 100)")
         ] = None,
         limit: Annotated[int, Field(ge=1, description=f"Stations to return; capped at {MAX_LIMIT}")] = 10,
+        profile: Annotated[
+            stations.Profile, Field(description="Profile whose verdicts count (default: pse100)")
+        ] = "pse100",
     ) -> dict[str, Any]:
         """PSE 220/400 kV stations worth checking for a 100 MW+ data centre ("które stacje PSE warto
-        sprawdzić?"): stations with sites of `min_mw` or more within `max_km`, best first (qualifying land,
-        then 220/400 kV lines entering, then the best site's score). Each row has the lines count (OSM, an
-        estimate), the sites by verdict and the best sites with their `url`."""
+        sprawdzić?"): stations with sites of `min_mw` or more within `max_km`, best first (land of sites that
+        have a second independent station in range, then qualifying land, then the best site's score). Each
+        row has `two_station_sites`/`two_station_ha`, the sites by verdict, the lines count (OSM, an
+        estimate, for information only) and the best sites with `url`, second station and its distance."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             return stations.top_stations(
-                session, max_km=max_km, min_mw=min_mw, limit=max(1, min(limit, MAX_LIMIT))
+                session, max_km=max_km, min_mw=min_mw, profile=profile, limit=max(1, min(limit, MAX_LIMIT))
             )
 
         try:
@@ -57,4 +62,5 @@ def register(mcp: FastMCP, public_url: str) -> None:
             item["operator"] = public_text(item["operator"])
             for site in item["best_sites"]:
                 site["url"] = site_url(public_url, site["site_id"])
+                site["second_station_name"] = public_text(site["second_station_name"])
         return {**result, "note": NOTE, "grid_note": GRID_NOTE}

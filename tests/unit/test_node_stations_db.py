@@ -1,4 +1,5 @@
-"""The PSE 100+ station view (PLAN.md E1-E4): nearest station per site, `/api/stations` and `top_stations`."""
+"""The PSE 100+ station view (PLAN.md E1-E5): two nearest stations per site, the PSE 100+ profile verdict,
+`/api/stations` and `top_stations`."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from mcp.server.fastmcp import FastMCP
 from sqlalchemy import text
 
 from dclh_pipeline.db import session_scope
+from dclh_pipeline.plan_refresh import reprofile_sites
 from dclh_pipeline.station_link import backfill_node_ids
 from tests.unit.test_mcp_tools import call
 from tests.unit.test_mcp_tools_db import anyio_backend, mcp  # noqa: F401 - fixtures
@@ -50,7 +52,9 @@ def stations(seeded: None) -> Iterator[None]:  # noqa: F811
     """NEAR is about 5 and 9 km from the two kept sites, FAR 30 km west of them with no site in range, CUSTOMER is
     a closer customer switchyard that must be ignored, EMPTY an operator station nobody is near."""
     with session_scope() as session:
-        session.execute(text("UPDATE sites SET node_osm_id = NULL"))
+        session.execute(
+            text("UPDATE sites SET node_osm_id = NULL, node_km = NULL, node2_osm_id = NULL, node2_km = NULL")
+        )
     _station(NEAR, "Stacja Bliska", X0 + 10_000, Y0, "operator_gpz")
     _station(FAR, "Stacja Daleka", X0 - 30_000, Y0, "operator_gpz")
     _station(CUSTOMER, "Rozdzielnia zakładu", X0 - 500, Y0, "customer")
@@ -74,6 +78,28 @@ def _links() -> dict[str, int | None]:
         )
 
 
+def _pairs() -> set[tuple[int | None, int | None]]:
+    """(nearest, second) station of every standard site."""
+    with session_scope() as session:
+        return {
+            (a, b)
+            for a, b in session.execute(
+                text("SELECT node_osm_id, node2_osm_id FROM sites WHERE kind = 'standard'")
+            )
+        }
+
+
+def _verdicts(column: str = "verdict_pse100") -> dict[int, str | None]:
+    """Verdict of the PSE 100+ profile per site, keyed by the rounded area (32 ha and 15 ha)."""
+    with session_scope() as session:
+        return {
+            int(a): v
+            for a, v in session.execute(
+                text(f"SELECT round(area_ha::numeric), {column} FROM sites WHERE NOT excluded")
+            )
+        }
+
+
 def test_backfill_links_each_site_to_the_nearest_operator_station(stations: None) -> None:
     sites = _links()
     assert set(sites.values()) == {None}
@@ -84,8 +110,14 @@ def test_backfill_links_each_site_to_the_nearest_operator_station(stations: None
 
     done = backfill_node_ids()
     assert done.sites == done.linked == len(sites)
-    # NEAR beats FAR; the closer customer switchyard is not a PSE station.
+    # NEAR beats FAR; the closer customer switchyard is not a PSE station. FAR is the second station.
     assert set(_links().values()) == {NEAR}
+    assert _pairs() == {(NEAR, FAR)}
+    with session_scope() as session:
+        near_km, far_km = session.execute(
+            text("SELECT min(node_km), min(node2_km) FROM sites WHERE kind = 'standard'")
+        ).one()
+    assert 4 < near_km < 11 and 25 < far_km < 45  # NEAR 10 km east of X0, FAR 30 km west
     # Nothing is left to do on a rerun.
     assert backfill_node_ids().sites == 0
 
@@ -105,9 +137,10 @@ def test_a_site_nearer_to_the_far_station_gets_that_one(stations: None) -> None:
             ).all()
         )
     assert linked == {32: FAR, 15: NEAR}
+    assert _pairs() == {(FAR, NEAR), (NEAR, FAR)}  # each site's second station is the other one
 
 
-def test_the_search_links_the_sites_it_writes(stations: None) -> None:
+def test_the_search_stores_the_stations_and_the_pse100_verdict(stations: None) -> None:
     from datetime import UTC, datetime
 
     from dclh_pipeline.scoring.run import score_candidates, write_sites
@@ -122,6 +155,41 @@ def test_the_search_links_the_sites_it_writes(stations: None) -> None:
             powiat="1421",
         )
     assert set(_links().values()) == {NEAR}
+    assert _pairs() == {(NEAR, FAR)}
+    # FAR is 30+ km away: no second station within 20 km, so the PSE 100+ profile rejects every site, and says so.
+    assert set(_verdicts().values()) == {"red"}
+    with session_scope() as session:
+        blockers = session.scalar(
+            text("SELECT profiles -> 'pse100' -> 'blockers' -> 0 ->> 'text_pl' FROM sites WHERE area_ha > 30")
+        )
+    assert blockers is not None and "brak drugiej niezależnej stacji PSE" in blockers
+
+
+def test_a_second_station_in_range_lets_the_big_site_through(stations: None) -> None:
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE substations SET geom = ST_SetSRID(ST_MakePoint(:x, :y), 2180) WHERE osm_id = :id"),
+            {"x": X0 - 8_000, "y": Y0, "id": FAR},
+        )
+    backfill_node_ids()
+    assert reprofile_sites() >= 2
+    verdicts = _verdicts()
+    # Both sites have two stations within 20 km, so the grid rule blocks neither.
+    assert verdicts[32] != "red" and verdicts[15] != "red"
+    with session_scope() as session:
+        positive = session.scalar(
+            text(
+                "SELECT profiles -> 'pse100' -> 'positives' -> 0 ->> 'text_pl' FROM sites WHERE area_ha > 30"
+            )
+        )
+        # The other two profiles are untouched by the new one.
+        assert session.scalar(text("SELECT count(*) FROM sites WHERE verdict_built IS NULL")) == 0
+    assert positive is not None and "dwie niezależne stacje PSE 220/400 kV" in positive
+
+
+def test_unknown_distances_are_manual_not_red(stations: None) -> None:
+    assert reprofile_sites() >= 2  # nothing backfilled yet: the stations are unknown
+    assert _verdicts()[32] == "manual"
 
 
 def _rows(client: TestClient, **params: Any) -> dict[str, Any]:  # noqa: F811
@@ -180,17 +248,24 @@ def test_station_row_lines_rules_and_filters(
 ) -> None:
     backfill_node_ids()
     body = _rows(client, min_mw=0)
-    assert body["rules"]["max_km"] == 20 and body["rules"]["min_lines"] == 2
+    assert (
+        body["rules"]["max_km"] == 20
+        and body["rules"]["min_stations"] == 2
+        and "min_lines" not in body["rules"]
+    )
     assert body["rules"]["voltage_110_qualifies"] is False and body["rules"]["verified"] is False
     (row,) = body["items"]  # FAR, CUSTOMER and EMPTY have no site linked to them
     assert row["name"] == "Stacja Bliska" and row["voltages_kv"] == [400, 220]
     # 400 and 220 kV ends count; the 110 kV line and the 400 kV line passing 2 km away do not.
-    assert row["lines"] == 2 and row["two_lines"] is True and row["lines_confidence"] == "estimated"
+    assert row["lines"] == 2 and "two_lines" not in row and row["lines_confidence"] == "estimated"
     assert "brak danych o mocy" in row["capacity_note"]
     assert row["qualifying_sites"] >= 1 and row["qualifying_ha"] > 0
     assert 1 <= len(row["best_sites"]) <= body["rules"]["best_sites"]
     scores = [s["score"] for s in row["best_sites"]]
     assert scores == sorted(scores, reverse=True)
+    # FAR is out of range of every site, so none has a second station; the counts say so.
+    assert row["two_station_sites"] == 0 and row["two_station_ha"] == 0
+    assert all(not s["two_stations"] and s["second_station_id"] == FAR for s in row["best_sites"] + [])
     # The default 100 MW leaves only the 32 ha site (192 MW); a larger bar leaves none.
     assert _rows(client)["items"][0]["sites"] == 1
     assert _rows(client, min_mw=1000)["items"] == []
@@ -209,7 +284,17 @@ async def test_top_stations_tool_matches_the_api(
         tool = await call(mcp, "top_stations", **params)
         assert tool["total"] == api["total"]
         assert tool["rules"] == api["rules"]
-        keys = ("station_id", "name", "lines", "sites", "verdicts", "qualifying_ha", "qualifying_sites")
+        keys = (
+            "station_id",
+            "name",
+            "lines",
+            "sites",
+            "verdicts",
+            "qualifying_ha",
+            "qualifying_sites",
+            "two_station_sites",
+            "two_station_ha",
+        )
         assert [{k: i[k] for k in keys} for i in tool["items"]] == [
             {k: i[k] for k in keys} for i in api["items"]
         ]
@@ -218,3 +303,27 @@ async def test_top_stations_tool_matches_the_api(
             assert all(s["url"].endswith(f"/lokalizacje/{s['site_id']}") for s in t["best_sites"])
     limited = await call(mcp, "top_stations", min_mw=0, limit=1)
     assert len(limited["items"]) == 1
+
+
+def test_two_station_counts_follow_the_second_station(
+    stations: None,
+    client: TestClient,  # noqa: F811
+) -> None:
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE substations SET geom = ST_SetSRID(ST_MakePoint(:x, :y), 2180) WHERE osm_id = :id"),
+            {"x": X0 - 8_000, "y": Y0, "id": FAR},
+        )
+    backfill_node_ids()
+    reprofile_sites()
+    rows = {r["station_id"]: r for r in _rows(client, min_mw=0)["items"]}
+    # The 32 ha site beside the grid is nearest to FAR now, the 15 ha one to NEAR; both see the other station.
+    assert {k: (r["sites"], r["two_station_sites"]) for k, r in rows.items()} == {FAR: (1, 1), NEAR: (1, 1)}
+    assert sum(r["two_station_ha"] for r in rows.values()) == pytest.approx(47, abs=1)
+    big = rows[FAR]["best_sites"][0]
+    assert big["two_stations"] is True and big["second_station_id"] == NEAR
+    assert big["second_station_name"] == "Stacja Bliska" and 0 < big["second_station_km"] <= 20
+    # The ranking puts the station with more two-station land first.
+    assert list(rows) == [FAR, NEAR]
+    # A shorter range leaves the second station out of reach.
+    assert all(r["two_station_sites"] == 0 for r in _rows(client, min_mw=0, max_km=3)["items"])

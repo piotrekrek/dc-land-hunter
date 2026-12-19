@@ -301,7 +301,8 @@
                 {
                   "enum": [
                     "built",
-                    "container"
+                    "container",
+                    "pse100"
                   ],
                   "type": "string"
                 },
@@ -2069,10 +2070,11 @@
             "schema": {
               "enum": [
                 "built",
-                "container"
+                "container",
+                "pse100"
               ],
               "type": "string",
-              "default": "built",
+              "default": "pse100",
               "title": "Profile"
             }
           },
@@ -2176,10 +2178,11 @@
             "schema": {
               "enum": [
                 "built",
-                "container"
+                "container",
+                "pse100"
               ],
               "type": "string",
-              "default": "built",
+              "default": "pse100",
               "title": "Profile"
             }
           },
@@ -2800,7 +2803,8 @@
                 "propertyNames": {
                   "enum": [
                     "built",
-                    "container"
+                    "container",
+                    "pse100"
                   ]
                 },
                 "type": "object"
@@ -5078,7 +5082,8 @@
             "type": "string",
             "enum": [
               "built",
-              "container"
+              "container",
+              "pse100"
             ],
             "title": "Profile"
           },
@@ -5261,10 +5266,11 @@
             "title": "Published Capacity Required",
             "default": false
           },
-          "min_lines": {
+          "min_stations": {
             "type": "integer",
+            "maximum": 2.0,
             "minimum": 1.0,
-            "title": "Min Lines",
+            "title": "Min Stations",
             "default": 2
           },
           "line_min_voltage_kv": {
@@ -5324,16 +5330,16 @@
             "items": {
               "type": "string",
               "enum": [
+                "two_station_ha",
                 "qualifying_ha",
-                "lines",
                 "best_score"
               ]
             },
             "type": "array",
             "title": "Ranking",
             "default": [
+              "two_station_ha",
               "qualifying_ha",
-              "lines",
               "best_score"
             ]
           }
@@ -6236,7 +6242,7 @@
               "min_mw": 100.0,
               "voltage_110_qualifies": false,
               "published_capacity_required": false,
-              "min_lines": 2,
+              "min_stations": 2,
               "line_min_voltage_kv": 220.0,
               "line_end_within_m": 300.0,
               "years_to_power": [
@@ -6248,8 +6254,8 @@
               ],
               "best_sites": 5,
               "ranking": [
+                "two_station_ha",
                 "qualifying_ha",
-                "lines",
                 "best_score"
               ]
             }
@@ -6543,7 +6549,8 @@
                 "propertyNames": {
                   "enum": [
                     "built",
-                    "container"
+                    "container",
+                    "pse100"
                   ]
                 },
                 "type": "object"
@@ -6965,7 +6972,8 @@
                 "propertyNames": {
                   "enum": [
                     "built",
-                    "container"
+                    "container",
+                    "pse100"
                   ]
                 },
                 "type": "object"
@@ -7384,10 +7392,6 @@
             "type": "string",
             "title": "Lines Confidence"
           },
-          "two_lines": {
-            "type": "boolean",
-            "title": "Two Lines"
-          },
           "capacity_note": {
             "type": "string",
             "title": "Capacity Note"
@@ -7398,6 +7402,14 @@
           },
           "verdicts": {
             "$ref": "#/components/schemas/Verdicts"
+          },
+          "two_station_sites": {
+            "type": "integer",
+            "title": "Two Station Sites"
+          },
+          "two_station_ha": {
+            "type": "number",
+            "title": "Two Station Ha"
           },
           "qualifying_sites": {
             "type": "integer",
@@ -7448,10 +7460,11 @@
           "lines",
           "circuits",
           "lines_confidence",
-          "two_lines",
           "capacity_note",
           "sites",
           "verdicts",
+          "two_station_sites",
+          "two_station_ha",
           "qualifying_sites",
           "qualifying_ha",
           "nearest_km",
@@ -7493,6 +7506,43 @@
             "type": "number",
             "title": "Dist Km"
           },
+          "two_stations": {
+            "type": "boolean",
+            "title": "Two Stations"
+          },
+          "second_station_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Station Id"
+          },
+          "second_station_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Station Name"
+          },
+          "second_station_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Station Km"
+          },
           "qualifying": {
             "type": "boolean",
             "title": "Qualifying"
@@ -7514,6 +7564,10 @@
           "estimated_mw",
           "verdict",
           "dist_km",
+          "two_stations",
+          "second_station_id",
+          "second_station_name",
+          "second_station_km",
           "qualifying",
           "lat",
           "lon"

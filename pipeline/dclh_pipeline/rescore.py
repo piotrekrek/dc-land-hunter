@@ -31,7 +31,7 @@ from sqlalchemy import text
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import Layer, airport_facts, telecom_node_km_fact
-from dclh_pipeline.profiles import features_from_detail, penalty_flags, profile_verdicts
+from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.run import small_site_config, to_jsonable
 from dclh_pipeline.scoring.types import SiteScore
@@ -51,7 +51,7 @@ _UPDATE = text(
         detail = jsonb_set(jsonb_set(detail, '{score}', CAST(:score_json AS jsonb)),
                            '{features}', CAST(:features_json AS jsonb)),
         profiles = CAST(:profiles AS jsonb), verdict_built = :verdict_built,
-        verdict_container = :verdict_container
+        verdict_container = :verdict_container, verdict_pse100 = :verdict_pse100
     WHERE site_id = :site_id
     """
 )
@@ -65,10 +65,12 @@ def patch_site(
     cfg: ScoringConfig,
     profiles: ProfilesConfig,
     previous: ScoringConfig | None = None,
+    stations: StationDistances | None = None,
 ) -> dict[str, Any]:
     """The new stored values of one site: features with the node distance, the score moved by its effect.
 
     `previous`: the rules the stored telecom item was scored by, when only its thresholds changed since.
+    `stations`: the site's PSE stations, so the PSE 100+ verdict is kept in step.
     """
     base = features_from_detail(stored_features)
     features = replace(base, dist_telecom_node_km=telecom_node_km_fact(geom, layer))
@@ -89,7 +91,9 @@ def patch_site(
     at = next((n for n, i in enumerate(stored_score["items"]) if i["key"] == KEY), len(items))
     score["items"] = [*items[:at], new_item, *items[at:]]
     score["categories"] = [_moved(c, before, after) for c in stored_score["categories"]]
-    verdicts = profile_verdicts(features, profiles, penalty_flags(stored_score.get("exclusions", [])))
+    verdicts = profile_verdicts(
+        features, profiles, penalty_flags(stored_score.get("exclusions", [])), stations
+    )
     return {
         "score": score["score"],
         "upside_score": score["upside_score"],
@@ -99,6 +103,7 @@ def patch_site(
         "profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
         "verdict_built": verdicts["built"].category.value,
         "verdict_container": verdicts["container"].category.value,
+        "verdict_pse100": verdicts["pse100"].category.value if "pse100" in verdicts else None,
     }
 
 
@@ -139,6 +144,7 @@ def rescore_telecom(previous: tuple[float, float] | None = None) -> int:
     if layer is None:
         raise ValueError("no good uke snapshot; run `dclh fetch uke` first")
     cfg, profiles = load_scoring(), load_profiles()
+    rules = cfg.pse100
     small_cfg = small_site_config(cfg)
     old = old_small = None
     if previous is not None:
@@ -148,19 +154,23 @@ def rescore_telecom(previous: tuple[float, float] | None = None) -> int:
         with session_scope() as session:
             rows = session.execute(
                 text(
-                    "SELECT site_id, kind, detail -> 'features', detail -> 'score', ST_AsBinary(geom) "
+                    "SELECT site_id, kind, detail -> 'features', detail -> 'score', ST_AsBinary(geom), "
+                    "node_km, node2_km "
                     "FROM sites WHERE site_id > :last ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": PAGE},
             ).all()
             updates = []
-            for site_id, kind, features, score, geom in rows:
+            for site_id, kind, features, score, geom, node_km, node2_km in rows:
                 shape = wkb.loads(bytes(geom))
                 zone = None if kind == "small" else area_zone(cfg, shape)
                 site_cfg = small_cfg if kind == "small" else zoned_config(cfg, zone)
                 site_old = old_small if kind == "small" else (old and zoned_config(old, zone))
                 site_profiles = zoned_profiles(profiles, zone)
-                patch = patch_site(features, score, shape, layer, site_cfg, site_profiles, site_old)
+                stations = StationDistances(
+                    rules.max_km, node_km is not None, node_km, node2_km, rules.min_stations
+                )
+                patch = patch_site(features, score, shape, layer, site_cfg, site_profiles, site_old, stations)
                 updates.append({"site_id": site_id} | patch)
             if updates:
                 session.execute(_UPDATE, updates)

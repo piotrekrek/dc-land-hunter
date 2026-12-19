@@ -19,7 +19,15 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from dclh_pipeline import station_link
-from dclh_pipeline.config import AreaZone, ProfilesConfig, ScoringConfig, Target, load_profiles
+from dclh_pipeline.config import (
+    AreaZone,
+    ProfilesConfig,
+    Pse100,
+    ScoringConfig,
+    Target,
+    load_profiles,
+    load_scoring,
+)
 from dclh_pipeline.model.features import SiteLayers, build_site_features
 from dclh_pipeline.model.sites import Site
 from dclh_pipeline.profiles import penalty_flags, profile_verdicts
@@ -100,22 +108,34 @@ _INSERT = text(
     INSERT INTO sites (
         site_id, powiat, zone_id, parcel_ids, area_ha, compactness, estimated_mw, score, upside_score,
         completeness, excluded, grid_badge, large_campus, split_suggested, flags, detail, scored_at, geom,
-        profiles, verdict_built, verdict_container, kind, grid60, dist_node_km
+        profiles, verdict_built, verdict_container, kind, grid60, dist_node_km,
+        node_osm_id, node_km, node2_osm_id, node2_km, verdict_pse100
     ) VALUES (
         :site_id, :powiat, :zone_id, :parcel_ids, :area_ha, :compactness, :estimated_mw, :score,
         :upside_score, :completeness, :excluded, :grid_badge, :large_campus, :split_suggested, :flags,
         CAST(:detail AS jsonb),
         :scored_at, ST_SetSRID(ST_GeomFromWKB(:wkb), 2180),
-        CAST(:profiles AS jsonb), :verdict_built, :verdict_container, :kind, :grid60, :dist_node_km
+        CAST(:profiles AS jsonb), :verdict_built, :verdict_container, :kind, :grid60, :dist_node_km,
+        :node_osm_id, :node_km, :node2_osm_id, :node2_km, :verdict_pse100
     )
     """
 )
 
 
-def _row(item: ScoredSite, scored_at: datetime, powiat: str, profiles: ProfilesConfig) -> dict[str, Any]:
+def _row(
+    item: ScoredSite,
+    scored_at: datetime,
+    powiat: str,
+    profiles: ProfilesConfig,
+    stations: station_link.StationRow,
+    rules: Pse100,
+) -> dict[str, Any]:
     s, sc = item.site, item.score
     verdicts = profile_verdicts(
-        item.features, zoned_profiles(profiles, item.zone), penalty_flags(item.score.exclusions)
+        item.features,
+        zoned_profiles(profiles, item.zone),
+        penalty_flags(item.score.exclusions),
+        station_link.distances(stations, rules),
     )
     detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features)}
     node = item.features.dist_node_220_400_km
@@ -143,6 +163,8 @@ def _row(item: ScoredSite, scored_at: datetime, powiat: str, profiles: ProfilesC
         "profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
         "verdict_built": verdicts["built"].category.value,
         "verdict_container": verdicts["container"].category.value,
+        "verdict_pse100": verdicts["pse100"].category.value,
+        **stations._asdict(),
         "kind": item.kind,
         "grid60": item.grid60.value.value if item.grid60 else None,
         # A column copy of the fact for the `max_node_km` list filter (migration 0022): the JSON is too slow.
@@ -166,10 +188,14 @@ def write_sites(
     rows: list[dict[str, Any]] = []
     if scored:
         profiles = profiles or load_profiles()
-        rows = [_row(item, scored_at, powiat, profiles) for item in scored]
+        stations = station_link.for_geometries(session, [wkb.dumps(item.site.geom) for item in scored])
+        rules = load_scoring().pse100
+        rows = [
+            _row(item, scored_at, powiat, profiles, st, rules)
+            for item, st in zip(scored, stations, strict=True)
+        ]
     history.record(session, rows, powiat=powiat, scored_at=scored_at)
     session.execute(text("DELETE FROM sites WHERE powiat = :powiat"), {"powiat": powiat})
     if rows:
         session.execute(_INSERT, rows)
-        station_link.link_powiat(session, powiat)
     return len(scored)

@@ -65,7 +65,7 @@ _SUMMARY_COLUMNS = """
 """
 
 # The investor profile categories (sites only; parcel checks keep theirs inside `profiles`).
-_VERDICT_COLUMNS = "verdict_built, verdict_container"
+_VERDICT_COLUMNS = "verdict_built, verdict_container, verdict_pse100"
 
 # What the place join needs from `sites`: the powiat code and the representative point.
 # Parcel checks have neither, so they do not select it.
@@ -112,7 +112,7 @@ def list_sites(
     include_excluded: bool = False,
     powiat: Annotated[str | None, Query(pattern=r"^\d{4}$")] = None,
     voivodeship: Annotated[str | None, Query(pattern=r"^\d{2}$")] = None,
-    profile: Annotated[Literal["built", "container"] | None, Query()] = None,
+    profile: Annotated[Literal["built", "container", "pse100"] | None, Query()] = None,
     hide_red: bool = False,
     bbox: Annotated[str | None, Query(max_length=100, description="west,south,east,north, WGS84")] = None,
     grid_badge: GridBadgeLabel | None = None,
@@ -292,6 +292,8 @@ def _summary(row: Mapping[str, Any]) -> SiteSummary:
     it_mw, pue = it_power_of(project_mw)
     built, container = row.get("verdict_built"), row.get("verdict_container")
     categories = {"built": built, "container": container} if built and container else None
+    if categories and row.get("verdict_pse100"):
+        categories["pse100"] = row["verdict_pse100"]
     weakest = weakest_label(row["detail"]["score"]["items"])
     return SiteSummary(
         **fields,

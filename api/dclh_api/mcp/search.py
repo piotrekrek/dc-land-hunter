@@ -30,8 +30,9 @@ from dclh_api.routers.sites import (
     project_capacity_of,
 )
 
-Profile = Literal["built", "container"]
+Profile = Literal["built", "container", "pse100"]
 Verdict = Literal["green", "yellow", "red", "manual"]
+# The default scope of `why` and the verdict counts; "pse100" is asked for with `profile` (its card is long).
 PROFILES: tuple[Profile, ...] = ("built", "container")
 VERDICTS: tuple[Verdict, ...] = ("green", "yellow", "red", "manual")
 
@@ -132,7 +133,8 @@ SELECT p.*, {_PLACE_COLUMNS},
        gpz_unk.name AS gpz_unk_name, gpz_unk.class_source AS gpz_unk_class_source,
        gpz_unk.dist_m AS gpz_unk_dist_m,
        oth.name AS other_name, oth.station_class AS other_class, oth.dist_m AS other_dist_m FROM (
-    SELECT {_SUMMARY_COLUMNS}, verdict_built, verdict_container, {_PLACE_SOURCE}, geom AS site_geom,{{extra}}
+    SELECT {_SUMMARY_COLUMNS}, verdict_built, verdict_container, verdict_pse100,
+           {_PLACE_SOURCE}, geom AS site_geom,{{extra}}
            parcel_ids, profiles, detail -> 'features' AS features,
            detail -> 'score' -> 'categories' AS categories, pg.sv
     FROM sites JOIN page pg USING (site_id)
@@ -268,7 +270,12 @@ def site_line(
         "pue": pue,
         "estimated_mw": round(row["estimated_mw"], 1),
         "score": round(row["score"], 1),
-        "verdicts": {"built": built, "container": container} if built and container else None,
+        "verdicts": (
+            {"built": built, "container": container}
+            | ({"pse100": row["verdict_pse100"]} if row.get("verdict_pse100") else {})
+            if built and container
+            else None
+        ),
         "grid_badge": row["grid_badge"],
         "flags": row["flags"],
         "why": {p: _why(row, p, full=full) for p in in_scope},

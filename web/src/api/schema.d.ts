@@ -1815,7 +1815,7 @@ export interface components {
              * Profile
              * @enum {string}
              */
-            profile: "built" | "container";
+            profile: "built" | "container" | "pse100";
             /**
              * Category
              * @enum {string}
@@ -1908,10 +1908,10 @@ export interface components {
              */
             published_capacity_required: boolean;
             /**
-             * Min Lines
+             * Min Stations
              * @default 2
              */
-            min_lines: number;
+            min_stations: number;
             /**
              * Line Min Voltage Kv
              * @default 220
@@ -1948,12 +1948,12 @@ export interface components {
             /**
              * Ranking
              * @default [
+             *       "two_station_ha",
              *       "qualifying_ha",
-             *       "lines",
              *       "best_score"
              *     ]
              */
-            ranking: ("qualifying_ha" | "lines" | "best_score")[];
+            ranking: ("two_station_ha" | "qualifying_ha" | "best_score")[];
         };
         /**
          * RcnParams
@@ -2352,7 +2352,7 @@ export interface components {
              *       "min_mw": 100,
              *       "voltage_110_qualifies": false,
              *       "published_capacity_required": false,
-             *       "min_lines": 2,
+             *       "min_stations": 2,
              *       "line_min_voltage_kv": 220,
              *       "line_end_within_m": 300,
              *       "years_to_power": [
@@ -2364,8 +2364,8 @@ export interface components {
              *       ],
              *       "best_sites": 5,
              *       "ranking": [
+             *         "two_station_ha",
              *         "qualifying_ha",
-             *         "lines",
              *         "best_score"
              *       ]
              *     }
@@ -2738,13 +2738,15 @@ export interface components {
             circuits: number;
             /** Lines Confidence */
             lines_confidence: string;
-            /** Two Lines */
-            two_lines: boolean;
             /** Capacity Note */
             capacity_note: string;
             /** Sites */
             sites: number;
             verdicts: components["schemas"]["Verdicts"];
+            /** Two Station Sites */
+            two_station_sites: number;
+            /** Two Station Ha */
+            two_station_ha: number;
             /** Qualifying Sites */
             qualifying_sites: number;
             /** Qualifying Ha */
@@ -2770,6 +2772,14 @@ export interface components {
             verdict: string | null;
             /** Dist Km */
             dist_km: number;
+            /** Two Stations */
+            two_stations: boolean;
+            /** Second Station Id */
+            second_station_id: number | null;
+            /** Second Station Name */
+            second_station_name: string | null;
+            /** Second Station Km */
+            second_station_km: number | null;
             /** Qualifying */
             qualifying: boolean;
             /** Lat */
@@ -3121,7 +3131,7 @@ export interface operations {
                 include_excluded?: boolean;
                 powiat?: string | null;
                 voivodeship?: string | null;
-                profile?: ("built" | "container") | null;
+                profile?: ("built" | "container" | "pse100") | null;
                 hide_red?: boolean;
                 /** @description west,south,east,north, WGS84 */
                 bbox?: string | null;
@@ -4206,7 +4216,7 @@ export interface operations {
                 max_km?: number | null;
                 /** @description Default: `pse100.min_mw` */
                 min_mw?: number | null;
-                profile?: "built" | "container";
+                profile?: "built" | "container" | "pse100";
                 limit?: number;
             };
             header?: never;
@@ -4242,7 +4252,7 @@ export interface operations {
                 max_km?: number | null;
                 /** @description Default: `pse100.min_mw` */
                 min_mw?: number | null;
-                profile?: "built" | "container";
+                profile?: "built" | "container" | "pse100";
                 limit?: number;
             };
             header?: never;

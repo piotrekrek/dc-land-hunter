@@ -18,8 +18,8 @@ export function useStationSites(stationId: number, enabled: boolean) {
 }
 
 const RANKING_LABEL: Record<Pse100Rules["ranking"][number], string> = {
+  two_station_ha: "teren z drugą stacją w zasięgu",
   qualifying_ha: "teren w zasięgu",
-  lines: "liczba linii 220/400 kV",
   best_score: "punktacja najlepszej działki",
 };
 
@@ -42,7 +42,10 @@ export function ruleLines(rules: Omit<Pse100Rules, "years_to_power"> & { years_t
     rules.published_capacity_required
       ? "Stacja musi mieć opublikowaną wolną moc."
       : "Brak opublikowanej mocy nie wyklucza stacji (PSE nie publikuje jej dla odbiorów).",
-    `Linie: co najmniej ${formatNumber(rules.min_lines, 0)} niezależne linie ${formatNumber(rules.line_min_voltage_kv, 0)} kV i wyżej wchodzące do stacji (dane OSM, szacunek: do weryfikacji).`,
+    rules.min_stations > 1
+      ? `Niezależność: dwie niezależne stacje PSE 220/400 kV w promieniu ${formatKm(rules.max_km)} od działki (do stacji można się przyłączyć, w linię nie można się wciąć).`
+      : "Wystarczy jedna stacja PSE 220/400 kV w zasięgu.",
+    `Linie wchodzące do stacji (${formatNumber(rules.line_min_voltage_kv, 0)} kV i wyżej, dane OSM) to tylko informacja, szacunek: nie są regułą ani kryterium kolejności.`,
     `Czas: przyłączenie trwa co najmniej ${formatNumber(yearsFrom, 0)}–${formatNumber(yearsTo, 0)} lata, w sieci PSE i OSD.`,
     `Liczą się: ${rules.station_classes.map((c) => STATION_CLASS_LABEL[c]).join(", ")}.`,
     `Kolejność stacji: ${rules.ranking.map((k) => RANKING_LABEL[k]).join(", potem ")}.`,

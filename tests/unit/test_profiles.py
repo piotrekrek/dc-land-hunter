@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 
 from dclh_pipeline.config import ProfilesConfig, load_profiles
-from dclh_pipeline.profiles import Category, penalty_flags, profile_verdict, profile_verdicts
+from dclh_pipeline.profiles import (
+    Category,
+    StationDistances,
+    penalty_flags,
+    profile_verdict,
+    profile_verdicts,
+)
 from dclh_pipeline.scoring import SiteFeatures, ZoningKind
 from dclh_pipeline.scoring.types import Exclusion
 from tests.unit.test_scoring import F, full_features
@@ -400,3 +406,63 @@ def test_only_penalty_mode_filters_become_red_flags_also_from_stored_json() -> N
     stored = [{"key": FLAG.key, "reason_pl": FLAG.reason_pl, "mode": "penalty", "penalty_points": 20.0}]
     assert [r.key for r in penalty_flags([excluded, FLAG])] == [FLAG.key]
     assert penalty_flags(stored) == penalty_flags([FLAG])
+
+
+# --- PSE 100+ profile (PLAN.md E5): two independent PSE stations within max_km
+
+
+def pse(stations: StationDistances | None, **overrides: object):  # type: ignore[no-untyped-def]
+    return profile_verdict(full_features(**overrides), "pse100", CFG, stations=stations)
+
+
+def test_pse100_minimum_land_follows_its_power() -> None:
+    # 100 MW at 6 MW/ha, from scoring.yaml: not a number of its own in profiles.yaml.
+    assert CFG.profiles["pse100"].min_area_ha == pytest.approx(100 / 6)
+
+
+def test_pse100_is_only_computed_when_the_stations_are_known_to_the_caller() -> None:
+    f = full_features()
+    assert set(profile_verdicts(f, CFG)) == {"built", "container"}  # a parcel check has no stations
+    both = profile_verdicts(f, CFG, stations=StationDistances(20, True, 4.0, 12.0))
+    assert set(both) == {"built", "container", "pse100"}
+
+
+def test_two_stations_in_range_pass_the_grid_rule() -> None:
+    v = pse(StationDistances(20, True, 4.0, 12.0))
+    assert "pse_stations" not in keys(v.blockers)
+    assert any("dwie niezależne stacje" in p.text_pl and "4,0 km i 12,0 km" in p.text_pl for p in v.positives)
+    assert v.category is not Category.RED
+
+
+def test_no_second_station_in_range_is_red_with_a_clear_reason() -> None:
+    for second in (None, 31.5):
+        v = pse(StationDistances(20, True, 4.0, second))
+        assert v.category is Category.RED
+        (b,) = [b for b in v.blockers if b.key == "pse_stations"]
+        assert "brak drugiej niezależnej stacji PSE 220/400 kV w promieniu 20 km" in b.text_pl
+
+
+def test_a_station_that_is_too_far_is_red() -> None:
+    v = pse(StationDistances(20, True, 25.0, 40.0))
+    assert v.category is Category.RED
+    assert any("dalej niż 20 km" in b.text_pl for b in v.blockers)
+
+
+def test_unknown_distances_are_manual_never_red() -> None:
+    for st in (None, StationDistances(20, False)):
+        v = pse(st)
+        assert v.category is Category.MANUAL
+        assert any(c.key == "pse_stations" and c.blocking for c in v.to_check)
+        assert not any(b.key == "pse_stations" for b in v.blockers)
+
+
+def test_one_station_is_enough_when_the_rule_says_so() -> None:
+    v = pse(StationDistances(20, True, 4.0, None, min_stations=1))
+    assert not any(b.key == "pse_stations" for b in v.blockers)
+    assert any("stacja PSE 220/400 kV w odległości 4,0 km" in p.text_pl for p in v.positives)
+
+
+def test_pse100_uses_the_same_area_and_overlap_blockers_as_the_other_profiles() -> None:
+    near_two = StationDistances(20, True, 4.0, 12.0)
+    assert pse(near_two, area_ha=F(12.0)).category is Category.RED  # under 16,7 ha
+    assert pse(near_two, flood_10_or_1_pct=F(99.0)).category is Category.RED

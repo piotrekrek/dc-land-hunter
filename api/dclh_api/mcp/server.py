@@ -25,7 +25,8 @@ INSTRUCTIONS = """\
 DC Land Hunter finds land west of the Vistula (Poland) that could host a small AI data centre (60 MW or more,
 about 10 ha; 5 ha within 50 km of central Warsaw, the TAK Partners criteria). Data comes from public sources;
 every value carries a source, a date and a confidence.
-Verdicts per investor profile (built = DC budowane, container = DC kontenerowe): green = Warto,
+Verdicts per investor profile (built = DC budowane, container = DC kontenerowe, pse100 =
+Kampus PSE 100+ (beta): 100 MW+ with two independent PSE 220/400 kV stations within 20 km): green = Warto,
 yellow = Warunkowo, red = Odpada, manual = Do weryfikacji (an answer is missing).
 Grid scores are proxies from distances and public operator data, never a confirmed connection capacity:
 never tell the user that a given power is available. Only the operator's connection conditions bind.
