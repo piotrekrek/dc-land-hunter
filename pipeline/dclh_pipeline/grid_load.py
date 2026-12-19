@@ -42,8 +42,10 @@ _INSERT_SUBSTATION = text(
 )
 _INSERT_LINE = text(
     """
-    INSERT INTO lines (osm_id, voltage, operator, confidence, source_id, as_of, geom)
-    VALUES (:osm_id, :voltage, NULL, :confidence, :source_id, :as_of, ST_SetSRID(ST_GeomFromWKB(:wkb), 2180))
+    INSERT INTO lines (osm_id, voltage, name, ref, operator, dso, circuits, cables, confidence, source_id,
+                       as_of, geom)
+    VALUES (:osm_id, :voltage, :name, :ref, :operator, :dso, :circuits, :cables, :confidence, :source_id,
+            :as_of, ST_SetSRID(ST_GeomFromWKB(:wkb), 2180))
     """
 )
 
@@ -88,6 +90,12 @@ def _line_row(line: Line, as_of: datetime | None) -> dict[str, Any]:
     return {
         "osm_id": line.osm_id,
         "voltage": line.voltage,
+        "name": line.name,
+        "ref": line.ref,
+        "operator": line.operator,
+        "dso": dso.value if (dso := derive_operator(line.operator)) else None,
+        "circuits": line.circuits,
+        "cables": line.cables,
         "confidence": Confidence.ESTIMATED.value,
         "source_id": SOURCE_ID,
         "as_of": as_of,

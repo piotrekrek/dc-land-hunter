@@ -142,6 +142,12 @@ class Line:
     osm_id: int
     voltage: int | None  # highest voltage in volts; None when the tag is missing
     geom: BaseGeometry  # LineString, EPSG:2180
+    # Descriptive OSM tags for the map popup only (PLAN R5); no score reads them.
+    name: str | None = None
+    ref: str | None = None
+    operator: str | None = None
+    circuits: int | None = None
+    cables: int | None = None
 
 
 @dataclass(frozen=True)

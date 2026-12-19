@@ -54,7 +54,21 @@ def _write_pbf(path: Path) -> Path:
             w.add_node(Node(id=node_id, location=(lon, lat)))
         w.add_node(Node(id=5, location=(17.0, 52.5), tags={"amenity": "cafe"}))
         w.add_way(Way(id=10, nodes=[2, 3, 4, 2], tags={"power": "substation", "name": "GPZ Żabno"}))
-        w.add_way(Way(id=11, nodes=[2, 3], tags={"power": "line", "voltage": "110000"}))
+        w.add_way(
+            Way(
+                id=11,
+                nodes=[2, 3],
+                tags={
+                    "power": "line",
+                    "voltage": "110000",
+                    "name": "Piaski - Żabno",
+                    "ref": "110-123",
+                    "operator": "Enea Operator",
+                    "circuits": "2",
+                    "cables": "6",
+                },
+            )
+        )
         w.add_way(Way(id=12, nodes=[3, 4], tags={"power": "minor_line", "voltage": "15000"}))
     return path
 
@@ -100,6 +114,32 @@ def test_to_grid_classifies_by_voltage_and_keeps_names(pbf: Path) -> None:
     assert by_name["GPZ Piaski"].voltages == (110_000, 15_000)
     assert by_name["GPZ Żabno"].cls is SubstationClass.UNKNOWN_VOLTAGE  # no voltage tag: kept, never dropped
     assert [ln.voltage for ln in lines] == [110_000]
+
+
+def test_line_description_tags_reach_the_grid(pbf: Path) -> None:
+    _, lines = to_grid(_connector().parse(_snapshot(pbf)))
+    (line,) = lines
+    assert (line.name, line.ref, line.operator, line.circuits, line.cables) == (
+        "Piaski - Żabno",
+        "110-123",
+        "Enea Operator",
+        2,
+        6,
+    )
+
+
+def test_unreadable_count_tags_are_unknown_not_guessed() -> None:
+    from dclh_pipeline.sources.osm_power import _count_tag
+
+    assert [_count_tag(v) for v in ("2", " 6 ", "2;1", "yes", "0", "", "1000")] == [
+        2,
+        6,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ]
 
 
 def test_operator_reaches_the_grid_so_utility_stations_are_not_own_substations(pbf: Path) -> None:
@@ -381,7 +421,7 @@ def test_a_new_parse_version_never_reuses_an_old_table(pbf: Path, monkeypatch: p
     from dclh_pipeline.sources import osm_power
 
     _connector().parse(_snapshot(pbf))
-    monkeypatch.setattr("dclh_pipeline.sources.osm_power.PARSE_CACHE_VERSION", 2)
+    monkeypatch.setattr("dclh_pipeline.sources.osm_power.PARSE_CACHE_VERSION", 99)
     calls: list[str] = []
     real = osm_power._power_objects
 
