@@ -1,5 +1,18 @@
 # Status
 
+## R5 = D7: line description in the map popup (19.12.2026)
+
+- **Measured first (production, read-only):** `lines` had 16,105 rows, **0** with `circuits`, `operator` or `dso`: the
+  columns existed but `load_grid` never filled them.
+- **What:** migration `0027` adds `lines.name`, `ref`, `cables` and recreates `tiles.lines` with them. The `osm_power`
+  parse reads `ref`, `circuits`, `cables` (cache version 2, so the next parse rebuilds the table); `load_grid` stores
+  name, ref, operator, `dso` (derived), circuits and cables (`circuits`/`cables` only when a plain integer, `2;1` or
+  `yes` stay empty). Confidence stays `estimated`. No score reads them. The map popup titles a line "Linia 110 kV „name”
+  (ref)" and lists Obwody ("2 tory"), Przewody, Operator and the OSM source with "szacowane".
+- **Tests:** parse test on a small OSM fixture (tags reach `Line`), count-tag edge cases, `load_grid` -> `tiles.lines`
+  on PostGIS, popup tests (full tags, Polish plural of "tor").
+- **Refresh and coverage:** see the production note below once run.
+
 ## R3 = D5: tier backup line (19.12.2026)
 
 - **What:** an informational line "Rezerwa z innego źródła (tier): druga niezależna stacja PSE Y km / druga stacja

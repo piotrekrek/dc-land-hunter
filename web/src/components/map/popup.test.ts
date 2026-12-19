@@ -89,7 +89,40 @@ describe("linePopup", () => {
   it("shows voltage and circuits", () => {
     const m = linePopup({ osm_id: 5, voltage: 400000, circuits: 2, confidence: "estimated" }, 17, 51);
     expect(sp(m.title)).toBe("Linia 400 kV");
-    expect(m.rows.find((r) => r.label === "Obwody")?.value).toBe("2");
+    expect(m.rows.find((r) => r.label === "Obwody")?.value).toBe("2 tory");
+  });
+  it("shows name, ref, operator, circuits and cables from OSM, marked as an estimate", () => {
+    const m = linePopup(
+      {
+        osm_id: 5,
+        voltage: 110000,
+        name: "Piaski - Żabno",
+        ref: "110-123",
+        operator: "Enea Operator",
+        dso: "enea",
+        circuits: 2,
+        cables: 6,
+        confidence: "estimated",
+      },
+      17,
+      51,
+    );
+    expect(sp(m.title)).toBe("Linia 110 kV „Piaski - Żabno” (110-123)");
+    expect(m.rows.find((r) => r.label === "Operator")?.value).toContain("Enea");
+    expect(m.rows.find((r) => r.label === "Obwody")?.value).toBe("2 tory");
+    expect(m.rows.find((r) => r.label === "Przewody")?.value).toBe("6");
+    expect(m.rows.some((r) => /szacunek|szacowan/i.test(r.value))).toBe(true);
+  });
+  it("inflects the circuit count in Polish", () => {
+    const label = (n: number) =>
+      linePopup({ voltage: 110000, circuits: n }, 17, 51).rows.find((r) => r.label === "Obwody")?.value;
+    expect([label(1), label(4), label(5), label(12), label(22)]).toEqual([
+      "1 tor",
+      "4 tory",
+      "5 torów",
+      "12 torów",
+      "22 tory",
+    ]);
   });
   it("copes with no voltage", () => {
     expect(linePopup({}, 17, 51).title).toBe("Linia WN");

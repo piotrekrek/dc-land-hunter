@@ -58,7 +58,18 @@ from dclh_pipeline.sources.prg import EPSG, POLAND_BOUNDS
 PBF_URL = "https://download.geofabrik.de/europe/poland-latest.osm.pbf"
 log = logging.getLogger(__name__)
 
-COLUMNS = ["kind", "osm_id", "name", "operator", "owner", "substation", "voltage"]
+COLUMNS = [
+    "kind",
+    "osm_id",
+    "name",
+    "operator",
+    "owner",
+    "substation",
+    "voltage",
+    "ref",
+    "circuits",
+    "cables",
+]
 # A real extract has thousands of substations. Far fewer means a wrong or empty file.
 MIN_SUBSTATIONS_IN_EXTRACT = 1000
 # `parse()` peaks at a few hundred MB. It refuses to start when less than this is available, so a parse on a
@@ -238,7 +249,7 @@ def prefilter_power(source: Path, target: Path, filters: tuple[str, ...] | None 
 
 
 # Bump when `_parse()` changes what it returns, so no search reuses a table parsed by the old code.
-PARSE_CACHE_VERSION = 1
+PARSE_CACHE_VERSION = 2
 
 
 def _parsed_cache_path(snapshot_path: Path) -> Path:
@@ -276,6 +287,9 @@ class _PowerWay:
     owner: str
     substation: str
     voltage: str
+    ref: str
+    circuits: str
+    cables: str
     refs: np.ndarray  # node ids, in order
 
     def row(self) -> dict[str, object]:
@@ -287,6 +301,9 @@ class _PowerWay:
             "owner": self.owner,
             "substation": self.substation,
             "voltage": self.voltage,
+            "ref": self.ref,
+            "circuits": self.circuits,
+            "cables": self.cables,
         }
 
 
@@ -318,6 +335,9 @@ def _power_objects(path: str) -> tuple[list[_PowerWay], list[tuple[dict[str, obj
                     owner=obj.tags.get("owner") or "",
                     substation=obj.tags.get("substation") or "",
                     voltage=obj.tags.get("voltage") or "",
+                    ref=obj.tags.get("ref") or "",
+                    circuits=obj.tags.get("circuits") or "",
+                    cables=obj.tags.get("cables") or "",
                     refs=refs,
                 )
             )
@@ -333,6 +353,9 @@ def _power_objects(path: str) -> tuple[list[_PowerWay], list[tuple[dict[str, obj
                 "owner": obj.tags.get("owner", ""),
                 "substation": obj.tags.get("substation", ""),
                 "voltage": obj.tags.get("voltage", ""),
+                "ref": obj.tags.get("ref", ""),
+                "circuits": "",
+                "cables": "",
             }
             nodes.append((row, Point(obj.location.lon, obj.location.lat)))
     return ways, nodes
@@ -413,6 +436,12 @@ def _check(table: gpd.GeoDataFrame, min_substations: int) -> None:
         )
 
 
+def _count_tag(raw: object) -> int | None:
+    """`circuits=2` as an integer; anything else (`2;1`, `yes`, `0`, empty) is unknown, not a guess."""
+    text = str(raw).strip()
+    return int(text) if text.isdigit() and 0 < int(text) < 100 else None
+
+
 def to_grid(table: gpd.GeoDataFrame) -> tuple[list[Substation], list[Line]]:
     """Classify the substations and read the line voltages. Unnamed stations keep `name=None`."""
     substations: list[Substation] = []
@@ -442,7 +471,18 @@ def to_grid(table: gpd.GeoDataFrame) -> tuple[list[Substation], list[Line]]:
             )
         else:
             volts = parse_voltages(voltage_tag)
-            lines.append(Line(int(rec.osm_id), volts[0] if volts else None, rec.geometry))
+            lines.append(
+                Line(
+                    int(rec.osm_id),
+                    volts[0] if volts else None,
+                    rec.geometry,
+                    name=str(getattr(rec, "name", "")) or None,
+                    ref=str(getattr(rec, "ref", "")) or None,
+                    operator=str(rec.operator) or None,
+                    circuits=_count_tag(getattr(rec, "circuits", "")),
+                    cables=_count_tag(getattr(rec, "cables", "")),
+                )
+            )
     return substations, lines
 
 
