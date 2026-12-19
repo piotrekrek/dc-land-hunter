@@ -97,7 +97,7 @@ Out of scope by design: dense urban sites under 10 ha (for example Warsaw coloca
 
 ### 2.3 Non-goals for the MVP
 
-- No hyperscale (>100 MW) screening.
+- No hyperscale (>500 MW) screening.
 - No automated land and mortgage register (EKW) lookups: CAPTCHA, terms, personal data. Provide a manual link only.
 - No scraping of property portals (Otodom, OLX and similar) until their terms are checked.
 - No BIP (municipal bulletin) crawler. That is v2.

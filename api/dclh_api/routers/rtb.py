@@ -25,7 +25,7 @@ from dclh_api.mcp.tools_costs import SOURCE_ID as COST_SOURCE_ID
 from dclh_api.mcp.tools_costs import compute as compute_connection_cost
 from dclh_api.prices import site_prices
 from dclh_api.routers.checks import SheetOut
-from dclh_api.routers.sites import _site_detail, _site_row, _unavailable, load_power_evidence
+from dclh_api.routers.sites import _site_detail, _site_row, _unavailable, load_node2_km, load_power_evidence
 from dclh_api.schemas import Confidence, PowerEvidenceOut, SitePrices, SiteSummary
 from dclh_api.security import current_user
 from dclh_pipeline.check_sheet import build_sheet, sheet_bounds
@@ -209,6 +209,7 @@ def get_rtb(site_id: str, session: Annotated[Session, Depends(db_session)]) -> R
     detail = row["detail"]
     try:
         evidence_out = load_power_evidence(session, site_id)
+        node2_km = load_node2_km(session, site_id)
         parcel = wkb.loads(row["geom"], hex=True)
         # Near Warsaw the minimum area is lower (`area_zones`); the land and concept workstreams follow it.
         cfg = zoned_config(cfg, area_zone(cfg, parcel))
@@ -230,7 +231,9 @@ def get_rtb(site_id: str, session: Annotated[Session, Depends(db_session)]) -> R
         scored_at=site.scored_at,
         power_evidence=evidence_out,
         status_note_pl=STATUS_NOTE_PL,
-        workstreams=[RtbWorkstream(**asdict(w)) for w in propose_rag(detail, evidence, cfg)],
+        workstreams=[
+            RtbWorkstream(**asdict(w)) for w in propose_rag(detail, evidence, cfg, node2_km=node2_km)
+        ],
         red_flags=[RtbRedFlag(**asdict(f)) for f in red_flags(detail)],
         connection_cost=_cost(cfg.connection_cost, site.project_mw),
         price_comparables=prices,

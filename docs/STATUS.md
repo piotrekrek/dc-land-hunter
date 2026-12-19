@@ -13,6 +13,30 @@
   on PostGIS, popup tests (full tags, Polish plural of "tor").
 - **Refresh and coverage:** see the production note below once run.
 
+## R3 = D5: tier backup line (19.12.2026)
+
+- **What:** an informational line "Rezerwa z innego źródła (tier): druga niezależna stacja PSE Y km / druga stacja
+  operatora Z km; odległości z OSM, szacunek; do weryfikacji." Built by `tier_backup_pl` in `rtb.py`; it is a reason of the
+  RTB power workstream (so also in the annex export `/api/sites/{id}/rtb`) and the field `tier_backup_pl` of MCP
+  `get_site`. Y is `sites.node2_km` (E5), Z the feature `dist_second_gpz_km` (B2). A missing value says "brak danych" and
+  names what fills it (`dclh backfill-node-id --write` or the next search in the powiat). No points, no status change,
+  no migration, no backfill, no deploy-time data step.
+- **Tests:** unit (both / one / none, status unchanged) in `test_rtb.py`; DB parity test API annex vs MCP in
+  `test_mcp_tools_db.py`. Not on the web site card (not in the plan's scope).
+- **Known:** `test_parallel_sampling.py::test_two_hosts_do_not_wait_for_each_other` is timing-based and failed once under
+  the VPS load of other sessions (load average about 35); it passes alone most of the time and is untouched here.
+
+## `large_campus_mw` 100 and the "Druga faza z PSE" line (19.12.2026, PLAN.md R1)
+
+- `config/scoring.yaml` `target.large_campus_mw` 150 → 100 (owner decision). Comparison stays strict.
+- RTB power workstream: a note "Druga faza z PSE" next to `project_mw`/`spare_ha`: spare land is room for a second
+  phase, not power; above about 100 MW a separate PSE connection and own substation; nearest 220/400 kV node from
+  `dist_node_220_400_km` (OSM, estimate; "brak danych" when unknown). For a target above the threshold: "wniosek od razu
+  do PSE". A note only: no status, no points. Web card, RTB export and API all read the same reasons.
+- Brief and CLAUDE.md non-goal wording fixed to ">500 MW" hyperscale.
+- Measured read-only on production (19.12.2026): 338 003 sites, 0 with `large_campus`, 0 with `project_mw` > 100
+  (max 60). No stored site or flag changes; no rescore.
+
 ## PSE 100+ E5: two independent stations and the "Kampus PSE 100+ (beta)" profile (19.12.2026)
 
 - **Owner's decisions (19.12.2026):** (1) "two independent lines" means two independent PSE 220/400 kV **stations** within
