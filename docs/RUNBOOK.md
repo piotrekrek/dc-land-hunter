@@ -299,6 +299,25 @@ docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # af
 Each written row rewrites its `detail`, so batch it and vacuum between batches, as for `rescore-all`. Only sites
 whose stored distance differs are written, so a rerun continues where the last one stopped.
 
+## Private distribution operators (`ure_osd`, `backfill-osd`)
+
+`osd_private_in_gmina` and `osd_private_110kv_in_gmina` name the private distribution operators (URE register)
+whose licence area covers the site's gmina; informational, no points. The data comes from the register and the licence
+PDFs (`docs/SOURCES.md`, `ure_osd`), not from the database, so no migration. The 35 operators with a 110 kV network are
+placed by `config/ure_osd_areas.csv` (read by hand, keyed by `dkn`); the others by the text parser. Refresh when the
+register changes (a new 110 kV licence needs a CSV row):
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm worker dclh fetch ure_osd        # about 10 min (one PDF per 2.6 s)
+docker compose -f infra/docker-compose.yml run --rm worker dclh backfill-osd         # dry run
+scripts/backup_db.sh
+docker compose -f infra/docker-compose.yml run --rm worker dclh backfill-osd --write --limit 30000   # repeat until 0 written
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # after every batch
+```
+
+Searches pick the layer up from the saved snapshot. A site in no PRG gmina keeps the fact missing; a gmina with no
+operator gets an empty value ("none found": the register's areas are free text, so this is not "none exist").
+
 ## Existing buildings on stored sites (`backfill-buildings`)
 
 `built_up_pct` and `built_free_ha` (every BDOT10k building, any function) block a site that is already built on

@@ -24,6 +24,7 @@ from dclh_pipeline.model.grid import (
     SubstationClass,
     is_foreign_operator,
 )
+from dclh_pipeline.model.osd import OsdLayer, osd_private_facts
 from dclh_pipeline.model.planning import PlanOgolnyLayer, PlanRegister, gmina_plan_fact, planning_facts
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.psi import PsiLayer, psi_points_fact
@@ -142,6 +143,12 @@ class Line:
     osm_id: int
     voltage: int | None  # highest voltage in volts; None when the tag is missing
     geom: BaseGeometry  # LineString, EPSG:2180
+    # Descriptive OSM tags for the map popup only (PLAN R5); no score reads them.
+    name: str | None = None
+    ref: str | None = None
+    operator: str | None = None
+    circuits: int | None = None
+    cables: int | None = None
 
 
 @dataclass(frozen=True)
@@ -777,6 +784,7 @@ class SiteLayers:
     airports: Layer | None = None  # `connectivity.airports`: passenger airports, labelled "Katowice (KTW)"
     res_clusters: Layer | None = None  # wind and solar clusters from OSM (`sources/osm_res.py`)
     pv_farms: PvFarmLayer | None = None  # solar plants of 50 MW or more from OSM (`sources/osm_res.py`)
+    osd_private: OsdLayer | None = None  # private distribution operators by gmina (`sources/ure_osd.py`)
     nature: NatureDistanceLayer | None = None  # GDOŚ areas for the nearest-area distances (TAK 4.4)
     rail: Layer | None = None  # railway lines in use from OSM (`sources/osm_rail.py`)
     # Estimated class III soil share per site_id, sampled from KIUG for the sites the hard filters keep.
@@ -814,6 +822,7 @@ def build_site_features(
     features.update(airport_facts(site.geom, layers.airports))
     features["dist_res_cluster_km"] = res_cluster_km_fact(site.geom, layers.res_clusters)
     features.update(pv_farm_facts(site.geom, layers.pv_farms))
+    features.update(osd_private_facts(site.geom, layers.osd_private))
     features["dist_rail_km"] = rail_line_km_fact(site.geom, layers.rail)
     features["zoning"] = zoning_fact(site.geom, layers.zoning, layers.industrial)
     features.update(

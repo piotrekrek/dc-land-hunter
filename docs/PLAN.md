@@ -2208,7 +2208,7 @@ PSE 100+ mode; does that also drop D3's card line, or only the PSE wording? (2) 
   powiat search).
 - Done when: unit tests on synthetic geometries for each share and crossing, card text test, backfill timing reported.
 
-### R7 = B5.2 (M): private distribution operators (OSDP)
+### R7 = B5.2 (M): private distribution operators (OSDP) — done 19.12.2026 (`sources/ure_osd.py`, `docs/STATUS.md`)
 
 - Source: URE register `https://api.ure.gov.pl/api/operatorelectricitysystem` (JSON, verified in `docs/SOURCES.md`)
   plus each operator's licence PDF for the area (polite: at most 25 requests/min, cached, raw snapshot to R2).

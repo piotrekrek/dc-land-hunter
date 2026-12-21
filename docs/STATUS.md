@@ -2,7 +2,7 @@
 
 ## PSE stations: wind and PV nearby, owner's notes, Choczewo line (R4, 19.12.2026)
 
-- **What:** migration `0027` adds `station_res` (wind and PV MW within `stations.res_km`, default 30 km, `verified: false`,
+- **What:** migration `0028` adds `station_res` (wind and PV MW within `stations.res_km`, default 30 km, `verified: false`,
   per PSE 220/400 kV station) and `station_notes` (the owner's table), and appends `res_wind_mw`, `res_solar_mw`, `res_km`
   and `station_note` to the map view `tiles.substations`. The RES figures cannot be computed in the API (the OSM RES layer
   is parsed from the `osm_power` snapshot, not stored), so `dclh backfill-station-res [--write]` fills the table (a few
@@ -16,6 +16,19 @@
 - **Choczewo (B5.3):** the RTB power workstream says "Rejon Choczewa: nowa stacja 400 kV PSE (N km od lokalizacji), kolejka
   odbiorców w ODB" for sites of Pomorskie (`rtb.choczewo_voivodeship_teryt` 22) within `rtb.choczewo_km` (60) of the Choczewo
   400 kV station (`rtb.choczewo_station_osm_id`, OSM way 1119590976). A note only, no status change.
+## R5 = D7: line description in the map popup (19.12.2026)
+
+- **Measured first (production, read-only):** `lines` had 16,105 rows, **0** with `circuits`, `operator` or `dso`: the
+  columns existed but `load_grid` never filled them.
+- **What:** migration `0027` adds `lines.name`, `ref`, `cables` and recreates `tiles.lines` with them. The `osm_power`
+  parse reads `ref`, `circuits`, `cables` (cache version 2, so the next parse rebuilds the table); `load_grid` stores
+  name, ref, operator, `dso` (derived), circuits and cables (`circuits`/`cables` only when a plain integer, `2;1` or
+  `yes` stay empty). Confidence stays `estimated`. No score reads them. The map popup titles a line "Linia 110 kV „name”
+  (ref)" and lists Obwody ("2 tory"), Przewody, Operator and the OSM source with "szacowane".
+- **Tests:** parse test on a small OSM fixture (tags reach `Line`), count-tag edge cases, `load_grid` -> `tiles.lines`
+  on PostGIS, popup tests (full tags, Polish plural of "tor").
+- **Refresh and coverage:** see the production note below once run.
+
 ## R3 = D5: tier backup line (19.12.2026)
 
 - **What:** an informational line "Rezerwa z innego źródła (tier): druga niezależna stacja PSE Y km / druga stacja

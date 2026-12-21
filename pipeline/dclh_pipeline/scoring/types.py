@@ -70,6 +70,9 @@ class SiteFeatures:
     dist_pv_farm_50mw_km: Fact[float] | None = None
     pv_farm_50mw_name: Fact[str] | None = None
     pv_farm_50mw_mw: Fact[float] | None = None
+    # Private distribution operators with a licence in the site's gmina (URE register, B5.2): informational.
+    osd_private_in_gmina: Fact[str] | None = None  # "Name (110 kV); ...", "" when none found
+    osd_private_110kv_in_gmina: Fact[bool] | None = None
     dist_node_220_400_km: Fact[float] | None = None
     independent_110_lines_near: Fact[int] | None = None  # distinct 110 kV lines within the N-1 radius
     dist_pse_planned_station_km: Fact[float] | None = None
