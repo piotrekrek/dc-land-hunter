@@ -14,10 +14,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+import numpy as np
+import shapely
 from shapely import STRtree, unary_union
 from shapely.geometry.base import BaseGeometry
 
-from dclh_pipeline.config import Prefilter, ScoringConfig
+from dclh_pipeline.config import Prefilter, Route, ScoringConfig
 from dclh_pipeline.model.grid import (
     ClassSource,
     StationClass,
@@ -168,6 +170,7 @@ class GridIndex:
     hv110_substations: _IdIndex
     own_hv110: _IdIndex  # 110 kV substations whose operator is named and is not a DSO or PSE
     node: _IdIndex
+    gpz_names: Mapping[int, str] = field(default_factory=dict)  # OSM id -> `name` of a GPZ that has one
 
 
 @dataclass(frozen=True)
@@ -227,6 +230,29 @@ class PvFarmLayer:
     index: GeomIndex
     names: tuple[str, ...]  # "" when the plant has no name in OSM
     mw: tuple[float, ...]  # tagged output, else estimated from the outline area
+
+
+@dataclass(frozen=True)
+class RouteLayers:
+    """What the cable route proxy measures in a corridor (C5). A None index was not loaded: its numbers
+    are missing.
+
+    Polygons (`built_up`, `forest`, `protected`) give shares of the corridor, lines (`rail`, `motorway`,
+    `river`) give crossings of the route. All EPSG:2180.
+    """
+
+    source_id: str
+    as_of: datetime | None
+    confidence: Confidence
+    built_up: GeomIndex | None = None  # BDOT10k built-up land (PTZB)
+    forest: GeomIndex | None = None  # BDOT10k forest (`rodzaj = las`)
+    # The area the `built_up` and `forest` polygons cover (the powiat, from one BDOT10k zip). Their shares are
+    # measured over the part of the corridor inside it; None: they cover the whole corridor.
+    coverage: BaseGeometry | None = None
+    protected: GeomIndex | None = None  # GDOŚ: Natura 2000, national parks, reserves
+    rail: GeomIndex | None = None
+    motorway: GeomIndex | None = None
+    river: GeomIndex | None = None
 
 
 class _IdIndex:
@@ -329,6 +355,7 @@ def build_grid_index(
             ]
         ),
         node=_IdIndex([(s.osm_id, s.geom) for s in subs if s.cls is SubstationClass.NODE_220_400]),
+        gpz_names={s.osm_id: s.name for s in gpz if s.name},
     )
 
 
@@ -623,6 +650,131 @@ def pv_farm_facts(site: BaseGeometry, farms: PvFarmLayer | None) -> dict[str, Fa
     }
 
 
+ROUTE_CROSSING_MERGE_M = (
+    100.0  # crossings this close along the route are one (dual carriageways, a river's arms)
+)
+ROUTE_SITE_TOUCH_M = 1.0  # a target this close to the site needs no cable route
+
+
+def _route_crossings(line: BaseGeometry, index: GeomIndex | None) -> int | None:
+    """Times the route crosses the lines of `index`, nearby crossings counted once. None: not loaded."""
+    if index is None:
+        return None
+    positions: list[float] = []
+    for geom in index.intersecting(line):
+        for part in shapely.get_parts(line.intersection(geom)):
+            if part.is_empty:
+                continue
+            # A line running along the route (not across it) counts once, at its middle.
+            point = part if part.geom_type == "Point" else part.interpolate(0.5, normalized=True)
+            positions.append(float(line.project(point)))
+    positions.sort()
+    return sum(
+        1 for i, at in enumerate(positions) if i == 0 or at - positions[i - 1] > ROUTE_CROSSING_MERGE_M
+    )
+
+
+def _route_share_pct(corridor: BaseGeometry, index: GeomIndex | None) -> float | None:
+    """Share (0-100) of the corridor's area covered by the polygons of `index`. None: not loaded."""
+    if index is None or corridor.area == 0:
+        return None
+    hits = index.intersecting(corridor)
+    if not hits:
+        return 0.0
+    clipped = shapely.intersection(np.asarray(hits, dtype=object), corridor)  # clip first: forests are huge
+    return float(min(100.0, 100.0 * unary_union(clipped).area / corridor.area))
+
+
+def _round(value: float | int | None, digits: int) -> float | int | None:
+    return None if value is None else round(value, digits)
+
+
+def _route_entry(
+    site: BaseGeometry,
+    target: BaseGeometry,
+    target_id: int,
+    name: str | None,
+    layers: RouteLayers,
+    cfg: Route,
+) -> dict[str, Any]:
+    """One route: the straight line between the site's edge and the target, with the corridor numbers."""
+    line = shapely.shortest_line(site, target)
+    metres = float(line.length)
+    entry: dict[str, Any] = {
+        "osm_id": target_id,
+        "name": name,
+        "km": round(metres / M_PER_KM, 2),
+        "measured": False,
+        "covered_pct": None,
+        "built_up_pct": None,
+        "protected_pct": None,
+        "forest_pct": None,
+        "rail": None,
+        "motorway": None,
+        "river": None,
+    }
+    if metres > cfg.max_km * M_PER_KM:
+        return entry
+    entry["measured"] = True
+    if metres < ROUTE_SITE_TOUCH_M:  # the target is at the site: no route to build
+        entry["covered_pct"] = 100.0
+        for key in ("built_up_pct", "protected_pct", "forest_pct"):
+            entry[key] = 0.0 if getattr(layers, _SHARE_LAYERS[key]) is not None else None
+        for key in ("rail", "motorway", "river"):
+            entry[key] = 0 if getattr(layers, key) is not None else None
+        return entry
+    corridor = line.buffer(cfg.corridor_m / 2, cap_style="flat")
+    # BDOT10k covers the powiat only: built-up land and forest are measured over the part of the corridor
+    # that lies in it.
+    inside = corridor if layers.coverage is None else corridor.intersection(layers.coverage)
+    entry["covered_pct"] = round(min(100.0, 100.0 * inside.area / corridor.area), 1)
+    for key, layer in _SHARE_LAYERS.items():
+        measured_in = inside if layer in _COVERED_LAYERS else corridor
+        entry[key] = _round(_route_share_pct(measured_in, getattr(layers, layer)), 1)
+    for key in ("rail", "motorway", "river"):
+        entry[key] = _route_crossings(line, getattr(layers, key))
+    return entry
+
+
+_SHARE_LAYERS = {"built_up_pct": "built_up", "protected_pct": "protected", "forest_pct": "forest"}
+_COVERED_LAYERS = ("built_up", "forest")  # the layers that cover the powiat only (`RouteLayers.coverage`)
+
+
+def route_corridor_fact(
+    site: BaseGeometry, layers: RouteLayers | None, grid: GridIndex | None, cfg: Route
+) -> Fact[dict[str, Any]] | None:
+    """Cable route difficulty proxy (C5): a straight line to the nearest operator GPZ and PSE node.
+
+    The value is `{"corridor_m": w, "gpz": entry | None, "node": entry | None}`. An entry has the OSM id, the
+    name (GPZ only), the line's length in km, `measured` (false for a route longer than `cfg.max_km`: length
+    only) and, in a corridor `cfg.corridor_m` wide, the shares (%) of built-up land, protected areas and
+    forest and the crossings of rail, motorways and rivers. A number the layers cannot give is None.
+    Informational, never points: the real route follows roads and plots. Missing when the layers or the
+    grid are not loaded, or no target exists.
+    """
+    if layers is None or grid is None:
+        return None
+    entries: dict[str, dict[str, Any] | None] = {}
+    for key, ids in (("gpz", grid.gpz110_operator), ("node", grid.node)):
+        position = ids.geoms.nearest_index(site)
+        entries[key] = (
+            None
+            if position is None
+            else _route_entry(
+                site,
+                ids.geoms.geoms[position],
+                ids.ids[position],
+                grid.gpz_names.get(ids.ids[position]) if key == "gpz" else None,
+                layers,
+                cfg,
+            )
+        )
+    if entries["gpz"] is None and entries["node"] is None:
+        return None
+    value = {"corridor_m": cfg.corridor_m, **entries}
+    return _fact(value, layers.source_id, layers.as_of, layers.confidence)
+
+
 def residential_fact(site: BaseGeometry, residential: Layer | None) -> Fact[float] | None:
     """Distance to the nearest residential building, in metres."""
     if residential is None:
@@ -786,6 +938,7 @@ class SiteLayers:
     pv_farms: PvFarmLayer | None = None  # solar plants of 50 MW or more from OSM (`sources/osm_res.py`)
     osd_private: OsdLayer | None = None  # private distribution operators by gmina (`sources/ure_osd.py`)
     nature: NatureDistanceLayer | None = None  # GDOŚ areas for the nearest-area distances (TAK 4.4)
+    route: RouteLayers | None = None  # corridor of the cable route proxy (C5)
     rail: Layer | None = None  # railway lines in use from OSM (`sources/osm_rail.py`)
     # Estimated class III soil share per site_id, sampled from KIUG for the sites the hard filters keep.
     soil_iii: dict[str, Fact[float]] = field(default_factory=dict)
@@ -824,6 +977,7 @@ def build_site_features(
     features.update(pv_farm_facts(site.geom, layers.pv_farms))
     features.update(osd_private_facts(site.geom, layers.osd_private))
     features["dist_rail_km"] = rail_line_km_fact(site.geom, layers.rail)
+    features["route_corridor"] = route_corridor_fact(site.geom, layers.route, layers.grid, cfg.route)
     features["zoning"] = zoning_fact(site.geom, layers.zoning, layers.industrial)
     features.update(
         planning_facts(

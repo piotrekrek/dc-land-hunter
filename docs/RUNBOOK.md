@@ -299,6 +299,29 @@ docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # af
 Each written row rewrites its `detail`, so batch it and vacuum between batches, as for `rescore-all`. Only sites
 whose stored distance differs are written, so a rerun continues where the last one stopped.
 
+## Cable route proxy on stored sites (`backfill-route`)
+
+`route_corridor` (C5): a straight line from the site to the nearest operator GPZ and to the nearest PSE 220/400 kV
+node, with the shares of built-up land, protected areas (GDOŚ) and forest in a corridor `route.corridor_m` wide
+(default 200 m, `verified: false`) and the crossings of rail, motorways and rivers (OSM). `estimated`,
+informational: no score, profile or `site_history` change. A route longer than `route.max_km` (30) keeps its length
+only. Built-up land (BDOT10k `OT_PTZB_A`) and forest come from the powiat's BDOT10k zip, so for a corridor that
+leaves the powiat they cover only its inside part (`covered_pct`, said on the card). A search fills the fact for its
+powiat; stored sites get it from their geometry, powiat by powiat; a powiat without a stored zip is skipped and
+reported. Outside the nightly window, with no job or other backfill running (`pgrep -af 'dclh backfill|compose
+run'`), after `scripts/backup_db.sh`. `docker compose run --rm`, not `docker exec`, so a deploy does not kill it:
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm worker dclh backfill-route --powiat 0810   # dry run, one powiat
+docker compose -f infra/docker-compose.yml run --rm worker dclh backfill-route --write --limit 30000
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # after every batch
+```
+
+The first run cuts the motorways and rivers out of the OSM extract (`osmium tags-filter`, about 1.5 min, needs
+about 1.8 GB free memory; cached next to the snapshot). Sites that already hold the key are skipped, so a rerun
+continues where the last stopped; `--refresh` recomputes them. Pages are taken in `site_id` order, one short
+transaction each. The output reports the BDOT10k read time and the milliseconds per site.
+
 ## Private distribution operators (`ure_osd`, `backfill-osd`)
 
 `osd_private_in_gmina` and `osd_private_110kv_in_gmina` name the private distribution operators (URE register)

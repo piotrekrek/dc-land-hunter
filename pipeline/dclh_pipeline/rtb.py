@@ -275,6 +275,70 @@ def _choczewo(f: _Builder, km: float | None) -> None:
     f.say_from(None, text, "osm_power")
 
 
+_CROSSINGS_PL = (
+    ("rail", "linię kolejową"),
+    ("motorway", "autostradę"),
+    ("river", "rzekę"),
+)
+
+
+def _share_pl(value: float) -> str:
+    return "<1" if 0 < value < 1 else _n(value, 0)
+
+
+def _route_line(entry: Mapping[str, Any], target: str, corridor_m: float) -> str:
+    """One sentence about the straight cable route to a GPZ or a PSE node (C5)."""
+    km = entry.get("km")
+    length = f"{_n(float(km))} km" if isinstance(km, int | float) else "odległość nieznana"
+    head = f"Trasa kabla do {target} ({length} w linii prostej)"
+    if not entry.get("measured"):
+        return f"{head}: za długa, by ocenić korytarz."
+    parts: list[str] = []
+    for key, name in (
+        ("built_up_pct", "zabudowy"),
+        ("protected_pct", "obszarów chronionych"),
+        ("forest_pct", "lasu"),
+    ):
+        share = entry.get(key)
+        if isinstance(share, int | float):
+            parts.append(f"{_share_pl(float(share))}% {name}")
+    crossed: list[str] = []
+    for key, name in _CROSSINGS_PL:
+        count = entry.get(key)
+        if isinstance(count, int) and count > 0:
+            crossed.append(name if count == 1 else f"{name} ({count}×)")
+    if crossed:
+        parts.append("przecina " + ", ".join(crossed))
+    elif all(isinstance(entry.get(k), int) for k, _ in _CROSSINGS_PL):
+        parts.append("bez przecięć kolei, autostrad i rzek")
+    corridor = f"w korytarzu {_n(corridor_m, 0)} m"
+    covered = entry.get("covered_pct")
+    if isinstance(covered, int | float) and covered < 99.95:
+        # BDOT10k covers the powiat of the site only; the built-up and forest shares rest on that part.
+        corridor += f" (zabudowa i las: dane dla {_n(float(covered), 0)}% korytarza, w powiecie lokalizacji)"
+    return f"{head}, {corridor}: " + "; ".join(parts) + "." if parts else f"{head}: brak danych o korytarzu."
+
+
+def _route_corridor(f: _Builder) -> None:
+    """The cable route proxy (C5): a note only, never a status. The straight line is not the real route."""
+    value = f.value("route_corridor")
+    if not isinstance(value, Mapping):
+        f.say_from(
+            None,
+            "Trasa kabla do GPZ i węzła PSE: brak danych (liczona przy wyszukiwaniu i backfillu).",
+            "osm_power",
+        )
+        return
+    corridor = float(value.get("corridor_m") or 0)
+    for key, target in (("gpz", "GPZ"), ("node", "węzła PSE 220/400 kV")):
+        entry = value.get(key)
+        if not isinstance(entry, Mapping):
+            continue
+        name = entry.get("name") if key == "gpz" else None
+        what = f"{target} „{name}”" if name else target
+        f.say(None, _route_line(entry, what, corridor) + " Szacunek z BDOT10k, OSM i GDOŚ.", "route_corridor")
+
+
 def _osd_private(f: _Builder) -> None:
     """Private distribution operators in the gmina (B5.2): a note only, never a status."""
     names = f.value("osd_private_in_gmina")
@@ -357,6 +421,7 @@ def _power(
     _tier_backup(f, node2_km)
     _pv_farm(f)
     _choczewo(f, choczewo_km)
+    _route_corridor(f)
     _osd_private(f)
     _second_phase(f, cfg, project_mw, spare_ha)
     label = EVIDENCE_LABEL_PL.get(evidence.level, evidence.level)

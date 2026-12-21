@@ -581,6 +581,28 @@ def backfill_nature_cmd(
     )
 
 
+@app.command("backfill-route")
+def backfill_route_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the facts (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+    powiat: Annotated[str | None, typer.Option(help="Only this powiat (TERYT)")] = None,
+    refresh: Annotated[bool, typer.Option("--refresh", help="Recompute sites that already hold it")] = False,
+) -> None:
+    """Fill the cable route proxy (a straight line to the nearest GPZ and PSE node: shares of built-up land,
+    protected areas and forest, crossings of rail, motorways and rivers) on every stored site, from the stored
+    OSM extract (no new search, no score change). Dry run by default; see `route_backfill.py`."""
+    from dclh_pipeline.route_backfill import backfill_route
+
+    st = backfill_route(dry_run=not write, limit=limit, powiat=powiat, refresh=refresh)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji "
+        f"w {st.powiats} powiatach, do zapisu: {st.written}, bez danych: {st.missing}, "
+        f"pominięte powiaty: {st.skipped_powiats}\n"
+        f"czas: odczyt OSM {st.load_s:.0f} s, liczenie {st.compute_s:.0f} s "
+        f"({st.ms_per_site:.0f} ms na lokalizację)"
+    )
+
+
 @app.command("backfill-node-id")
 def backfill_node_id_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the station ids (default: dry run)")] = False,

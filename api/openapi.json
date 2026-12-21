@@ -5541,6 +5541,26 @@
         ],
         "title": "ResolvedParcelOut"
       },
+      "Route": {
+        "properties": {
+          "corridor_m": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Corridor M",
+            "default": 200.0
+          },
+          "max_km": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Max Km",
+            "default": 30.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Route",
+        "description": "Cable route proxy (C5, `route_corridor`): a straight line to the nearest GPZ and PSE node."
+      },
       "Rtb": {
         "properties": {
           "line110_acceptable_km": {
@@ -6187,6 +6207,13 @@
             "default": {
               "gas_zone_m": 15.0,
               "runway_min_m": 400.0
+            }
+          },
+          "route": {
+            "$ref": "#/components/schemas/Route",
+            "default": {
+              "corridor_m": 200.0,
+              "max_km": 30.0
             }
           },
           "prefilter": {
