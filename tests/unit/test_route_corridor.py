@@ -322,3 +322,9 @@ def test_the_reader_keeps_motorways_and_rivers_only(tmp_path: Path) -> None:
     lines = read_route_lines(_write_pbf(tmp_path / "mini.osm.pbf"))
     assert len(lines[MOTORWAY]) == 1 and len(lines[RIVER]) == 2  # no link, no primary road, no stream
     assert lines[MOTORWAY].iloc[0].length == pytest.approx(3_000, rel=0.01)
+
+
+def test_a_station_name_that_carries_its_own_quotes_is_not_quoted_twice() -> None:
+    named = _entry(name="Stacja elektroenergetyczna 110/20kV „GPZ Kowary”")
+    (line,) = _notes({"route_corridor": _fact({"corridor_m": 200, "gpz": named, "node": None})})
+    assert line.startswith("Trasa kabla do GPZ Stacja elektroenergetyczna 110/20kV „GPZ Kowary” (")

@@ -69,6 +69,20 @@ def _powiats(only: str | None) -> list[str]:
     return [p for p in found if only is None or p.lstrip("0") == only.lstrip("0")]
 
 
+def _has_keyless(powiat: str) -> bool:
+    """Whether any site of the powiat does not hold the key yet (so a rerun skips powiats that are done)."""
+    with session_scope() as session:
+        return bool(
+            session.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM sites WHERE left(parcel_ids[1], 4) = :powiat "
+                    "AND geom IS NOT NULL AND NOT (detail -> 'features' ? 'route_corridor'))"
+                ),
+                {"powiat": powiat},
+            ).scalar_one()
+        )
+
+
 def _pages(powiat: str, *, refresh: bool) -> Iterator[Sequence[Any]]:
     """Pages of (site_id, stored fact, geometry) of one powiat in `site_id` order; without `refresh` only the
     sites that do not hold the key yet."""
@@ -103,6 +117,8 @@ def backfill_route(
     static = load_static_layers(settings, config, cfg, store)
     stats = RouteBackfillStats()
     for code in _powiats(powiat):
+        if not refresh and not _has_keyless(code):
+            continue
         started = time.monotonic()
         snapshot = _local_zip(zips.get(code))
         try:
