@@ -2154,7 +2154,11 @@ session and worktree and ends in its own PR. The session refines its section her
 - Fix the brief's non-goal wording (">100 MW" hyperscale) to ">500 MW" in `PROJECT_BRIEF.md` and CLAUDE.md section 2.3.
 - Done when: config, card, API and MCP agree (test), the PR states the measured zero effect.
 
-### R2 = D3 (M, v1): time to power. **Waits for the owner** (see below)
+### R2 = D3 (M, v1): time to power. **Skipped (owner, 19.12.2026: "Pomiń D3")**
+
+Not built. The owner's decision of the same day (no "najwcześniej za 3–4 lata" line on site cards) stands; the
+plan below is kept for reference only.
+
 
 Lookup, not a model: zoning state × grid path × power-evidence level → a year range from D1's lead times
 (`connection_timing`), never a single date; unknown inputs widen the range and say why. Fact `time_to_power_years`
@@ -2204,7 +2208,7 @@ PSE 100+ mode; does that also drop D3's card line, or only the PSE wording? (2) 
   powiat search).
 - Done when: unit tests on synthetic geometries for each share and crossing, card text test, backfill timing reported.
 
-### R7 = B5.2 (M): private distribution operators (OSDP)
+### R7 = B5.2 (M): private distribution operators (OSDP) — done 19.12.2026 (`sources/ure_osd.py`, `docs/STATUS.md`)
 
 - Source: URE register `https://api.ure.gov.pl/api/operatorelectricitysystem` (JSON, verified in `docs/SOURCES.md`)
   plus each operator's licence PDF for the area (polite: at most 25 requests/min, cached, raw snapshot to R2).

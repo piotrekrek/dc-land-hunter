@@ -287,6 +287,9 @@ class Pse100(_Model):
     # Independent PSE stations within `max_km` a site needs (owner, 19.12.2026: you can't tap a line, you
     # connect to a station, so "two independent lines" means two stations).
     min_stations: int = Field(default=2, ge=1, le=2)
+    # The second station counts as independent only this far from the first (OSM can hold one substation as
+    # two points, e.g. Świebodzice 329 m apart); else the next station beyond this distance is the second.
+    min_station_separation_km: float = Field(default=1.0, ge=0)
     # The OSM line count on a station row is information only (estimated), never a rule or a ranking key.
     line_min_voltage_kv: float = Field(default=220.0, gt=0)
     line_end_within_m: float = Field(

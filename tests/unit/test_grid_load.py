@@ -73,6 +73,24 @@ def test_loads_stations_and_lines_the_map_needs() -> None:
     assert rows[2][2:6] == (None, True, "UNKNOWN_VOLTAGE", "missing")  # named industrial owner, no voltage
 
 
+def test_line_description_is_stored_and_served_to_the_map() -> None:
+    from dclh_pipeline.sources.osm_power import COLUMNS
+
+    rows = [
+        ("line", 20, "Piaski - Żabno", "Enea Operator", "110000", line(500_000)),
+    ]
+    tbl = table(rows)
+    tbl["ref"], tbl["circuits"], tbl["cables"] = "110-123", "2", "6"
+    assert {"ref", "circuits", "cables"} <= set(COLUMNS)
+    with session_scope() as session:
+        load_grid(session, tbl, as_of=AS_OF)
+    with session_scope() as session:
+        row = session.execute(
+            text("SELECT name, ref, operator, dso, circuits, cables FROM tiles.lines WHERE osm_id = 20")
+        ).one()
+    assert tuple(row) == ("Piaski - Żabno", "110-123", "Enea Operator", "enea", 2, 6)
+
+
 def test_reload_replaces_rather_than_duplicates() -> None:
     with session_scope() as session:
         load_grid(session, table(GRID), as_of=AS_OF)

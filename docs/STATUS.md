@@ -1,5 +1,53 @@
 # Status
 
+## PSE 100+: the second station must be independent of the first (19.12.2026)
+
+- **Why:** "SE Świebodzice" and "Świebodzice" are two OSM points 329 m apart, one substation: each counted as the
+  other's second station and they headed the ranking. Owner: "popraw".
+- **What:** `pse100.min_station_separation_km` (default 1.0, `verified: false`). The second station of a site is the
+  nearest one lying at least that far from the first; nearer twins are skipped. One SQL (`station_link._nearest`) serves
+  the search and `dclh backfill-node-id`, which has a new `--redo` flag to recompute sites already filled. The profile
+  rule reads the stored `node2_km`, so it follows. Test: two points 329 m apart and a third 10 km away
+  (`test_a_station_beside_the_first_is_not_independent`). The assumptions block on `/stacje` states the separation.
+- **Production run:** see below once shipped.
+
+## R5 = D7: line description in the map popup (19.12.2026)
+
+- **Measured first (production, read-only):** `lines` had 16,105 rows, **0** with `circuits`, `operator` or `dso`: the
+  columns existed but `load_grid` never filled them.
+- **What:** migration `0027` adds `lines.name`, `ref`, `cables` and recreates `tiles.lines` with them. The `osm_power`
+  parse reads `ref`, `circuits`, `cables` (cache version 2, so the next parse rebuilds the table); `load_grid` stores
+  name, ref, operator, `dso` (derived), circuits and cables (`circuits`/`cables` only when a plain integer, `2;1` or
+  `yes` stay empty). Confidence stays `estimated`. No score reads them. The map popup titles a line "Linia 110 kV „name”
+  (ref)" and lists Obwody ("2 tory"), Przewody, Operator and the OSM source with "szacowane".
+- **Tests:** parse test on a small OSM fixture (tags reach `Line`), count-tag edge cases, `load_grid` -> `tiles.lines`
+  on PostGIS, popup tests (full tags, Polish plural of "tor").
+- **Refresh and coverage:** see the production note below once run.
+
+## R3 = D5: tier backup line (19.12.2026)
+
+- **What:** an informational line "Rezerwa z innego źródła (tier): druga niezależna stacja PSE Y km / druga stacja
+  operatora Z km; odległości z OSM, szacunek; do weryfikacji." Built by `tier_backup_pl` in `rtb.py`; it is a reason of the
+  RTB power workstream (so also in the annex export `/api/sites/{id}/rtb`) and the field `tier_backup_pl` of MCP
+  `get_site`. Y is `sites.node2_km` (E5), Z the feature `dist_second_gpz_km` (B2). A missing value says "brak danych" and
+  names what fills it (`dclh backfill-node-id --write` or the next search in the powiat). No points, no status change,
+  no migration, no backfill, no deploy-time data step.
+- **Tests:** unit (both / one / none, status unchanged) in `test_rtb.py`; DB parity test API annex vs MCP in
+  `test_mcp_tools_db.py`. Not on the web site card (not in the plan's scope).
+- **Known:** `test_parallel_sampling.py::test_two_hosts_do_not_wait_for_each_other` is timing-based and failed once under
+  the VPS load of other sessions (load average about 35); it passes alone most of the time and is untouched here.
+
+## `large_campus_mw` 100 and the "Druga faza z PSE" line (19.12.2026, PLAN.md R1)
+
+- `config/scoring.yaml` `target.large_campus_mw` 150 → 100 (owner decision). Comparison stays strict.
+- RTB power workstream: a note "Druga faza z PSE" next to `project_mw`/`spare_ha`: spare land is room for a second
+  phase, not power; above about 100 MW a separate PSE connection and own substation; nearest 220/400 kV node from
+  `dist_node_220_400_km` (OSM, estimate; "brak danych" when unknown). For a target above the threshold: "wniosek od razu
+  do PSE". A note only: no status, no points. Web card, RTB export and API all read the same reasons.
+- Brief and CLAUDE.md non-goal wording fixed to ">500 MW" hyperscale.
+- Measured read-only on production (19.12.2026): 338 003 sites, 0 with `large_campus`, 0 with `project_mw` > 100
+  (max 60). No stored site or flag changes; no rescore.
+
 ## PSE 100+ E5: two independent stations and the "Kampus PSE 100+ (beta)" profile (19.12.2026)
 
 - **Owner's decisions (19.12.2026):** (1) "two independent lines" means two independent PSE 220/400 kV **stations** within
@@ -55,8 +103,15 @@
   comes up. A powered brownfield over the threshold (or with too little free land) is now "Do weryfikacji" with a
   blocking check "sprawdź, czy zakład działa i czy hale są do rozbiórki" (owner, 19.12.2026: not "Odpada", since
   the halls may come down); under the threshold it stays capped at yellow. `docs/SCORING.md` updated.
-- **Production run:** see below (backfill for all powiats with a stored zip, then reprofile; verdict counts before
-  and after).
+- **Production run (19.12.2026):** backup `dclh-nightly-20261219-0757.dump`; `dclh backfill-buildings --write` in 12
+  batches of ~30,000 with a vacuum after each (in `docker compose run` one-off containers, since parallel deploys
+  restarted `api` and cut the first try), then `dclh reprofile` at 19:18 (6 min). A reprofile by another session
+  had run mid-backfill and left 182,292 sites with "Brak danych: zabudowy"; the final one fixed that.
+  Building facts: 25,049 → 338,002 of 338,003 sites (powiat 1009 has no stored zip). Checks after: 0 sites over 5%
+  built (not a brownfield) without a red verdict in either profile; 202 brownfields "Do weryfikacji" for buildings;
+  site-dd65f16738b8 (Włocławek) is "Do weryfikacji" for both profiles. Verdicts (built/container), before 07:57 →
+  after 19:24 (the PSE 100+ changes #270–#279 shipped in between, so not all of the shift is buildings): a site
+  green or yellow in some profile 3,880 → 2,514; green in some profile 10 → 5; red in both 95,327 → 126,178.
 
 ## Site feedback: "Zgłoś błąd" on the site card (18.12.2026)
 

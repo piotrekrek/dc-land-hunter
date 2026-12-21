@@ -324,7 +324,7 @@ says "dla odbiorców, nie dla źródeł" and "szacunek", and adds the MV/LV cave
 
 Backlog item B5 (`docs/PLAN.md`). Nothing below has a connector yet; the proposals are under B5 in the plan.
 
-- **`ure_osd` URE register of electricity system operators ✓ (candidate, not loaded).** The public register
+- **`ure_osd` URE register of electricity system operators ✓ (loaded as `ure_osd`, B5.2, 19.12.2026; see the last bullet of this entry).** The public register
   "Operatorzy systemów elektroenergetycznych" (`https://rejestry.ure.gov.pl/`, statutory publication under art. 23
   ust. 2 pkt 6 Prawa energetycznego, updated daily 00:00–00:59). The register app reads the same API host the `heat`
   connector already uses:
@@ -356,6 +356,19 @@ Backlog item B5 (`docs/PLAN.md`). Nothing below has a connector yet; the proposa
     has no flag for this; names with PV/wind/farm words: 3.
   - Personal data: 3 names have no legal form (two sole traders, one civil partnership naming two people). Keep
     only names with a legal form, as for `uke`; drop NIP, REGON and street addresses.
+  - **Connector (19.12.2026, `sources/ure_osd.py`).** `dclh fetch ure_osd` reads the register JSON (200 from the VPS,
+    198 rows) and each licence PDF of an operator with a legal form (187 of 198; the four big DSOs, PSE, sole traders and
+    civil partnerships are dropped), one PDF per 2.6 s (23 a minute), cached under `data/raw/ure_osd/pdf/`. The snapshot
+    keeps only name, licence number, end date, seat voivodeship and the text of licence section 1; no NIP, REGON or
+    address. `parse()` reads kV values and the names after "gmina" / "gmin" and `match_gminas` places them on PRG gminas
+    (name, plus the powiat when the text names one; a name shared by a town and its rural gmina is left out).
+    **110 kV operators (35 of them) use `config/ure_osd_areas.csv` instead**, read by hand from section 1, with the
+    voltages per gmina (JSW Koks has 110 kV only in Radlin). Everything else is parsed: 37 more operators placed,
+    about 110 name no gmina ("zakład", "teren", "miejscowość"), 8 licences have no readable section 1 (a scan or a
+    different layout). Fact `osd_private_in_gmina` (names with voltages) and `osd_private_110kv_in_gmina`; `verified`
+    only when every operator named comes from the hand-checked CSV, else `estimated`; informational, no score. The
+    register has an unrelated duplicate risk: a licence reissued under a new `dkn` appears as a new operator, so the CSV
+    is keyed by `dkn` and a new licence of a 110 kV operator needs a new row.
 - **`ure_cds` URE register of closed distribution systems ✓ (candidate, not loaded).**
   `GET https://api.ure.gov.pl/api/closeddistributionsystem` → **200** JSON, 13 kB (export: `…/closeddistributionsystem/xml`).
   21 entries (17 electricity `ZSDe`, 4 gas `ZSDg`). Here `obszarDzialania` **is** a text description, often with the

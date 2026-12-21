@@ -14,6 +14,7 @@ const rules: Pse100Rules = {
   voltage_110_qualifies: false,
   published_capacity_required: false,
   min_stations: 2,
+  min_station_separation_km: 1,
   line_min_voltage_kv: 220,
   line_end_within_m: 300,
   years_to_power: [3, 4],
@@ -97,6 +98,7 @@ describe("StacjePage", () => {
     expect(text).toContain("dwie niezależne stacje PSE 220/400 kV w promieniu 20 km");
     expect(text).toContain("w linię nie można się wciąć");
     expect(text).toContain("tylko informacja");
+    expect(text).toContain("co najmniej 1 km od pierwszej");
     expect(text).not.toContain("niezależne linie");
     expect(text).toContain("teren z drugą stacją w zasięgu, potem teren w zasięgu");
     expect(text).toContain("co najmniej 3–4 lata");

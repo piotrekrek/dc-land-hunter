@@ -21,6 +21,7 @@ from dclh_api.mcp.search import Verdict
 from dclh_api.prices import compact, site_prices
 from dclh_api.routers import checks, config, powiats, sites
 from dclh_api.routers import coverage as coverage_router
+from dclh_pipeline.rtb import tier_backup_pl
 
 READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
@@ -224,7 +225,9 @@ def register(mcp: FastMCP, public_url: str) -> None:
         source, date and confidence (verified, estimated or missing), `price_comparables` (RCN land
         transaction prices in zł/m² near the site, the asking price if set; informational), `context_pl`
         (Polish lines for facts that score no points, e.g. "Linia kolejowa: 2,3 km", the nearest railway line
-        in use, a risk item) and `power_evidence.level`: how firmly the power is documented (rumour,
+        in use, a risk item), `tier_backup_pl` (distance to a second independent PSE station and a second
+        operator GPZ as a backup feed; informational, to verify) and `power_evidence.level`: how firmly the
+        power is documented (rumour,
         informal_opinion, application_filed, conditions_issued, agreement_signed; typed in by the team, read
         only). Features `dist_natura2000_km`, `dist_nature_reserve_km`, `dist_national_park_km` and
         `dist_landscape_park_km` give the distance in km to the nearest such area (0 inside it; null when the
@@ -240,6 +243,10 @@ def register(mcp: FastMCP, public_url: str) -> None:
             prices = site_prices(session, one)  # RCN land-price comparables; informational, no score impact
             out["price_comparables"] = compact(prices) if prices else None
             out["context_pl"] = context_pl(out["features"])  # informational, no score impact
+            second_gpz = (out["features"].get("dist_second_gpz_km") or {}).get("value")
+            out["tier_backup_pl"] = tier_backup_pl(
+                sites.load_node2_km(session, one), second_gpz
+            )  # no score impact
             # Read only, and without the document link: it may point at a private file.
             evidence = out["power_evidence"]
             out["power_evidence"] = {k: evidence[k] for k in POWER_EVIDENCE_SHARED}

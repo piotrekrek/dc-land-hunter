@@ -8,7 +8,7 @@ target:
   mw_per_ha: 6            # 60 MW ≈ 10 ha
   ha_min: 10
   ha_ideal: [10, 30]
-  large_campus_mw: 150    # when target_mw is above: flag "duży kampus", needs 220/400 kV
+  large_campus_mw: 100    # when target_mw is above: flag "duży kampus", needs 220/400 kV
   large_site_split_ha: 80 # above: flag "duży teren, do podziału" and suggest a 10–30 ha sub-site
   pue: 1.25               # IT power = project MW / PUE (TAK Partners: 60 MW -> 48 MW IT); shown only, no score impact
 
@@ -224,6 +224,7 @@ pse100:
   voltage_110_qualifies: false  # 110 kV alone does not qualify
   published_capacity_required: false   # PSE publishes nothing for loads: a missing figure does not exclude a station
   min_stations: 2               # independent PSE stations within max_km (owner 19.12.2026: you connect to a station, not to a line)
+  min_station_separation_km: 1.0   # the 2nd station must be this far from the 1st (one substation can be two OSM points)
   # Information only, never a rule or a ranking key: OSM 220/400 kV lines entering a station (estimated).
   line_min_voltage_kv: 220
   line_end_within_m: 300        # a line enters a station when one of its ends is this close to it

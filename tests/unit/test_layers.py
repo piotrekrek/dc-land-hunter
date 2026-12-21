@@ -175,6 +175,7 @@ def static_stub() -> StaticLayers:
         big_cities=layer,
         res_clusters=layer,
         pv_farms=None,
+        osd_private=None,
         nature=None,
         airports=None,
         rail=None,
