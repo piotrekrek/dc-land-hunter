@@ -101,3 +101,30 @@ def record(
         session.execute(_INSERT, [{**e, "scored_at": scored_at} for e in events])
     if dropped:
         session.execute(_DROPPED, {"powiat": powiat, "ids": dropped, "scored_at": scored_at})
+
+
+_OLD_OF = text(
+    """
+    SELECT site_id, score, verdict_built, verdict_container FROM sites
+    WHERE site_id = ANY(:ids) AND kind = 'standard' AND NOT excluded
+    """
+)
+
+
+def record_changes(session: Session, new_rows: Sequence[Mapping[str, Any]], *, scored_at: datetime) -> None:
+    """Write the events of a deepening: only for the given sites, the rest of their powiat is untouched.
+
+    Same rules as `record`, but a site missing from `new_rows` is not "dropped"; only one that is excluded in
+    its new row is. Call before the rows are updated. `new_rows` carry `powiat`, `kind` and `excluded` too.
+    """
+    by_powiat: dict[str, list[Mapping[str, Any]]] = {}
+    for row in new_rows:
+        by_powiat.setdefault(row["powiat"], []).append(row)
+    for powiat, rows in sorted(by_powiat.items()):
+        ids = [r["site_id"] for r in rows]
+        old = {r["site_id"]: r for r in session.execute(_OLD_OF, {"ids": ids}).mappings()}
+        events, dropped = diff(old, rows)
+        if events:
+            session.execute(_INSERT, [{**e, "scored_at": scored_at} for e in events])
+        if dropped:
+            session.execute(_DROPPED, {"powiat": powiat, "ids": dropped, "scored_at": scored_at})

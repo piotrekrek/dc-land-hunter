@@ -1360,6 +1360,32 @@ export interface components {
             status: "new" | "confirmed" | "rejected" | "fixed";
         };
         /**
+         * Funnel
+         * @description Stored sites that get level 2 of the search funnel (KIUG soil, KIMPZP zoning; PLAN.md F2).
+         */
+        Funnel: {
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+            /**
+             * Min Score
+             * @default 50
+             */
+            min_score: number;
+            /**
+             * Max Age Days
+             * @default 180
+             */
+            max_age_days: number;
+            /**
+             * On Demand Per User Per Day
+             * @default 10
+             */
+            on_demand_per_user_per_day: number;
+        };
+        /**
          * Grid60
          * @description Distances (km) at which the grid near a small plot can likely carry 60 MW. A proxy, not capacity.
          */
@@ -2382,6 +2408,15 @@ export interface components {
              *     }
              */
             search: components["schemas"]["SearchParams"];
+            /**
+             * @default {
+             *       "verified": false,
+             *       "min_score": 50,
+             *       "max_age_days": 180,
+             *       "on_demand_per_user_per_day": 10
+             *     }
+             */
+            funnel: components["schemas"]["Funnel"];
             /**
              * @default {
              *       "ha_min": 0.5,

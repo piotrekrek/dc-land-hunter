@@ -21,6 +21,7 @@ from dclh_pipeline.check_job import run_check_job
 from dclh_pipeline.config import SourceSpec, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.db.models import JobRow, PowiatPriorityRow, RunRow, SearchRunRow, SourceRow
+from dclh_pipeline.deepen import run_deepen
 from dclh_pipeline.discovery import discover, save_report
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.plan_refresh import refresh_plan_register
@@ -243,11 +244,17 @@ def _job_refresh_plan_register(session: Session, payload: dict[str, Any]) -> dic
     return refresh_plan_register()
 
 
+def _job_deepen(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    """Level 2 of the search funnel for stored sites (`deepen.py`); it uses sessions of its own."""
+    return run_deepen(payload)
+
+
 HANDLERS: dict[str, JobHandler] = {
     "check_parcel": run_check_job,
     "discover": _job_discover,
     "search": _job_search,
     "plan_searches": _job_plan_searches,
+    "deepen": _job_deepen,
     "import_rcn": _job_import_rcn,
     "refresh_plan_register": _job_refresh_plan_register,
 }

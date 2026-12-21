@@ -284,7 +284,7 @@ def run_search(
         rescored += score_candidates(
             kept_small, sampled_layers, cfg, parcels_as_of=parcels_as_of, kind="small"
         )
-        by_id = {s.site.site_id: s for s in rescored}
+        by_id = {s.site.site_id: replace(s, depth=2) for s in rescored}  # asked: level 2, answer or none
         scored = [by_id.get(s.site.site_id, s) for s in scored]
         scored_small = [by_id.get(s.site.site_id, s) for s in scored_small]
     report.zoning = dict(

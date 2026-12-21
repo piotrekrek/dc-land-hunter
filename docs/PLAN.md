@@ -2286,6 +2286,20 @@ Goal: the whole AOI searched in about two weeks, with soil and point zoning for 
 - Done when: job tests (qualifying set, skip when fresh, update in place, history), API and MCP tests, card test,
   and on production one night of deferred searching plus deepening with measured times and counts.
 
+### Refinements found in the code (F2 session, 21.12.2026)
+
+- "Not checked yet" is already neutral: a site without `soil_class_iii_pct` gets no penalty (`missing_upside=0`)
+  and a non-blocking "Brak danych: klasy gleb" check, and the soil weight in `profiles.py` counts 50. So F1 needs
+  no scoring change for soil; only the card wording is new. Unknown zoning already gives "Do weryfikacji".
+- `deepen` does not rebuild layers. It patches the stored features (`detail.features`): `soil_class_iii_pct`
+  and, when KIMPZP answers a plan, `zoning` (source `kimpzp`, `estimated`) plus `planning_path` =
+  `mpzp_in_force` when the site has one (what `planning_facts(mpzp_from_kimpzp=True)` does). Then it runs
+  `score_site` by today's rules and reprofiles. A site with no KIMPZP plan keeps the RU zoning.
+- `detail.depth` (1 or 2) and `detail.deepened_at` are stored in the JSON, no migration. Rows written before
+  this with a KIUG soil fact count as level 2 (the soil `as_of` is their date).
+- A search that samples inline (`inline`) stamps the sites it asked about with `depth = 2`.
+- Safety: a chunk with over half of the KIUG points unanswered is refused; two failed chunks fail the job.
+
 ### Order, sessions and risks
 
 - F0 is independent (own session). F1 and F2 change the same search and job code: one session, F2's job and

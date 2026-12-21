@@ -1,0 +1,420 @@
+"""Level 2 of the search funnel: ask KIUG (soil) and KIMPZP (zoning points) about stored sites (PLAN.md, F2).
+
+The `deepen` job takes `{"site_ids": [...]}` (sites asked for on demand) or `{"powiat": "0201"}` (the sites of
+a powiat that qualify, `qualifying_site_ids`), plus an optional `not_after` (ISO time, the end of the night
+window) and `limit`. It runs the samplers of a search (same code, same per-host throttle, both hosts at once)
+in chunks of sites, and after each chunk patches the stored features of those sites, rescores and reprofiles
+them in place (UPDATE in `site_id` order, one small transaction a chunk) and writes `site_history` for changed
+verdicts. A site is stamped `detail.depth = 2` and `detail.deepened_at`. The powiat is not searched again, so
+no area layers are loaded: only the two facts change, the rest of a site's features stay as stored.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from shapely import wkb
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from dclh_pipeline.config import load_profiles, load_scoring, load_sources
+from dclh_pipeline.db import session_scope
+from dclh_pipeline.http import PoliteClient
+from dclh_pipeline.layers import soil_sampler, zoning_sampler
+from dclh_pipeline.model.features import ZoningLayer
+from dclh_pipeline.model.sites import Site
+from dclh_pipeline.powiat_search import SEARCH_CACHE_TTL, make_room, not_after_of
+from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
+from dclh_pipeline.response_cache import ResponseCache
+from dclh_pipeline.scoring import history
+from dclh_pipeline.scoring.engine import score_site
+from dclh_pipeline.scoring.level2 import DEPTH, kimpzp_zoning, with_level2
+from dclh_pipeline.scoring.run import small_site_config, to_jsonable
+from dclh_pipeline.scoring.types import Fact
+from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
+from dclh_pipeline.search import SamplingAbortedError, SearchDeadlineError, _sample_concurrently
+from dclh_pipeline.settings import Settings, get_settings
+from dclh_pipeline.snapshots import SnapshotStore
+
+log = logging.getLogger(__name__)
+
+# Sites per sampling round: about 5 requests a site on the slower host (KIUG, 1 per second) is 4-5 minutes.
+CHUNK = 50
+MAX_CONSECUTIVE_FAILURES = 2  # chunks that fail in a row before the job gives up
+KIUG_ERROR_SHARE = 0.5  # a chunk where more of the KIUG points than this got no answer is a failure, not data
+
+
+@dataclass(frozen=True)
+class Level2Sample:
+    """What KIUG and KIMPZP answered for one chunk of sites."""
+
+    soil: dict[str, Fact[float]]
+    zoning: ZoningLayer | None
+    kiug_answers: dict[str, int] = field(default_factory=dict)
+    kimpzp_answers: dict[str, int] = field(default_factory=dict)
+    seconds: dict[str, float] = field(default_factory=dict)
+
+
+Sampler = Callable[[list[Site]], Level2Sample]
+
+
+@dataclass
+class DeepenReport:
+    requested: int = 0
+    deepened: int = 0
+    changed: int = 0  # sites whose score or a verdict moved
+    skipped_locked: int = 0  # rows another transaction held: left for the next run
+    stopped_before: str | None = None  # why the job ended early (the night window closed)
+    chunks_failed: int = 0
+    kiug_answers: dict[str, int] = field(default_factory=dict)
+    kimpzp_answers: dict[str, int] = field(default_factory=dict)
+    step_seconds: dict[str, float] = field(default_factory=dict)
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "requested": self.requested,
+            "deepened": self.deepened,
+            "changed": self.changed,
+            "skipped_locked": self.skipped_locked,
+            "remaining": self.requested - self.deepened - self.skipped_locked,
+            "stopped_before": self.stopped_before,
+            "chunks_failed": self.chunks_failed,
+            "kiug_answers": self.kiug_answers,
+            "kimpzp_answers": self.kimpzp_answers,
+            "step_seconds": {k: round(v, 1) for k, v in self.step_seconds.items()},
+        }
+
+
+def _add(into: dict[str, Any], more: dict[str, Any]) -> None:
+    for key, value in more.items():
+        into[key] = into.get(key, 0) + value
+
+
+# --- which sites -------------------------------------------
+
+_QUALIFYING = text(
+    """
+    SELECT s.site_id FROM sites s
+    WHERE NOT s.excluded
+      AND (s.kind = 'standard' OR s.grid60 = 'strong')   -- the small plots a search samples
+      AND (CAST(:powiat AS text) IS NULL OR s.powiat = :powiat)
+      AND NOT COALESCE(
+            CAST(COALESCE(s.detail ->> 'deepened_at',
+                 s.detail -> 'features' -> 'soil_class_iii_pct' ->> 'as_of') AS timestamptz) >= :fresh,
+            false)
+      AND (
+        (s.score >= :min_score
+         AND (s.verdict_built IS DISTINCT FROM 'red' OR s.verdict_container IS DISTINCT FROM 'red'
+              OR COALESCE(s.verdict_pse100, 'red') <> 'red'))
+        OR EXISTS (SELECT 1 FROM watches w WHERE w.site_id = s.site_id)
+        OR EXISTS (SELECT 1 FROM project_cards p WHERE p.site_id = s.site_id AND p.stage <> 'rejected')
+      )
+    ORDER BY s.score DESC, s.site_id
+    LIMIT :limit
+    """
+)
+
+
+def qualifying_site_ids(
+    session: Session, *, powiat: str | None = None, limit: int = 100_000, now: datetime | None = None
+) -> list[str]:
+    """Sites of the funnel's level 2, most valuable (highest score) first.
+
+    Not excluded, not red in every profile, `score >= funnel.min_score`; watched and pipeline sites whatever
+    their score. A site deepened (or sampled by a search) within `funnel.max_age_days` is skipped. A site that
+    has no level-2 facts yet is the common case: it has no `deepened_at` and no KIUG fact, so it never counts
+    as fresh.
+    """
+    funnel = load_scoring().funnel
+    fresh = (now or datetime.now(UTC)) - timedelta(days=funnel.max_age_days)
+    return list(
+        session.scalars(
+            _QUALIFYING,
+            {"powiat": powiat, "fresh": fresh, "min_score": funnel.min_score, "limit": limit},
+        )
+    )
+
+
+def fresh_site_ids(session: Session, site_ids: Sequence[str], *, now: datetime | None = None) -> set[str]:
+    """Of `site_ids`, those deepened within `funnel.max_age_days`: an on-demand request adds nothing."""
+    fresh = (now or datetime.now(UTC)) - timedelta(days=load_scoring().funnel.max_age_days)
+    return set(
+        session.scalars(
+            text(
+                """
+                SELECT site_id FROM sites WHERE site_id = ANY(:ids)
+                  AND CAST(COALESCE(detail ->> 'deepened_at',
+                                    detail -> 'features' -> 'soil_class_iii_pct' ->> 'as_of')
+                           AS timestamptz) >= :fresh
+                """
+            ),
+            {"ids": list(site_ids), "fresh": fresh},
+        )
+    )
+
+
+# --- sampling ----------------------------------------------
+
+
+@contextmanager
+def network_sampler(settings: Settings, not_after: datetime | None) -> Iterator[Sampler]:
+    """The KIMPZP and KIUG samplers of a search on one client, as one `Sampler` (both at the same time)."""
+    config, cfg = load_sources(), load_scoring()
+    store = SnapshotStore(settings.raw_dir)
+    failed = threading.Event()
+
+    def stop() -> None:
+        if failed.is_set():
+            raise SamplingAbortedError("the other sampler failed")
+        if not_after is not None and datetime.now(UTC) >= not_after:
+            raise SearchDeadlineError("KIMPZP and KIUG sampling")
+
+    cache = ResponseCache(settings.data_dir / "http-cache", SEARCH_CACHE_TTL)
+    with PoliteClient(
+        user_agent=settings.user_agent,
+        rate_limit_per_s=config.defaults.rate_limit_per_s,
+        timeout_s=config.defaults.timeout_s,
+        retries=2,
+        cache=cache,
+    ) as client:
+        sample_zoning = zoning_sampler(client, config, store, stop)
+        sample_soil = soil_sampler(client, config, store, cfg, stop)
+
+        def sample(sites: list[Site]) -> Level2Sample:
+            seconds: dict[str, float] = {}
+            failed.clear()
+            zoning, soil = _sample_concurrently(
+                lambda: sample_zoning(sites), lambda: sample_soil(sites), seconds, failed.set
+            )
+            assert zoning is not None and soil is not None
+            return Level2Sample(soil[0], zoning[0], soil[1], zoning[1], seconds)
+
+        yield sample
+
+
+def _check_health(sample: Level2Sample) -> None:
+    """Refuse a chunk whose KIUG points mostly got no answer: marking its sites would hide an outage."""
+    total = sum(sample.kiug_answers.values())
+    errors = sample.kiug_answers.get("error", 0)
+    if total and errors / total > KIUG_ERROR_SHARE:
+        raise RuntimeError(f"KIUG gave no answer for {errors} of {total} points")
+
+
+# --- writing -----------------------------------------------
+
+_LOAD_SITES = text(
+    """
+    SELECT site_id, zone_id, parcel_ids, ST_AsBinary(geom) AS geom, area_ha, compactness, estimated_mw
+    FROM sites WHERE site_id = ANY(:ids) ORDER BY site_id
+    """
+)
+_LOCK_SITES = text(
+    """
+    SELECT site_id, powiat, kind, area_ha, estimated_mw, ST_AsBinary(geom) AS geom,
+           detail -> 'features' AS features, node_km, node2_km
+    FROM sites WHERE site_id = ANY(:ids) ORDER BY site_id FOR UPDATE SKIP LOCKED
+    """
+)
+_UPDATE = text(
+    """
+    UPDATE sites SET
+        score = :score, upside_score = :upside_score, completeness = :completeness, excluded = :excluded,
+        grid_badge = :grid_badge, large_campus = :large_campus, split_suggested = :split_suggested,
+        flags = :flags, estimated_mw = COALESCE(:estimated_mw, estimated_mw),
+        detail = jsonb_set(jsonb_set(jsonb_set(jsonb_set(detail,
+                    '{score}', CAST(:score_json AS jsonb)),
+                    '{features}', CAST(:features_json AS jsonb)),
+                    '{depth}', CAST(:depth AS jsonb)),
+                    '{deepened_at}', to_jsonb(CAST(:deepened_at AS text))),
+        profiles = CAST(:profiles AS jsonb), verdict_built = :verdict_built,
+        verdict_container = :verdict_container, verdict_pse100 = :verdict_pse100
+    WHERE site_id = :site_id
+    """
+)
+
+
+def read_sites(session: Session, site_ids: Sequence[str]) -> list[Site]:
+    """The stored sites as `Site` objects, which is all the samplers need (id and geometry)."""
+    return [
+        Site(
+            r.site_id,
+            r.zone_id,
+            tuple(r.parcel_ids),
+            wkb.loads(bytes(r.geom)),
+            r.area_ha,
+            r.compactness,
+            r.estimated_mw,
+            False,
+        )
+        for r in session.execute(_LOAD_SITES, {"ids": list(site_ids)})
+    ]
+
+
+def apply_sample(
+    session: Session, sample: Level2Sample, site_ids: Sequence[str], now: datetime
+) -> tuple[int, int, int]:
+    """Patch, rescore and write the sites of one chunk. Returns (written, changed, skipped_locked).
+
+    The rows are read again here with `FOR UPDATE SKIP LOCKED` in `site_id` order, so a search that replaced
+    a site meanwhile is respected (a site whose row is gone is skipped) and two writers never wait for each
+    other. Runs inside the caller's transaction.
+    """
+    cfg, profiles, rules = load_scoring(), load_profiles(), load_scoring().pse100
+    small_cfg = small_site_config(cfg)
+    rows = session.execute(_LOCK_SITES, {"ids": list(site_ids)}).all()
+    updates: list[dict[str, Any]] = []
+    history_rows: list[dict[str, Any]] = []
+    for r in rows:
+        shape = wkb.loads(bytes(r.geom))
+        zone = None if r.kind == "small" else area_zone(cfg, shape)
+        scoring = small_cfg if r.kind == "small" else zoned_config(cfg, zone)
+        features = with_level2(
+            features_from_detail(r.features),
+            soil=sample.soil.get(r.site_id),
+            zoning=kimpzp_zoning(shape, sample.zoning),
+        )
+        sc = score_site(features, scoring)
+        stations = StationDistances(
+            rules.max_km, r.node_km is not None, r.node_km, r.node2_km, rules.min_stations
+        )
+        verdicts = profile_verdicts(
+            features, zoned_profiles(profiles, zone), penalty_flags(sc.exclusions), stations
+        )
+        estimated_mw = sc.estimated_mw if sc.estimated_mw is not None else r.estimated_mw
+        updates.append(
+            {
+                "site_id": r.site_id,
+                "score": sc.score,
+                "upside_score": sc.upside_score,
+                "completeness": sc.completeness,
+                "excluded": sc.excluded,
+                "grid_badge": sc.grid_badge.value,
+                "large_campus": sc.large_campus,
+                "split_suggested": sc.split_suggested,
+                "flags": sc.flags_pl,
+                "estimated_mw": sc.estimated_mw,
+                "score_json": json.dumps(to_jsonable(sc), ensure_ascii=False),
+                "features_json": json.dumps(to_jsonable(features), ensure_ascii=False),
+                "depth": str(DEPTH),
+                "deepened_at": now.isoformat(),
+                "profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
+                "verdict_built": verdicts["built"].category.value,
+                "verdict_container": verdicts["container"].category.value,
+                "verdict_pse100": verdicts["pse100"].category.value,
+            }
+        )
+        history_rows.append(
+            {
+                "site_id": r.site_id,
+                "powiat": r.powiat,
+                "kind": r.kind,
+                "excluded": sc.excluded,
+                "area_ha": r.area_ha,
+                "estimated_mw": estimated_mw,
+                "score": sc.score,
+                "verdict_built": updates[-1]["verdict_built"],
+                "verdict_container": updates[-1]["verdict_container"],
+            }
+        )
+    old = {
+        x.site_id: x
+        for x in session.execute(
+            text(
+                "SELECT site_id, score, verdict_built, verdict_container FROM sites WHERE site_id = ANY(:ids)"
+            ),
+            {"ids": [u["site_id"] for u in updates]},
+        )
+    }
+    changed = sum(
+        1
+        for u in updates
+        if abs(old[u["site_id"]].score - u["score"]) >= 0.05
+        or (old[u["site_id"]].verdict_built, old[u["site_id"]].verdict_container)
+        != (u["verdict_built"], u["verdict_container"])
+    )
+    history.record_changes(session, history_rows, scored_at=now)  # before the rows change
+    if updates:
+        session.execute(_UPDATE, updates)
+    return len(updates), changed, len(site_ids) - len(rows)
+
+
+# --- the job -----------------------------------------------
+
+
+def run_deepen(
+    payload: dict[str, Any], *, sampler: Sampler | None = None, settings: Settings | None = None
+) -> dict[str, Any]:
+    """Run one `deepen` job. `sampler` replaces the network samplers (tests)."""
+    not_after = not_after_of(payload)
+    with session_scope() as session:
+        if payload.get("site_ids"):
+            site_ids = [str(s) for s in payload["site_ids"]]
+        elif payload.get("powiat"):
+            site_ids = qualifying_site_ids(
+                session, powiat=str(payload["powiat"]), limit=int(payload.get("limit", 100_000))
+            )
+        else:
+            raise ValueError("deepen needs 'site_ids' or 'powiat'")
+    report = DeepenReport(requested=len(site_ids))
+    if not site_ids:
+        return report.summary()
+    if sampler is None:
+        settings = settings or get_settings()
+        if settings.contact_email.endswith(".invalid"):
+            raise ValueError("set DCLH_CONTACT_EMAIL first (it goes into the User-Agent)")
+        make_room(settings)
+        with network_sampler(settings, not_after) as network:
+            _run_chunks(site_ids, network, not_after, report)
+    else:
+        _run_chunks(site_ids, sampler, not_after, report)
+    return report.summary()
+
+
+def _run_chunks(
+    site_ids: list[str], sampler: Sampler, not_after: datetime | None, report: DeepenReport
+) -> None:
+    failures = 0
+    for start in range(0, len(site_ids), CHUNK):
+        chunk = site_ids[start : start + CHUNK]
+        if not_after is not None and datetime.now(UTC) >= not_after:
+            report.stopped_before = "the night window closed"
+            return
+        try:
+            with session_scope() as session:
+                sites = read_sites(session, chunk)
+            began = time.monotonic()
+            sample = sampler(sites)
+            _check_health(sample)
+            report.step_seconds["sampling"] = (
+                report.step_seconds.get("sampling", 0.0) + time.monotonic() - began
+            )
+            for name, sec in sample.seconds.items():
+                report.step_seconds[name] = report.step_seconds.get(name, 0.0) + sec
+        except SearchDeadlineError as exc:
+            report.stopped_before = f"the night window closed ({exc.step})"
+            return
+        except Exception as exc:
+            if isinstance(exc, OSError) and exc.errno == 28:  # ENOSPC: the host's problem, not the chunk's
+                raise
+            failures += 1
+            report.chunks_failed += 1
+            log.warning("deepen: a chunk of %s sites failed: %s", len(chunk), exc)
+            if failures >= MAX_CONSECUTIVE_FAILURES:
+                raise RuntimeError(f"deepen stopped after {failures} failed chunks: {exc}") from exc
+            continue
+        failures = 0
+        with session_scope() as session:
+            written, changed, locked = apply_sample(session, sample, chunk, datetime.now(UTC))
+        report.deepened += written
+        report.changed += changed
+        report.skipped_locked += locked
+        _add(report.kiug_answers, sample.kiug_answers)
+        _add(report.kimpzp_answers, sample.kimpzp_answers)

@@ -203,6 +203,19 @@ class SearchParams(_Model):
     soil_points_per_site: int = Field(default=5, ge=1)
 
 
+class Funnel(_Model):
+    """Stored sites that get level 2 of the search funnel (KIUG soil, KIMPZP zoning; PLAN.md F2)."""
+
+    verified: bool = False
+    # A site qualifies when it is not red in every profile and scores at least this (watched and pipeline
+    # sites and sites asked for on demand qualify whatever they score).
+    min_score: float = Field(default=50.0, ge=0, le=100)
+    max_age_days: int = Field(default=180, ge=1)  # a site deepened more recently than this is skipped
+    on_demand_per_user_per_day: int = Field(
+        default=10, ge=1
+    )  # "Sprawdź glebę i plan" clicks per user and day
+
+
 class Grid60(_Model):
     """Distances (km) at which the grid near a small plot can likely carry 60 MW. A proxy, not capacity."""
 
@@ -379,6 +392,7 @@ class ScoringConfig(_Model):
     route: Route = Route()
     prefilter: Prefilter
     search: SearchParams = SearchParams()
+    funnel: Funnel = Funnel()
     small: SmallSites = SmallSites()
     rcn: RcnParams = RcnParams()
     connection_cost: ConnectionCost

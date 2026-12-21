@@ -341,6 +341,25 @@ docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # af
 Searches pick the layer up from the saved snapshot. A site in no PRG gmina keeps the fact missing; a gmina with no
 operator gets an empty value ("none found": the register's areas are free text, so this is not "none exist").
 
+## Search funnel level 2 (`deepen` job)
+
+KIUG soil and KIMPZP zoning points for stored sites, in place, without searching the powiat again
+(PLAN.md, "Search funnel"). Qualifying sites: not excluded, not red in every profile, `score >= funnel.min_score`
+(`config/scoring.yaml`), plus watched and pipeline sites; one deepened within `funnel.max_age_days` is skipped.
+
+```bash
+docker compose -f infra/docker-compose.yml exec api dclh enqueue deepen --payload '{"powiat": "1002"}'
+docker compose -f infra/docker-compose.yml exec api dclh enqueue deepen --payload '{"site_ids": ["site-0123456789ab"]}'
+```
+
+Add `"not_after": "<ISO time>"` to stop at a time (the night window end), `"limit": N` to cap a powiat run. The
+job runs in chunks of 50 sites (about 5 minutes each) and writes each chunk in its own transaction, so a stop
+loses at most one chunk (its answers stay in the response cache). The run summary in Zadania shows `deepened`,
+`changed` (score or verdict moved), `remaining`, the KIUG/KIMPZP answer counts and `step_seconds`. A chunk
+where over half of the KIUG points got no answer is refused (an outage must not stamp sites as checked); two
+failed chunks in a row fail the job. Sites deepened get today's scoring rules (not only the soil effect).
+A re-search of a powiat keeps the soil and KIMPZP facts of a site whose `site_id` did not change.
+
 ## Existing buildings on stored sites (`backfill-buildings`)
 
 `built_up_pct` and `built_free_ha` (every BDOT10k building, any function) block a site that is already built on
