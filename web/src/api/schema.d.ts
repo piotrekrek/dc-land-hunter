@@ -2054,6 +2054,22 @@ export interface components {
             };
         };
         /**
+         * Route
+         * @description Cable route proxy (C5, `route_corridor`): a straight line to the nearest GPZ and PSE node.
+         */
+        Route: {
+            /**
+             * Corridor M
+             * @default 200
+             */
+            corridor_m: number;
+            /**
+             * Max Km
+             * @default 30
+             */
+            max_km: number;
+        };
+        /**
          * Rtb
          * @description Thresholds of the RTB workstream proposal (`rtb.py`). Distances in km, shares in percent.
          */
@@ -2287,6 +2303,13 @@ export interface components {
              *     }
              */
             proxies: components["schemas"]["Proxies"];
+            /**
+             * @default {
+             *       "corridor_m": 200,
+             *       "max_km": 30
+             *     }
+             */
+            route: components["schemas"]["Route"];
             prefilter: components["schemas"]["Prefilter"];
             /**
              * @default {

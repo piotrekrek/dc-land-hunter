@@ -50,6 +50,7 @@ INDEX_LAYER = "ms:BDOT10k_powiaty"
 DOWNLOAD_HOST = "opendata.geoportal.gov.pl"
 BUILDINGS_MEMBER_SUFFIX = "__OT_BUBD_A.xml"
 FOREST_MEMBER_SUFFIX = "__OT_PTLZ_A.xml"
+BUILT_UP_MEMBER_SUFFIX = "__OT_PTZB_A.xml"
 ROADS_MEMBER_SUFFIX = "__OT_SKDR_L.xml"
 ROAD_CLASS_FIELD = "klasaDrogi"
 INTERNAL_ROAD = "droga wewnętrzna"  # private or in-plant: not a public road
@@ -191,6 +192,29 @@ class Bdot10kConnector(Source):
         keep = (raw[FOREST_FIELD] == FOREST) & raw.geometry.notna() & ~raw.geometry.is_empty
         table = gpd.GeoDataFrame(
             {"kind": raw.loc[keep, FOREST_FIELD].astype(str).to_numpy()},
+            geometry=raw.geometry[keep].to_numpy(),
+            crs=f"EPSG:{EPSG}",
+        )
+        _check_bounds(table)
+        return table
+
+    def parse_built_up(self, snapshot: Snapshot) -> gpd.GeoDataFrame:
+        """Built-up land of the powiat (`OT_PTZB_A`: houses, blocks, industry, shops, any density) as polygons
+        in EPSG:2180. It is land cover, not building footprints: it takes the yards and gardens between
+        buildings too, which is what the cable route proxy needs. Empty when the zip has none."""
+        try:
+            member = _member(snapshot, BUILT_UP_MEMBER_SUFFIX)
+        except ValueError:
+            return gpd.GeoDataFrame({"kind": []}, geometry=[], crs=f"EPSG:{EPSG}")
+        raw = read_dataframe(
+            f"/vsizip/{snapshot.path}/{member}",
+            columns=[],
+            SWAP_COORDINATES="NO",
+            on_invalid="ignore",
+        )
+        keep = raw.geometry.notna() & ~raw.geometry.is_empty
+        table = gpd.GeoDataFrame(
+            {"kind": ["built_up"] * int(keep.sum())},
             geometry=raw.geometry[keep].to_numpy(),
             crs=f"EPSG:{EPSG}",
         )

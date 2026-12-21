@@ -49,6 +49,7 @@ def fake_connector(
     forest: Any = None,
     roads: Any = None,
     every_building: Any = None,
+    built_up: Any = None,
 ) -> type:
     class Connector:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -67,6 +68,9 @@ def fake_connector(
 
         def parse_roads(self, snapshot: object) -> Any:
             return roads if roads is not None else frame([])
+
+        def parse_built_up(self, snapshot: object) -> Any:
+            return built_up if built_up is not None else frame([])
 
         def parse_all_buildings(self, snapshot: object) -> Any:
             return every_building if every_building is not None else parsed
@@ -88,8 +92,11 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         [LineString([(4_000, 4_500), (4_800, 4_500)]), LineString([(9_000, 9_000), (9_500, 9_000)])]
     )
     halls = frame([box(4_600, 4_600, 4_700, 4_700), box(9_100, 9_100, 9_200, 9_200)])
+    zones = frame([box(4_000, 4_000, 5_000, 5_000)])
     monkeypatch.setattr(
-        layers, "Bdot10kConnector", fake_connector(houses, forest=trees, roads=roads, every_building=halls)
+        layers,
+        "Bdot10kConnector",
+        fake_connector(houses, forest=trees, roads=roads, every_building=halls, built_up=zones),
     )
     monkeypatch.setattr(layers, "ru_zoning_layers", lambda *a, **k: ((), None))
     return monkeypatch
@@ -117,6 +124,7 @@ def test_every_step_is_reported_in_order_with_its_result(patched: pytest.MonkeyP
     assert all(e[2] for e in recorder.events if e[0] == "finish")
     assert set(recorder.results["flood"]) == {"flood_10_or_1", "flood_0_2"}
     assert area.flood is not None and area.housing is not None and area.forest is not None
+    assert area.built_up is not None and len(area.built_up.index) == 1
     assert area.buildings is not None and area.buildings.source_id == "bdot10k"
 
 
