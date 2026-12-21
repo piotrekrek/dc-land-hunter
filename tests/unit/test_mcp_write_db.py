@@ -158,3 +158,57 @@ async def test_the_owner_note_never_leaks_through_a_write_tool(mcp: FastMCP) -> 
         await call(mcp, "check_parcel", parcel_id=ID),
     ]
     assert NOTE not in json.dumps(results)
+
+
+async def test_deepen_site_queues_one_job_and_the_card_shows_its_state(mcp: FastMCP) -> None:
+    site_id = await first_site_id(mcp)
+    card = await call(mcp, "get_site", site_id=site_id)
+    assert card["level2"] == {"depth": 1, "deepened_at": None, "job_id": None, "job_status": None}
+
+    first = await call(mcp, "deepen_site", site_id=site_id)
+    again = await call(mcp, "deepen_site", site_id=site_id)  # a job is already waiting: the same one
+    assert first["job_status"] == again["job_status"] == "pending" and first["job_id"] == again["job_id"]
+    with session_scope() as session:
+        jobs = session.execute(
+            text("SELECT kind, payload, requested_by FROM jobs WHERE kind = 'deepen'")
+        ).all()
+    assert [(j.kind, j.payload, j.requested_by) for j in jobs] == [("deepen", {"site_ids": [site_id]}, EMAIL)]
+    assert (await call(mcp, "get_site", site_id=site_id))["level2"]["job_status"] == "pending"
+
+
+async def test_deepen_site_refuses_a_recently_checked_site_and_an_unknown_one(mcp: FastMCP) -> None:
+    site_id = await first_site_id(mcp)
+    with session_scope() as session:
+        session.execute(
+            text(
+                "UPDATE sites SET detail = detail || jsonb_build_object('depth', 2, 'deepened_at', CAST(:d AS text)) "
+                "WHERE site_id = :s"
+            ),
+            {"s": site_id, "d": datetime.now(UTC).isoformat()},
+        )
+    assert (await call(mcp, "get_site", site_id=site_id))["level2"]["depth"] == 2
+    with pytest.raises(ToolError, match="niedawno"):
+        await call(mcp, "deepen_site", site_id=site_id)
+    with pytest.raises(ToolError, match=r"Nie ma takiej lokalizacji\."):
+        await call(mcp, "deepen_site", site_id="nope")
+
+
+async def test_deepen_site_has_a_daily_limit_per_user(mcp: FastMCP, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dclh_pipeline import config
+
+    cfg = config.load_scoring()
+    monkeypatch.setattr(
+        "dclh_api.routers.sites.load_scoring",
+        lambda: cfg.model_copy(
+            update={"funnel": cfg.funnel.model_copy(update={"on_demand_per_user_per_day": 1})}
+        ),
+    )
+    ids = [row for row in await _site_ids(mcp)][:2]
+    await call(mcp, "deepen_site", site_id=ids[0])
+    with pytest.raises(ToolError, match="limit"):
+        await call(mcp, "deepen_site", site_id=ids[1])
+
+
+async def _site_ids(mcp: FastMCP) -> list[str]:
+    rows = await call(mcp, "search_sites", min_mw=0)
+    return [r["site_id"] for r in rows["sites"]]

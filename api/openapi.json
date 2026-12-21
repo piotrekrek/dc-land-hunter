@@ -978,6 +978,49 @@
         }
       }
     },
+    "/api/sites/{site_id}/deepen": {
+      "post": {
+        "tags": [
+          "sites"
+        ],
+        "summary": "Deepen Site",
+        "description": "\"Sprawdź glebę i plan\": queue level 2 (KIUG soil and KIMPZP point zoning) for this site.\n\nA few requests, so any signed-in user may ask, at most `funnel.on_demand_per_user_per_day` a UTC day.\nIdempotent while a job of this site is pending or running (it returns that job); refused for a site that\nwas checked within `funnel.max_age_days`.",
+        "operationId": "deepen_site_api_sites__site_id__deepen_post",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Site Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Level2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sites/{site_id}/orthophoto": {
       "get": {
         "tags": [
@@ -2920,6 +2963,12 @@
               "recorded": false
             }
           },
+          "level2": {
+            "$ref": "#/components/schemas/Level2Out",
+            "default": {
+              "depth": 1
+            }
+          },
           "feedback_open": {
             "type": "integer",
             "title": "Feedback Open",
@@ -4368,6 +4417,62 @@
           "expansion_ha_bonus_per_10ha"
         ],
         "title": "LandParams"
+      },
+      "Level2Out": {
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Depth",
+            "default": 1
+          },
+          "deepened_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deepened At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "running",
+                  "done",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Status"
+          }
+        },
+        "type": "object",
+        "title": "Level2Out",
+        "description": "Search funnel level 2 of a site: have KIUG (soil) and KIMPZP (point zoning) been asked? (PLAN.md F2)"
       },
       "LoginIn": {
         "properties": {
@@ -6833,6 +6938,12 @@
             "default": {
               "level": "rumour",
               "recorded": false
+            }
+          },
+          "level2": {
+            "$ref": "#/components/schemas/Level2Out",
+            "default": {
+              "depth": 1
             }
           },
           "feedback_open": {

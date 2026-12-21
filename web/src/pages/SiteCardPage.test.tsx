@@ -83,6 +83,7 @@ const detail: SiteDetail = {
   map: { origin_2180: [640000, 490000], bbox_m: [-100, -100, 100, 100], parcel: [[[-50, -40], [50, -40], [50, 40], [-50, 40]]] },
   watched: false,
   power_evidence: { level: "rumour", recorded: false },
+  level2: { depth: 2, deepened_at: "2026-12-21T09:00:00+00:00" },
   feedback_open: 0,
 };
 
@@ -103,6 +104,32 @@ describe("SiteCardPage", () => {
     renderCard("/lokalizacje/site-a");
     expect(await screen.findByText("Zgłoszono: teren zabudowany")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zgłoś błąd" })).toBeInTheDocument();
+  });
+
+  it("says soil and plan are not checked yet, and asks for them on demand", async () => {
+    const fetchSpy = mockFetch({
+      "/api/sites/site-a": { ...detail, level2: { depth: 1 } },
+      "/api/sites/site-a/deepen": { depth: 1, job_id: 7, job_status: "pending" },
+    });
+    renderCard("/lokalizacje/site-a");
+    const box = await screen.findByTestId("level2");
+    expect(box).toHaveTextContent("Gleba i plan: nie sprawdzono (poziom 2)");
+    await userEvent.click(within(box).getByRole("button", { name: "Sprawdź glebę i plan" }));
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([req]) => (req as Request).method === "POST")).toBe(true),
+    );
+  });
+
+  it("shows a running check and the date of a finished one", async () => {
+    mockFetch({ "/api/sites/site-a": { ...detail, level2: { depth: 1, job_id: 7, job_status: "running" } } });
+    const { unmount } = renderCard("/lokalizacje/site-a");
+    expect(await screen.findByText("Trwa sprawdzanie…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sprawdź glebę i plan" })).toBeDisabled();
+    unmount();
+    mockFetch({ "/api/sites/site-a": { ...detail, level2: { depth: 2, deepened_at: "2026-12-21T09:00:00+00:00" } } });
+    renderCard("/lokalizacje/site-a");
+    expect(await screen.findByText(/Sprawdzono glebę \(KIUG\).*21\.12\.2026/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sprawdź glebę i plan" })).not.toBeInTheDocument();
   });
 
   it("shows no warning badge when nothing is reported", async () => {

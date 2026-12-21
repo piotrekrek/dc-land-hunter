@@ -214,6 +214,15 @@ class PowerEvidenceBody(BaseModel):
         return self
 
 
+class Level2Out(BaseModel):
+    """Search funnel level 2 of a site: have KIUG (soil) and KIMPZP (point zoning) been asked? (PLAN.md F2)"""
+
+    depth: Literal[1, 2] = 1  # 1: "nie sprawdzono" (soil and point zoning), 2: checked
+    deepened_at: datetime | None = None
+    job_id: int | None = None  # the latest on-demand `deepen` job of this site, if any
+    job_status: Literal["pending", "running", "done", "failed"] | None = None
+
+
 class SiteDetail(SiteSummary):
     parcel_ids: list[str]
     scored_at: datetime
@@ -229,6 +238,7 @@ class SiteDetail(SiteSummary):
     stage: ProjectStage | None = None
     project_note: str | None = None
     power_evidence: PowerEvidenceOut = PowerEvidenceOut()
+    level2: Level2Out = Level2Out()
     # Open ("new") problem reports and the most frequent reason among them, for the card's warning badge.
     feedback_open: int = 0
     feedback_top_reason: FeedbackReason | None = None

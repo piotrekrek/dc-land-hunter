@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -25,6 +26,7 @@ from dclh_api.schemas import (
     FeedbackBody,
     FeedbackOut,
     GridBadgeLabel,
+    Level2Out,
     PowerEvidenceBody,
     PowerEvidenceOut,
     ProjectBody,
@@ -41,8 +43,11 @@ from dclh_pipeline.check_job import build_client
 from dclh_pipeline.check_sheet import build_sheet
 from dclh_pipeline.config import load_scoring
 from dclh_pipeline.db.models import UserRow
+from dclh_pipeline.deepen import fresh_site_ids
+from dclh_pipeline.jobs import enqueue
 from dclh_pipeline.orthophoto import OrthophotoUnavailable, fetch_orthophoto, request_for_sheet
 from dclh_pipeline.scoring.engine import project_capacity
+from dclh_pipeline.scoring.level2 import depth_of
 from dclh_pipeline.settings import get_settings
 
 router = APIRouter(tags=["sites"], dependencies=[Depends(current_user)])
@@ -346,6 +351,7 @@ def get_site(
             .first()
         )
         detail.power_evidence = load_power_evidence(session, site_id)
+        detail.level2 = _with_job(detail.level2, session, site_id)
         detail.feedback_open, detail.feedback_top_reason = open_summary(session, site_id)  # type: ignore[assignment]
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
@@ -603,6 +609,71 @@ def _site_row(session: Session, site_id: str) -> RowMapping | None:
     return row
 
 
+def _level2(detail: Mapping[str, Any]) -> Level2Out:
+    depth, deepened_at = depth_of(dict(detail))
+    return Level2Out(depth=2 if depth >= 2 else 1, deepened_at=deepened_at)
+
+
+_DEEPEN_JOB = text(
+    """
+    SELECT id, status FROM jobs
+    WHERE kind = 'deepen' AND payload -> 'site_ids' @> to_jsonb(CAST(:s AS text))
+    ORDER BY id DESC LIMIT 1
+    """
+)
+
+
+def _with_job(level2: Level2Out, session: Session, site_id: str) -> Level2Out:
+    job = session.execute(_DEEPEN_JOB, {"s": site_id}).first()
+    if job is None:
+        return level2
+    return level2.model_copy(update={"job_id": job.id, "job_status": job.status})
+
+
+@router.post("/sites/{site_id}/deepen", response_model=Level2Out)
+def deepen_site(
+    site_id: str,
+    session: Annotated[Session, Depends(db_session)],
+    user: Annotated[UserRow, Depends(current_user)],
+) -> Level2Out:
+    """ "Sprawdź glebę i plan": queue level 2 (KIUG soil and KIMPZP point zoning) for this site.
+
+    A few requests, so any signed-in user may ask, at most `funnel.on_demand_per_user_per_day` a UTC day.
+    Idempotent while a job of this site is pending or running (it returns that job); refused for a site that
+    was checked within `funnel.max_age_days`.
+    """
+    row = _site_row(session, site_id)
+    if row is None:
+        raise HTTPException(404, "Nie ma takiej lokalizacji.")
+    level2 = _level2(row["detail"])
+    try:
+        # One request at a time, so a double click cannot queue two jobs.
+        session.execute(text("SELECT pg_advisory_xact_lock(hashtext('dclh_deepen'))"))
+        level2 = _with_job(level2, session, site_id)
+        if level2.job_status in ("pending", "running"):
+            return level2
+        if site_id in fresh_site_ids(session, [site_id]):
+            raise HTTPException(409, "Gleba i plan tej lokalizacji były sprawdzone niedawno.")
+        cap = load_scoring().funnel.on_demand_per_user_per_day
+        day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        used = session.execute(
+            text(
+                "SELECT count(*) FROM jobs WHERE kind = 'deepen' AND requested_by = :u AND created_at >= :d"
+            ),
+            {"u": user.email, "d": day_start},
+        ).scalar_one()
+        if used >= cap:
+            raise HTTPException(
+                429,
+                f"Dzienny limit sprawdzeń gleby i planu ({cap} na osobę) został wykorzystany. Spróbuj jutro.",
+            )
+        job = enqueue(session, "deepen", {"site_ids": [site_id]}, requested_by=user.email)
+        session.commit()
+    except SQLAlchemyError as exc:
+        raise _unavailable() from exc
+    return level2.model_copy(update={"job_id": job.id, "job_status": "pending"})
+
+
 def _site_detail(row: RowMapping) -> SiteDetail:
     detail = row["detail"]
     score = detail["score"]
@@ -617,6 +688,7 @@ def _site_detail(row: RowMapping) -> SiteDetail:
         geometry=json.loads(row["geojson"]),
         map=SiteMapOut(**build_sheet(wkb.loads(row["geom"], hex=True), [], margin_m=MAP_MARGIN_M)),
         profiles=row.get("profiles"),
+        level2=_level2(detail),
     )
 
 

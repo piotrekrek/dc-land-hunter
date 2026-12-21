@@ -300,6 +300,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/{site_id}/deepen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deepen Site
+         * @description "Sprawdź glebę i plan": queue level 2 (KIUG soil and KIMPZP point zoning) for this site.
+         *
+         *     A few requests, so any signed-in user may ask, at most `funnel.on_demand_per_user_per_day` a UTC day.
+         *     Idempotent while a job of this site is pending or running (it returns that job); refused for a site that
+         *     was checked within `funnel.max_age_days`.
+         */
+        post: operations["deepen_site_api_sites__site_id__deepen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}/orthophoto": {
         parameters: {
             query?: never;
@@ -989,6 +1013,12 @@ export interface components {
              */
             power_evidence: components["schemas"]["PowerEvidenceOut"];
             /**
+             * @default {
+             *       "depth": 1
+             *     }
+             */
+            level2: components["schemas"]["Level2Out"];
+            /**
              * Feedback Open
              * @default 0
              */
@@ -1601,6 +1631,24 @@ export interface components {
             parcels_zero: number;
             /** Expansion Ha Bonus Per 10Ha */
             expansion_ha_bonus_per_10ha: number;
+        };
+        /**
+         * Level2Out
+         * @description Search funnel level 2 of a site: have KIUG (soil) and KIMPZP (point zoning) been asked? (PLAN.md F2)
+         */
+        Level2Out: {
+            /**
+             * Depth
+             * @default 1
+             * @enum {integer}
+             */
+            depth: 1 | 2;
+            /** Deepened At */
+            deepened_at?: string | null;
+            /** Job Id */
+            job_id?: number | null;
+            /** Job Status */
+            job_status?: ("pending" | "running" | "done" | "failed") | null;
         };
         /** LoginIn */
         LoginIn: {
@@ -2663,6 +2711,12 @@ export interface components {
              */
             power_evidence: components["schemas"]["PowerEvidenceOut"];
             /**
+             * @default {
+             *       "depth": 1
+             *     }
+             */
+            level2: components["schemas"]["Level2Out"];
+            /**
              * Feedback Open
              * @default 0
              */
@@ -3723,6 +3777,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deepen_site_api_sites__site_id__deepen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Level2Out"];
                 };
             };
             /** @description Validation Error */
