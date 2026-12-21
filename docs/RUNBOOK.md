@@ -273,6 +273,16 @@ after every batch, as for `rescore-all`. A distance stays missing when the neare
 border (the GDOŚ layers stop there); about one site in six has no national park distance for that reason. A site with
 all four missing keeps no keys (about 1,000 of 282k), so the card hides the section.
 
+## PSE station information (`backfill-station-res`, `import-manual pse_station_notes`)
+
+Wind and PV MW near each PSE node (from the latest `osm_power` snapshot) and the owner's station notes; informational.
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm api dclh backfill-station-res           # dry run: top stations
+docker compose -f infra/docker-compose.yml run --rm api dclh backfill-station-res --write   # after each OSM refresh
+docker compose -f infra/docker-compose.yml run --rm api dclh import-manual pse_station_notes data/manual/pse_stations_notes.csv
+```
+
 ## Context facts on stored sites (`backfill-rail`)
 
 `dist_rail_km`, the distance to the nearest railway line in use (TAK 1.24, OSM `railway=rail` without `service=*`

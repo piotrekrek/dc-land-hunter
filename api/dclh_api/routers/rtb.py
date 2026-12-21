@@ -29,7 +29,7 @@ from dclh_api.routers.sites import _site_detail, _site_row, _unavailable, load_n
 from dclh_api.schemas import Confidence, PowerEvidenceOut, SitePrices, SiteSummary
 from dclh_api.security import current_user
 from dclh_pipeline.check_sheet import build_sheet, sheet_bounds
-from dclh_pipeline.config import ConnectionCost, load_scoring
+from dclh_pipeline.config import ConnectionCost, ScoringConfig, load_scoring
 from dclh_pipeline.rtb import PowerEvidence, propose_rag
 from dclh_pipeline.rtb_facts import facts_table, red_flags
 from dclh_pipeline.scoring.zones import area_zone, zoned_config
@@ -196,6 +196,26 @@ def _grid_layers(session: Session, parcel: BaseGeometry) -> list[tuple[str, str,
     ]
 
 
+def choczewo_distance_km(session: Session, site_id: str, cfg: ScoringConfig) -> float | None:
+    """Distance (km) to the Choczewo 400 kV station for a site of the configured voivodeship within
+    `rtb.choczewo_km` of it, else None (also when the station is not in the loaded grid). B5.3."""
+    rtb = cfg.rtb
+    row = session.execute(
+        text(
+            "SELECT ST_Distance(s.geom, n.geom) / 1000.0 FROM sites s, substations n "
+            "WHERE s.site_id = :site_id AND n.osm_id = :station AND left(s.powiat, 2) = :teryt "
+            "AND ST_DWithin(s.geom, n.geom, :max_m)"
+        ),
+        {
+            "site_id": site_id,
+            "station": rtb.choczewo_station_osm_id,
+            "teryt": rtb.choczewo_voivodeship_teryt,
+            "max_m": rtb.choczewo_km * 1000.0,
+        },
+    ).scalar()
+    return None if row is None else float(row)
+
+
 @router.get("/sites/{site_id}/rtb", response_model=RtbExport)
 def get_rtb(site_id: str, session: Annotated[Session, Depends(db_session)]) -> RtbExport:
     row = _site_row(session, site_id)
@@ -215,6 +235,7 @@ def get_rtb(site_id: str, session: Annotated[Session, Depends(db_session)]) -> R
         cfg = zoned_config(cfg, area_zone(cfg, parcel))
         layers = _grid_layers(session, parcel)
         prices = site_prices(session, site_id)
+        choczewo_km = choczewo_distance_km(session, site_id, cfg)
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
     evidence = PowerEvidence(
@@ -232,7 +253,8 @@ def get_rtb(site_id: str, session: Annotated[Session, Depends(db_session)]) -> R
         power_evidence=evidence_out,
         status_note_pl=STATUS_NOTE_PL,
         workstreams=[
-            RtbWorkstream(**asdict(w)) for w in propose_rag(detail, evidence, cfg, node2_km=node2_km)
+            RtbWorkstream(**asdict(w))
+            for w in propose_rag(detail, evidence, cfg, node2_km=node2_km, choczewo_km=choczewo_km)
         ],
         red_flags=[RtbRedFlag(**asdict(f)) for f in red_flags(detail)],
         connection_cost=_cost(cfg.connection_cost, site.project_mw),

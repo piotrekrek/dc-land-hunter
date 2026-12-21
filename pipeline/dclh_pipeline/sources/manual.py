@@ -11,6 +11,12 @@ DSO capacity (`enea`, `energa`, `tauron`), one DSO per file, columns:
     `published_mw` may be blank (not published); `as_of` is the date the DSO published the value
     (YYYY-MM-DD).
 
+PSE station notes (`pse_station_notes`, PLAN.md R4), columns:
+    osm_id, name, modernised_year, sections, note, date, source
+    `osm_id` is 123, n123 or w123 as in OpenStreetMap (the PSE 220/400 kV station); the rest may be blank,
+    and a row without `osm_id` is a template row and is skipped. `date` is YYYY-MM-DD. The notes show on the
+    station's row and map popup; `data/manual/pse_stations_notes.csv` is the template.
+
 PSE point lists (`pse_closed`, `pse_odb`, `pse_avail`), columns:
     name, as_of, and either x_2180 + y_2180 (metres, EPSG:2180) or lat + lon (WGS84)
     `pse_closed` and `pse_odb` also take PSE's own XLSX as published (`sources/pse.py`). Those lists have no
@@ -307,6 +313,51 @@ MANUAL_POINTS: dict[str, type[ManualPointsSource]] = {
     "pse_odb": PseOdbPoints,
     "pse_avail": PseAvailPoints,
 }
+
+
+NOTES_COLUMNS = ("osm_id", "name", "modernised_year", "sections", "note", "date", "source")
+
+
+class ManualStationNotes(ManualFileSource):
+    """The owner's hand notes on PSE stations (modernisation year, sections, remarks). Informational."""
+
+    id = "pse_station_notes"
+
+    def parse(self, snapshot: Snapshot) -> pd.DataFrame:
+        raw = read_table(snapshot.path, comment="#")
+        _require(raw, NOTES_COLUMNS, "pse_station_notes file")
+        rows: list[dict[str, object]] = []
+        seen: set[int] = set()
+        for i, rec in enumerate(raw.to_dict("records")):
+            if not str(rec["osm_id"]):
+                continue  # blank template row
+            try:
+                osm_id = parse_osm_ref(str(rec["osm_id"]))
+            except ValueError as exc:
+                raise _row_error(
+                    i, f"osm_id {rec['osm_id']!r} is not an OSM reference (123, n123, w123)"
+                ) from exc
+            if osm_id in seen:
+                raise _row_error(i, f"station {rec['osm_id']!r} is listed twice")
+            seen.add(osm_id)
+            year_text, day_text = str(rec["modernised_year"]), str(rec["date"])
+            year: int | None = None
+            if year_text:
+                if not year_text.isdigit() or not 1900 <= int(year_text) <= 2100:
+                    raise _row_error(i, f"modernised_year {year_text!r} is not a year (1900-2100)")
+                year = int(year_text)
+            rows.append(
+                {
+                    "osm_id": osm_id,
+                    "name": str(rec["name"]) or None,
+                    "modernised_year": year,
+                    "sections": str(rec["sections"]) or None,
+                    "note": str(rec["note"]) or None,
+                    "date": _parse_date(day_text, i).date() if day_text else None,
+                    "source": str(rec["source"]) or None,
+                }
+            )
+        return pd.DataFrame(rows, columns=list(NOTES_COLUMNS)).astype({"modernised_year": "object"})
 
 
 def load_gpz_mapping(path: Path) -> dict[str, dict[str, int]]:

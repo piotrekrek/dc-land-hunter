@@ -51,3 +51,24 @@ export function ruleLines(rules: Omit<Pse100Rules, "years_to_power"> & { years_t
     `Kolejność stacji: ${rules.ranking.map((k) => RANKING_LABEL[k]).join(", potem ")}.`,
   ];
 }
+
+/** Wind and PV capacity near a station (OSM, an estimate; informational, never a ranking key). */
+export function resLine(res: { wind_mw: number; solar_mw: number; radius_km: number }): string {
+  return `OZE w promieniu ${formatKm(res.radius_km)} (OSM, szacunek): wiatr ${formatMW(res.wind_mw)}, PV ${formatMW(res.solar_mw)}`;
+}
+
+/** The owner's hand note on a station: modernisation year, sections and remark, as one line. */
+export function noteLine(notes: {
+  modernised_year: number | null;
+  sections: string | null;
+  note: string | null;
+  date: string | null;
+}): string {
+  return [
+    notes.modernised_year != null ? `modernizacja ${notes.modernised_year}` : null,
+    notes.sections ? `sekcje: ${notes.sections}` : null,
+    notes.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

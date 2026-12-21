@@ -3,7 +3,7 @@
  * `tiles.lines`), so no API call is needed. Names and operators are free text from OpenStreetMap: the popup is
  * built with DOM nodes and `textContent`, never with an HTML string.
  */
-import { formatNumber } from "@/lib/format";
+import { formatKm, formatMW, formatNumber } from "@/lib/format";
 
 /** Mirrors `WAY_ID_OFFSET` in the pipeline: ways are stored with this added to their OSM id. */
 const WAY_ID_OFFSET = 1_000_000_000_000;
@@ -154,6 +154,17 @@ export function stationPopup(props: TileProps, lng: number, lat: number): PopupM
   const stationClass = stationClassRow(props);
   if (stationClass) rows.push(stationClass);
   rows.push(confidenceRow(props));
+  const wind = Number(props.res_wind_mw);
+  const solar = Number(props.res_solar_mw);
+  const resKm = Number(props.res_km);
+  if (cls === "NODE_220_400" && props.res_wind_mw != null && Number.isFinite(wind) && Number.isFinite(solar)) {
+    rows.push({
+      label: "OZE w pobliżu",
+      value: `wiatr ${formatMW(wind)}, PV ${formatMW(solar)} w promieniu ${formatKm(resKm)} (OSM, szacunek)`,
+    });
+  }
+  const note = text(props.station_note);
+  if (cls === "NODE_220_400" && note) rows.push({ label: "Notatka", value: note });
   rows.push({
     label: "Położenie",
     value: "wg OpenStreetMap, nie pomiar geodezyjny",

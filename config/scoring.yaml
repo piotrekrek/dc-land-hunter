@@ -214,6 +214,10 @@ rtb:
   forest_yellow_pct: 10         # environment: more forest than this is yellow (the hard filter excludes above 30%)
   soil_iii_yellow_pct: 30
   residential_yellow_m: 400   # TAK Partners: 150-400 m is conditional (noise screens); was 300
+  # B5.3: power note for sites of this voivodeship (TERYT) near the Choczewo 400 kV station (OSM way 1119590976 + 10^12).
+  choczewo_station_osm_id: 1001119590976
+  choczewo_voivodeship_teryt: "22"
+  choczewo_km: 60
 
 # "PSE 100+" beta view (/stacje, PLAN.md E1-E4): the rules of Aleksander's instruction of 16.12.2026, which waits for
 # Przemysław Pidek's acceptance. Shown on the page; change them here when the final text arrives. Not scoring.
@@ -232,3 +236,9 @@ pse100:
   station_classes: [operator_gpz]   # customer and generator switchyards are not PSE stations
   best_sites: 5
   ranking: [two_station_ha, qualifying_ha, best_score]
+
+# Information on PSE station rows (/stacje, MCP top_stations, map popup), from the OSM RES layer; never a rule or a
+# ranking key (PLAN.md R4). `dclh backfill-station-res --write` stores it after each OSM refresh.
+stations:
+  verified: false
+  res_km: 30                    # wind and PV MW within this distance of a 220/400 kV node

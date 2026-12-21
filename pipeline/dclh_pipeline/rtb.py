@@ -264,6 +264,17 @@ def _pv_farm(f: _Builder) -> None:
     )
 
 
+def _choczewo(f: _Builder, km: float | None) -> None:
+    """B5.3: a site of Pomorskie near the new Choczewo 400 kV station; a note only, never a status."""
+    if km is None:
+        return
+    text = (
+        f"Rejon Choczewa: nowa stacja 400 kV PSE ({_n(km, 0)} km od lokalizacji), kolejka odbiorców w ODB; "
+        "szacunek z OSM, do weryfikacji w PSE."
+    )
+    f.say_from(None, text, "osm_power")
+
+
 _CROSSINGS_PL = (
     ("rail", "linię kolejową"),
     ("motorway", "autostradę"),
@@ -404,12 +415,13 @@ def _power(
     spare_ha: float | None,
     today: date,
     node2_km: float | None = None,
+    choczewo_km: float | None = None,
 ) -> Workstream:
     _grid_distances(f, cfg)
     _tier_backup(f, node2_km)
     _pv_farm(f)
+    _choczewo(f, choczewo_km)
     _route_corridor(f)
-
     _osd_private(f)
     _second_phase(f, cfg, project_mw, spare_ha)
     label = EVIDENCE_LABEL_PL.get(evidence.level, evidence.level)
@@ -538,8 +550,12 @@ def propose_rag(
     *,
     today: date | None = None,
     node2_km: float | None = None,
+    choczewo_km: float | None = None,
 ) -> list[Workstream]:
-    """Six workstreams with a proposed status and reasons, from a site's `detail` JSON."""
+    """Six workstreams with a proposed status and reasons, from a site's `detail` JSON.
+
+    `choczewo_km` is the distance to the Choczewo 400 kV station when the site lies in the configured
+    voivodeship within `rtb.choczewo_km` of it (the caller checks, see `choczewo_distance_km`), else None."""
     if evidence.level not in EVIDENCE_LEVELS:
         raise ValueError(f"unknown power evidence level: {evidence.level!r}")
     score = detail.get("score") or {}
@@ -562,6 +578,7 @@ def propose_rag(
             float(spare_ha) if spare_ha is not None else None,
             day,
             node2_km,
+            choczewo_km,
         ),
         _planning(new()),
         _environment(new(), cfg, exclusions),

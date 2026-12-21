@@ -2109,6 +2109,21 @@ export interface components {
              * @default 400
              */
             residential_yellow_m: number;
+            /**
+             * Choczewo Station Osm Id
+             * @default 1001119590976
+             */
+            choczewo_station_osm_id: number;
+            /**
+             * Choczewo Voivodeship Teryt
+             * @default 22
+             */
+            choczewo_voivodeship_teryt: string;
+            /**
+             * Choczewo Km
+             * @default 60
+             */
+            choczewo_km: number;
         };
         /** RtbConnectionCost */
         RtbConnectionCost: {
@@ -2369,7 +2384,10 @@ export interface components {
              *       "parcels_yellow_over": 10,
              *       "forest_yellow_pct": 10,
              *       "soil_iii_yellow_pct": 30,
-             *       "residential_yellow_m": 400
+             *       "residential_yellow_m": 400,
+             *       "choczewo_station_osm_id": 1001119590976,
+             *       "choczewo_voivodeship_teryt": "22",
+             *       "choczewo_km": 60
              *     }
              */
             rtb: components["schemas"]["Rtb"];
@@ -2400,6 +2418,13 @@ export interface components {
              *     }
              */
             pse100: components["schemas"]["Pse100"];
+            /**
+             * @default {
+             *       "verified": false,
+             *       "res_km": 30
+             *     }
+             */
+            stations: components["schemas"]["Stations"];
             /**
              * Area Zones
              * @default []
@@ -2747,6 +2772,46 @@ export interface components {
             /** Unknown Share */
             unknown_share: number;
         };
+        /**
+         * StationNote
+         * @description The owner's hand note on a station (`data/manual/pse_stations_notes.csv`).
+         */
+        StationNote: {
+            /** Modernised Year */
+            modernised_year: number | null;
+            /** Sections */
+            sections: string | null;
+            /** Note */
+            note: string | null;
+            /** Date */
+            date: string | null;
+            /** Source */
+            source: string | null;
+        };
+        /**
+         * StationRes
+         * @description Wind and PV MW within `radius_km` of the station, from OSM (an estimate, information only).
+         */
+        StationRes: {
+            /** Wind Mw */
+            wind_mw: number;
+            /** Solar Mw */
+            solar_mw: number;
+            /** Wind Objects */
+            wind_objects: number;
+            /** Solar Objects */
+            solar_objects: number;
+            /** Radius Km */
+            radius_km: number;
+            /** Source Id */
+            source_id: string;
+            /** As Of */
+            as_of: string | null;
+            /** Confidence */
+            confidence: string;
+            /** Verified */
+            verified: boolean;
+        };
         /** StationRow */
         StationRow: {
             /** Station Id */
@@ -2769,6 +2834,8 @@ export interface components {
             lines_confidence: string;
             /** Capacity Note */
             capacity_note: string;
+            res: components["schemas"]["StationRes"] | null;
+            notes: components["schemas"]["StationNote"] | null;
             /** Sites */
             sites: number;
             verdicts: components["schemas"]["Verdicts"];
@@ -2824,6 +2891,22 @@ export interface components {
             total: number;
             /** Items */
             items: components["schemas"]["StationSite"][];
+        };
+        /**
+         * Stations
+         * @description Information on PSE station rows (`/stacje`, MCP, map popup); never a rule or a ranking key.
+         */
+        Stations: {
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+            /**
+             * Res Km
+             * @default 30
+             */
+            res_km: number;
         };
         /** StationsPage */
         StationsPage: {

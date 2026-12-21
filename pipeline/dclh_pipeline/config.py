@@ -331,6 +331,18 @@ class Rtb(_Model):
     forest_yellow_pct: float = Field(default=10.0, ge=0, le=100)  # environment: forest above this is yellow
     soil_iii_yellow_pct: float = Field(default=30.0, ge=0, le=100)  # environment: soil class III above this
     residential_yellow_m: float = Field(default=400.0, ge=0)  # environment: housing closer than this
+    # B5.3: sites of this voivodeship within `choczewo_km` of the Choczewo 400 kV station (OSM way 1119590976,
+    # key = way id + WAY_ID_OFFSET as in `substations`) get a power note. Informational only.
+    choczewo_station_osm_id: int = 1_001_119_590_976
+    choczewo_voivodeship_teryt: str = "22"  # Pomorskie
+    choczewo_km: float = Field(default=60.0, gt=0)
+
+
+class Stations(_Model):
+    """Information on PSE station rows (`/stacje`, MCP, map popup); never a rule or a ranking key."""
+
+    verified: bool = False
+    res_km: float = Field(default=30.0, gt=0)  # wind and PV capacity within this distance of a PSE node
 
 
 class ScoringConfig(_Model):
@@ -353,6 +365,7 @@ class ScoringConfig(_Model):
     connection_timing: ConnectionTiming = ConnectionTiming()
     rtb: Rtb = Rtb()
     pse100: Pse100 = Pse100()
+    stations: Stations = Stations()
     area_zones: tuple[AreaZone, ...] = ()
 
     @model_validator(mode="after")
