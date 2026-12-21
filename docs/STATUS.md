@@ -65,7 +65,12 @@
   the search and `dclh backfill-node-id`, which has a new `--redo` flag to recompute sites already filled. The profile
   rule reads the stored `node2_km`, so it follows. Test: two points 329 m apart and a third 10 km away
   (`test_a_station_beside_the_first_is_not_independent`). The assumptions block on `/stacje` states the separation.
-- **Production run:** see below once shipped.
+- **Production run (19.12.2026, 09:21-09:32 Warsaw, no job, no migration, no backup needed):** deployed `9bcd4e0b`;
+  `dclh backfill-node-id --write --redo` rewrote 123,047 sites, `dclh reprofile` 338,003; no `rescore-all`. Standard,
+  not excluded sites by `verdict_pse100`: yellow 78, manual 4,437, red 87,821. Of 74,968 such sites with 100 MW or
+  more, 40,050 have a station within 20 km and 8,899 have two independent ones. The page lists 62 stations (48 with a
+  two-station site). The Świebodzice twins left the top 10 (new first: SE Gdańsk Przyjaźń, 603 two-station sites).
+  Site totals also moved with other changes merged the same morning (AOI hide), so they are not a pure before/after.
 
 
 ## PSE stations: wind and PV nearby, owner's notes, Choczewo line (R4, 19.12.2026)
