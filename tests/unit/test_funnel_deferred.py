@@ -33,8 +33,8 @@ def test_deferred_search_has_no_point_samplers_and_inline_has_both() -> None:
     assert inline.zoning is not None and inline.soil is not None
 
 
-def test_the_default_stays_inline_until_the_switch() -> None:
-    assert load_scoring().search.sampling == "inline"
+def test_the_default_is_deferred() -> None:
+    assert load_scoring().search.sampling == "deferred"
 
 
 def test_a_search_without_samplers_leaves_sites_at_level_1_with_no_soil_fact() -> None:
