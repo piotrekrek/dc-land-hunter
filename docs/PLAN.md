@@ -2217,3 +2217,82 @@ PSE 100+ mode; does that also drop D3's card line, or only the PSE wording? (2) 
 - Fact `osd_private_in_gmina`: names (legal form only: no NIP, REGON or addresses) and voltages of private OSDs whose
   licence covers the site's gmina; informational. A 110 kV private OSD strengthens the `powered_brownfield` note.
 - Done when: connector test on saved fixtures, matching test, card line, `docs/SOURCES.md` updated.
+
+## Search funnel: levels 0-2 (plan of 21.12.2026)
+
+Owner, 21.12.2026: check every powiat first and look deeper only at the plots that qualify; more than two levels
+where it pays. Measured on production the same day (92 336 active standard sites):
+
+- KIUG (soil) and KIMPZP (zoning points) take about 60% of a powiat search (they run in parallel; e.g. pajęczański
+  9 507 s total, KIUG 6 332 s, KIMPZP 5 763 s). They are asked for every kept site not red in every profile
+  (88 681 sites).
+- KIUG gives only the class III share (penalty 8 points, profile weight 8, never an exclusion). 10 216 sites have more
+  than 30% class III; only 53 of them are green or yellow. Class I–II has no source today.
+- KIMPZP answered "unknown" for 38 543 of 38 868 sampled sites; 325 useful answers (0,8%), 16 `mpzp_production`. RU
+  gives most zoning (about 20 000 sites with an answer).
+- 120 of 243 powiats in the AOI have a successful search; 3–4 powiats a night.
+
+Goal: the whole AOI searched in about two weeks, with soil and point zoning for the sites worth it.
+
+### Levels
+
+| Level | What | For which sites |
+|---|---|---|
+| 0. Powiat order | Rank the never-searched powiats by grid prospects already in the database | All powiats in the AOI |
+| 1. Overview | Today's search without KIUG and KIMPZP: parcels, clusters, hard filters, grid, RU, environment, buildings, score, verdicts | All sites |
+| 2. Deepening | KIUG soil and KIMPZP zoning points (later: other per-site heavy facts, e.g. R6 route corridor if it costs more than 5% of a search) | Qualifying sites (below) |
+| 3. Dossier | The existing RTB checklist, EKW, calls | Manual, unchanged |
+
+### F0 (S): level 0, powiat order
+
+- `pick_powiats` (`pipeline/dclh_pipeline/powiat_search.py`) orders never-attempted powiats by a prospect score instead
+  of by code: PSE 220/400 kV nodes (operator class) in or within 20 km of the powiat, 110 kV GPZ count, powered
+  brownfield candidates, industrial land area if cheaply available. Weights in `config/scoring.yaml` (`queue:`),
+  `verified: false`. Priority powiats and the RU catch-up slots keep their place; already-searched powiats keep the
+  longest-ago rotation.
+- One SQL query per plan (no new source). Kolejka (`/api/powiats` `next_up`) and MCP `get_queue` show the same order.
+- Done when: a DB test with three powiats orders them by the score, the API and MCP order match, and the PR lists the
+  first 16 powiats the plan would take on production.
+
+### F1 (M): level 1, overview without point sampling
+
+- Config `search.sampling: deferred` (default after this PR; `inline` keeps today's behaviour). In `deferred` the
+  nightly search passes no `sample_zoning` / `sample_soil` (`powiat_search.search_powiat`), so a powiat takes about
+  40% of today's time.
+- **Carry-over (must):** `write_sites` deletes and rewrites a powiat's sites. A re-search must keep level-2 facts
+  (`soil_class_iii_pct`, KIMPZP zoning) of a site whose `site_id` is unchanged (same parcel set), and re-score with
+  them; a changed site loses them (honest: different land).
+- "Not checked yet" is not "bad": a site without level 2 shows soil and point zoning as `missing` with a reason
+  "nie sprawdzono jeszcze (poziom 2)"; the score must not drop for it compared with a sampled neutral answer, and the
+  verdict must not turn to "Do weryfikacji" for missing soil alone (check `profiles.py`; zoning unknown already gives
+  manual today, unchanged).
+- Done when: tests for deferred vs inline, carry-over on re-search, and the "not checked" wording.
+
+### F2 (M): level 2, deepening job
+
+- New job kind `deepen` with payload `{"site_ids": [...]}` or `{"powiat": "…"}`: runs the existing KIMPZP and KIUG
+  samplers (same code, same per-host throttle, both in parallel) for those sites only, then re-scores and re-profiles
+  them in place (UPDATE of `sites`, rows in `site_id` order, small transactions), records `detail.depth = 2` and
+  `deepened_at`. Writes `site_history` like a search would for changed verdicts.
+- **Qualifying sites** (config `funnel:` in `scoring.yaml`, `verified: false`): not red in at least one profile and
+  `score >= funnel.min_score` (default 50; about 6 500 sites today), plus every watched or pipeline site, plus a
+  site asked for on demand. Already deepened within `funnel.max_age_days` (default 180) are skipped.
+- Scheduling: `plan_searches` queues level-1 searches as now; after the last search of the night (or when the queue
+  is empty) the worker runs `deepen` for the qualifying sites of the powiats searched that night, oldest first,
+  until the window end (`not_after`). A daytime `deepen` for on-demand sites runs at once (it is a few requests).
+- On demand: `POST /api/sites/{site_id}/deepen` (any signed-in user; at most N per user per day, config) returns the
+  job; the site card shows "Gleba i plan: nie sprawdzono (poziom 2)" with a button "Sprawdź glebę i plan" and the
+  job state; MCP gets `deepen_site(site_id)` (acts for the user: on request only).
+- Done when: job tests (qualifying set, skip when fresh, update in place, history), API and MCP tests, card test,
+  and on production one night of deferred searching plus deepening with measured times and counts.
+
+### Order, sessions and risks
+
+- F0 is independent (own session). F1 and F2 change the same search and job code: one session, F2's job and
+  carry-over first, then F1 switches the default to `deferred` once F2 can fill the gap.
+- Risk: sites just under `min_score` never get soil; mitigated by on-demand and by soil weighing at most 8 points.
+- Risk: a re-search that changes the parcel set loses level 2 for that site; it is re-qualified at the next deepen.
+- Risk: deepening for 6 500 sites at about 8 requests each is about 15 hours of KIUG at 1 request/s; spread over
+  nights after the overview, most valuable first (score order).
+- R6 (route corridor, running in its own session now) lands as it is; moving it to level 2 is a follow-up only if
+  its measured cost per search is above 5%.
