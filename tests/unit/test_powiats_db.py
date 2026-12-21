@@ -151,6 +151,48 @@ def test_next_up_lists_unsearched_priority_first_then_the_stalest(client: TestCl
     assert client.get("/api/powiats").json()["next_up"] == again["next_up"]
 
 
+def put_grid_prospects() -> None:
+    """Three never-searched powiats 100 km apart, each 1 km wide, with stations: 1465 > 0805 > 0801."""
+    with session_scope() as session:
+        session.execute(text("DELETE FROM search_runs"))
+        for teryt, x in (("0805", 0), ("0801", 100_000), ("1465", 200_000)):
+            session.execute(
+                text(
+                    "UPDATE admin_units SET geom = ST_Multi(ST_MakeEnvelope(:x, 0, :x1, 1000, 2180)) WHERE teryt = :t"
+                ),
+                {"x": x, "x1": x + 1000, "t": teryt},
+            )
+        # (osm_id, cls, station_class, x): 0805 has a node inside (10 points); 0801 two GPZs and a customer
+        # station (2 + 2 + 3 = 7); 1465 a node 15 km away and a GPZ inside (12). A generator node and a node
+        # 30 km from 0801 count for nothing.
+        for osm_id, cls, station_class, x in (
+            (1, "NODE_220_400", "operator_gpz", 500),
+            (2, "GPZ_110_SN", "operator_gpz", 100_300),
+            (3, "GPZ_110_SN", "operator_gpz", 100_600),
+            (4, "GPZ_110_SN", "customer", 100_900),
+            (5, "NODE_220_400", "operator_gpz", 215_000),
+            (6, "GPZ_110_SN", "operator_gpz", 200_500),
+            (7, "NODE_220_400", "generator", 100_500),
+            (8, "NODE_220_400", "operator_gpz", 130_500),
+        ):
+            session.execute(
+                text(
+                    "INSERT INTO substations (osm_id, cls, station_class, confidence, geom) "
+                    "VALUES (:i, :c, :s, 'estimated', ST_SetSRID(ST_MakePoint(:x, 500), 2180))"
+                ),
+                {"i": osm_id, "c": cls, "s": station_class, "x": x},
+            )
+
+
+def test_next_up_orders_never_searched_powiats_by_their_grid_prospects(client: TestClient) -> None:
+    put_grid_prospects()
+    try:
+        assert client.get("/api/powiats").json()["next_up"] == ["1465", "0805", "0801"]
+    finally:
+        with session_scope() as session:
+            session.execute(text("DELETE FROM substations WHERE osm_id BETWEEN 1 AND 8"))
+
+
 def test_next_up_skips_powiats_that_already_have_a_search_job_waiting(client: TestClient) -> None:
     client.put("/api/powiats/priority", json={"teryts": ["0805", "1465"]})
     with session_scope() as session:

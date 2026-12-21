@@ -13,7 +13,13 @@ from sqlalchemy.orm import Session
 from dclh_api.deps import db_session
 from dclh_api.security import current_user
 from dclh_pipeline.db.models import PowiatPriorityRow, UserRow
-from dclh_pipeline.powiat_search import pick_powiats, powiats_outside_aoi, queued_powiats, ru_partial_powiats
+from dclh_pipeline.powiat_search import (
+    pick_powiats,
+    powiat_prospects,
+    powiats_outside_aoi,
+    queued_powiats,
+    ru_partial_powiats,
+)
 
 router = APIRouter(tags=["powiats"], dependencies=[Depends(current_user)])
 
@@ -76,6 +82,7 @@ def _next_up(session: Session, items: list[PowiatItem]) -> list[str]:
         priority=list(saved),
         searched_ok={i.teryt for i in items if i.checked},
         ru_partial=ru_partial_powiats((i.teryt, i.error) for i in items),
+        prospect=powiat_prospects(session),
     )
 
 
