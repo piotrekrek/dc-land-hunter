@@ -36,6 +36,8 @@
   (59 each), 2401 będziński 57, 2416 zawierciański 56, 2465 Dąbrowa Górnicza 55, 3262 Szczecin 55, 2462 Bytom 53,
   2262 Gdynia 52, 2413 tarnogórski 51, 2468 Jaworzno 51, 2478 Zabrze 50, 2604 kielecki 49, 2405 gliwicki 46.
   Big cities top the score (many stations in a small area); the owner may lower the caps in `queue:`.
+- **Deployed 21.12.2026 12:50** (main at e6d6a01e, no migration, no job or backfill running): API health ok, `powiat_prospects`
+  returns 380 scores (max 59) on production.
 
 ## PSE 100+: the second station must be independent of the first (19.12.2026)
 
