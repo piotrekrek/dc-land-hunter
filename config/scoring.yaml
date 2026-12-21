@@ -242,3 +242,15 @@ pse100:
 stations:
   verified: false
   res_km: 30                    # wind and PV MW within this distance of a 220/400 kV node
+
+# Level 0 of the search funnel (PLAN.md F0): never-searched powiats are queued by this prospect score, from
+# substations already in the database (no new source). Counts are capped. Never a site score.
+queue:
+  verified: false
+  node_km: 20                   # PSE 220/400 kV operator nodes in or within this distance of the powiat
+  node_weight: 10
+  node_cap: 3
+  gpz_weight: 2                 # operator 110 kV GPZs (110 kV + medium voltage) inside the powiat
+  gpz_cap: 10
+  brownfield_weight: 3          # customer-owned 110 kV stations inside: powered brownfield candidates
+  brownfield_cap: 3

@@ -208,3 +208,30 @@ async def test_a_read_only_token_can_read_the_queue_but_not_change_it(
             with pytest.raises(ToolError, match=r"dclh\.write"):
                 await call(built, name, powiaty=["0223"])
     assert saved() == []
+
+
+async def test_the_queue_order_matches_the_api_order_with_grid_prospects(mcp: FastMCP) -> None:
+    """Kolejka (`/api/powiats` `next_up`) and MCP `get_queue` both come from `pick_powiats` with the prospects."""
+    from dclh_api.routers import powiats
+
+    with session_scope() as session:  # a customer 110 kV station in 0201 (3) and a GPZ in 0218 (2)
+        for osm_id, station_class, x in ((901, "customer", 45), (902, "operator_gpz", 35)):
+            session.execute(
+                text(
+                    "INSERT INTO substations (osm_id, cls, station_class, confidence, geom) VALUES "
+                    "(:i, 'GPZ_110_SN', :s, 'estimated', ST_SetSRID(ST_MakePoint(:x, 5), 2180))"
+                ),
+                {"i": osm_id, "s": station_class, "x": x},
+            )
+    try:
+        queue = await call(mcp, "get_queue")
+        with session_scope() as session:
+            api_order = powiats.list_powiats(session).next_up
+        assert [n["teryt"] for n in queue["next_up"]] == api_order
+        assert api_order[:2] == [
+            "0201",
+            "0218",
+        ]  # brownfield candidate (3), then the GPZ (2), then the rest by code
+    finally:
+        with session_scope() as session:
+            session.execute(text("DELETE FROM substations WHERE osm_id IN (901, 902)"))

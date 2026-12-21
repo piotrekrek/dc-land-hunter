@@ -265,8 +265,10 @@ def pick_powiats(
     priority: Sequence[str] = (),
     searched_ok: AbstractSet[str] = frozenset(),
     ru_partial: AbstractSet[str] = frozenset(),
+    prospect: Mapping[str, float] | None = None,
 ) -> list[str]:
-    """The `limit` powiats attempted longest ago; never-attempted ones first, then by code (stable).
+    """The `limit` powiats attempted longest ago; never-attempted ones first, best `prospect` score
+    first (level 0 of the funnel, `powiat_prospects`), then by code (stable). Without scores: by code.
 
     Priority powiats that have not had a successful search yet go before everything else, in the order given.
     Once one has a successful search it joins the normal rotation, so it does not hold a slot every night.
@@ -280,11 +282,43 @@ def pick_powiats(
     urgent = [t for t in dict.fromkeys(priority) if t in teryts and t not in searched_ok]
     rest = sorted(
         (t for t in set(teryts) if t not in urgent),
-        key=lambda t: (t in last_attempt, last_attempt.get(t, EPOCH), t),
+        key=lambda t: (t in last_attempt, last_attempt.get(t, EPOCH), -(prospect or {}).get(t, 0.0), t),
     )
     catch_up = [t for t in rest if t in ru_partial][: max(1, limit // 2)]
     rest = catch_up + [t for t in rest if t not in catch_up]
     return (urgent + rest)[:limit]
+
+
+_PROSPECTS = text(
+    """
+    SELECT p.teryt,
+        (SELECT count(*) FROM substations s WHERE s.cls = 'NODE_220_400' AND s.station_class = 'operator_gpz'
+            AND ST_DWithin(p.geom, s.geom, :node_m)) AS nodes,
+        (SELECT count(*) FROM substations s WHERE s.cls = 'GPZ_110_SN' AND s.station_class = 'operator_gpz'
+            AND ST_Intersects(p.geom, s.geom)) AS gpz,
+        (SELECT count(*) FROM substations s WHERE s.cls <> 'NODE_220_400' AND s.station_class = 'customer'
+            AND ST_Intersects(p.geom, s.geom)) AS brownfield
+    FROM admin_units p WHERE p.level = 'powiat'
+    """
+)
+
+
+def powiat_prospects(session: Session) -> dict[str, float]:
+    """Level 0 of the search funnel (PLAN.md F0): a grid-prospect score per powiat.
+
+    From substations already stored: PSE 220/400 kV operator nodes in or within `queue.node_km` of the powiat,
+    operator 110 kV GPZs inside it and customer-owned 110 kV stations inside it (powered brownfield
+    candidates), each count capped and weighted from `config/scoring.yaml` (`queue:`, unverified). One query.
+    It only orders the queue; it says nothing about a site.
+    """
+    q = load_scoring().queue
+    rows = session.execute(_PROSPECTS, {"node_m": q.node_km * 1000.0}).all()
+    return {
+        str(t): q.node_weight * min(int(n), q.node_cap)
+        + q.gpz_weight * min(int(g), q.gpz_cap)
+        + q.brownfield_weight * min(int(b), q.brownfield_cap)
+        for t, n, g, b in rows
+    }
 
 
 RU_PARTIAL_NOTE = "RU incomplete"  # prefix of `search_runs.error` on an ok search whose RU budget ran out
