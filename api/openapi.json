@@ -3866,6 +3866,38 @@
         ],
         "title": "FeedbackStatusBody"
       },
+      "Funnel": {
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "title": "Verified",
+            "default": false
+          },
+          "min_score": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Min Score",
+            "default": 50.0
+          },
+          "max_age_days": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Max Age Days",
+            "default": 180
+          },
+          "on_demand_per_user_per_day": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "On Demand Per User Per Day",
+            "default": 10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Funnel",
+        "description": "Stored sites that get level 2 of the search funnel (KIUG soil, KIMPZP zoning; PLAN.md F2)."
+      },
       "Grid60": {
         "properties": {
           "strong_gpz110_km": {
@@ -6224,6 +6256,15 @@
             "default": {
               "min_parcel_ha": 1.0,
               "soil_points_per_site": 5
+            }
+          },
+          "funnel": {
+            "$ref": "#/components/schemas/Funnel",
+            "default": {
+              "verified": false,
+              "min_score": 50.0,
+              "max_age_days": 180,
+              "on_demand_per_user_per_day": 10
             }
           },
           "small": {

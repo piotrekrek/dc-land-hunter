@@ -34,6 +34,7 @@ from dclh_pipeline.profiles import penalty_flags, profile_verdicts
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.grid60 import Grid60Tier, grid60_tier
+from dclh_pipeline.scoring.level2 import carry_level2
 from dclh_pipeline.scoring.types import Fact, SiteFeatures, SiteScore
 from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
 
@@ -48,6 +49,11 @@ class ScoredSite:
     kind: SiteKind = "standard"  # "small": a plot of up to 2 ha where the grid carries the 60 MW
     grid60: Fact[Grid60Tier] | None = None  # set on small sites only
     zone: AreaZone | None = None  # set on standard sites in an `area_zones` circle (lower minimum area)
+    # Search funnel (PLAN.md): 2 once KIUG and KIMPZP were asked about the site, else 1 ("not checked yet").
+    depth: int = 1
+    deepened_at: datetime | None = (
+        None  # when level 2 was done; None at depth 2 means "at this run's scored_at"
+    )
 
 
 def small_site_config(cfg: ScoringConfig) -> ScoringConfig:
@@ -137,7 +143,9 @@ def _row(
         penalty_flags(item.score.exclusions),
         station_link.distances(stations, rules),
     )
-    detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features)}
+    detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features), "depth": item.depth}
+    if item.depth >= 2:
+        detail["deepened_at"] = (item.deepened_at or scored_at).isoformat()
     node = item.features.dist_node_220_400_km
     if item.grid60 is not None:
         detail["grid60"] = to_jsonable(item.grid60)
@@ -187,6 +195,8 @@ def write_sites(
     """
     rows: list[dict[str, Any]] = []
     if scored:
+        # A re-search keeps the soil and KIMPZP answers of a site whose parcel set is unchanged.
+        scored = carry_level2(session, list(scored), powiat, load_scoring())
         profiles = profiles or load_profiles()
         stations = station_link.for_geometries(session, [wkb.dumps(item.site.geom) for item in scored])
         rules = load_scoring().pse100
