@@ -358,6 +358,26 @@ class Stations(_Model):
     res_km: float = Field(default=30.0, gt=0)  # wind and PV capacity within this distance of a PSE node
 
 
+class Queue(_Model):
+    """Level 0 of the search funnel (PLAN.md F0): the order of never-searched powiats.
+
+    Each count is capped, so one rich powiat cannot outrank the rest on a single signal. A prospect score,
+    never a site score."""
+
+    verified: bool = False
+    node_km: float = Field(
+        default=20.0, ge=0
+    )  # PSE 220/400 kV operator nodes in or within this of the powiat
+    node_weight: float = Field(default=10.0, ge=0)
+    node_cap: int = Field(default=3, ge=1)
+    gpz_weight: float = Field(default=2.0, ge=0)  # operator 110 kV GPZ (with a medium-voltage level) inside
+    gpz_cap: int = Field(default=10, ge=1)
+    brownfield_weight: float = Field(
+        default=3.0, ge=0
+    )  # customer-owned 110 kV stations inside: powered brownfields
+    brownfield_cap: int = Field(default=3, ge=1)
+
+
 class ScoringConfig(_Model):
     target: Target
     hard_filters: dict[str, HardFilter]
@@ -380,6 +400,7 @@ class ScoringConfig(_Model):
     rtb: Rtb = Rtb()
     pse100: Pse100 = Pse100()
     stations: Stations = Stations()
+    queue: Queue = Queue()
     area_zones: tuple[AreaZone, ...] = ()
 
     @model_validator(mode="after")

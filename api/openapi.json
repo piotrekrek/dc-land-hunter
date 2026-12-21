@@ -5387,6 +5387,61 @@
         "title": "Pse100",
         "description": "Rules of the \"PSE 100+\" beta view (`/stacje`; PLAN.md E1-E5). From the instruction of 16.12.2026, which\nwaits for acceptance: every value is configurable and shown on the page. Not scoring."
       },
+      "Queue": {
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "title": "Verified",
+            "default": false
+          },
+          "node_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Node Km",
+            "default": 20.0
+          },
+          "node_weight": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Node Weight",
+            "default": 10.0
+          },
+          "node_cap": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Node Cap",
+            "default": 3
+          },
+          "gpz_weight": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Gpz Weight",
+            "default": 2.0
+          },
+          "gpz_cap": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Gpz Cap",
+            "default": 10
+          },
+          "brownfield_weight": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Brownfield Weight",
+            "default": 3.0
+          },
+          "brownfield_cap": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Brownfield Cap",
+            "default": 3
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Queue",
+        "description": "Level 0 of the search funnel (PLAN.md F0): the order of never-searched powiats.\n\nEach count is capped, so one rich powiat cannot outrank the rest on a single signal. A prospect score,\nnever a site score."
+      },
       "RcnParams": {
         "properties": {
           "min_area_ha_agricultural": {
@@ -6359,6 +6414,19 @@
             "default": {
               "verified": false,
               "res_km": 30.0
+            }
+          },
+          "queue": {
+            "$ref": "#/components/schemas/Queue",
+            "default": {
+              "verified": false,
+              "node_km": 20.0,
+              "node_weight": 10.0,
+              "node_cap": 3,
+              "gpz_weight": 2.0,
+              "gpz_cap": 10,
+              "brownfield_weight": 3.0,
+              "brownfield_cap": 3
             }
           },
           "area_zones": {

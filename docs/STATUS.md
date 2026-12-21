@@ -1,5 +1,25 @@
 # Status
 
+## Search funnel F0: level 0, powiat order (21.12.2026)
+
+- **What:** `pick_powiats` orders never-attempted powiats by a prospect score (`powiat_prospects`, one SQL over
+  `substations`, no new source): 10 per PSE 220/400 kV operator node in or within 20 km of the powiat (cap 3), 2 per
+  operator 110 kV GPZ inside (cap 10), 3 per customer-owned 110 kV station inside, a powered brownfield candidate
+  (cap 3). Weights in `config/scoring.yaml` `queue:` (`verified: false`); industrial land area is not used (not stored).
+  Priority powiats, the RU catch-up slots and the longest-ago rotation of searched powiats are unchanged. The planner
+  (`_job_plan_searches`), Kolejka (`/api/powiats` `next_up`) and MCP `get_queue` call the same function with the same
+  scores.
+- **Tests:** `test_pick_powiats_orders_never_attempted_by_prospect...`, DB `test_next_up_orders_never_searched_powiats...`,
+  and API/MCP order parity `test_the_queue_order_matches_the_api_order_with_grid_prospects`.
+- **First 16 the plan takes on production (21.12.2026, before deploy):** all are owner priority powiats not yet searched
+  (they go first, in the saved order, whatever the score): 2404 częstochowski, 2405 gliwicki, 2416 zawierciański,
+  2604 kielecki, 2607 ostrowiecki, 2612 staszowski, 3013 leszczyński, 3017 ostrowski, 3019 pilski, 3027 turecki,
+  3204 goleniowski, 3206 gryfiński, 3207 kamieński, 3209 koszaliński, 0210 lubański, 1008 pabianicki.
+  Without the priority list the top of the score is: 2261 Gdańsk, 2466 Gliwice, 2469 Katowice, 2475 Sosnowiec, 3064 Poznań
+  (59 each), 2401 będziński 57, 2416 zawierciański 56, 2465 Dąbrowa Górnicza 55, 3262 Szczecin 55, 2462 Bytom 53,
+  2262 Gdynia 52, 2413 tarnogórski 51, 2468 Jaworzno 51, 2478 Zabrze 50, 2604 kielecki 49, 2405 gliwicki 46.
+  Big cities top the score (many stations in a small area); the owner may lower the caps in `queue:`.
+
 ## PSE 100+: the second station must be independent of the first (19.12.2026)
 
 - **Why:** "SE Świebodzice" and "Świebodzice" are two OSM points 329 m apart, one substation: each counted as the
@@ -28,6 +48,9 @@
 - **Choczewo (B5.3):** the RTB power workstream says "Rejon Choczewa: nowa stacja 400 kV PSE (N km od lokalizacji), kolejka
   odbiorców w ODB" for sites of Pomorskie (`rtb.choczewo_voivodeship_teryt` 22) within `rtb.choczewo_km` (60) of the Choczewo
   400 kV station (`rtb.choczewo_station_osm_id`, OSM way 1119590976). A note only, no status change.
+- **Production (21.12.2026):** PR #281 merged and deployed 11:00 Warsaw (backup first; migration head 0028, renumbered from
+  0027 after R5 took it). `dclh backfill-station-res --write` stored 113 stations in 11 s (largest: 644 MW wind near one node;
+  Choczewo node 353 MW wind, 207 MW PV within 30 km). `top_stations` shows `res` for all rows; no notes yet (empty template).
 ## R5 = D7: line description in the map popup (19.12.2026)
 
 - **Measured first (production, read-only):** `lines` had 16,105 rows, **0** with `circuits`, `operator` or `dso`: the

@@ -34,6 +34,17 @@ def test_a_failed_attempt_moves_a_powiat_to_the_back_of_the_queue() -> None:
     assert pick_powiats(["1421", "1425"], last, limit=1) == ["1425"]
 
 
+def test_pick_powiats_orders_never_attempted_by_prospect_and_keeps_the_rotation() -> None:
+    last = {"1404": datetime(2026, 12, 1, tzinfo=UTC), "1402": datetime(2026, 12, 5, tzinfo=UTC)}
+    prospect = {"1402": 99.0, "1404": 99.0, "1425": 10.0, "1427": 30.0, "1430": 30.0}
+    teryts = ["1402", "1404", "1425", "1427", "1430"]
+    # Never attempted first by score (ties by code), then the longest-ago rotation whatever the score.
+    assert pick_powiats(teryts, last, 5, prospect=prospect) == ["1427", "1430", "1425", "1404", "1402"]
+    # A priority powiat and an RU catch-up still go first.
+    assert pick_powiats(teryts, last, 2, priority=["1425"], prospect=prospect) == ["1425", "1427"]
+    assert pick_powiats(teryts, last, 2, ru_partial={"1402"}, prospect=prospect)[0] == "1402"
+
+
 def test_pick_powiats_is_stable_and_has_no_duplicates() -> None:
     assert pick_powiats(["1404", "1402", "1404"], {}, limit=10) == ["1402", "1404"]
     assert pick_powiats(["1402"], {}, limit=0) == []

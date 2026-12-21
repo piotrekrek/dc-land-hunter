@@ -2243,7 +2243,7 @@ Goal: the whole AOI searched in about two weeks, with soil and point zoning for 
 | 2. Deepening | KIUG soil and KIMPZP zoning points (later: other per-site heavy facts, e.g. R6 route corridor if it costs more than 5% of a search) | Qualifying sites (below) |
 | 3. Dossier | The existing RTB checklist, EKW, calls | Manual, unchanged |
 
-### F0 (S): level 0, powiat order
+### F0 (S): level 0, powiat order (done 21.12.2026, `docs/STATUS.md`)
 
 - `pick_powiats` (`pipeline/dclh_pipeline/powiat_search.py`) orders never-attempted powiats by a prospect score instead
   of by code: PSE 220/400 kV nodes (operator class) in or within 20 km of the powiat, 110 kV GPZ count, powered

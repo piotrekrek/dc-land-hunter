@@ -35,6 +35,7 @@ from dclh_pipeline.powiat_search import (
     next_window_end,
     not_after_of,
     pick_powiats,
+    powiat_prospects,
     powiats_from_prg,
     powiats_outside_aoi,
     queued_powiats,
@@ -191,7 +192,15 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
     last = {row.teryt: row.last_attempt_at for row in runs}
     searched_ok = {row.teryt for row in runs if row.last_ok_at is not None}
     partial = ru_partial_powiats((row.teryt, row.error) for row in runs)
-    chosen = pick_powiats(teryts, last, limit, priority=priority, searched_ok=searched_ok, ru_partial=partial)
+    chosen = pick_powiats(
+        teryts,
+        last,
+        limit,
+        priority=priority,
+        searched_ok=searched_ok,
+        ru_partial=partial,
+        prospect=powiat_prospects(session),
+    )
     for teryt in chosen:
         enqueue(
             session, "search", {"powiat": teryt, "not_after": deadline.isoformat()}, requested_by="planner"

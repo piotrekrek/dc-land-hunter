@@ -1987,6 +1987,55 @@ export interface components {
             ranking: ("two_station_ha" | "qualifying_ha" | "best_score")[];
         };
         /**
+         * Queue
+         * @description Level 0 of the search funnel (PLAN.md F0): the order of never-searched powiats.
+         *
+         *     Each count is capped, so one rich powiat cannot outrank the rest on a single signal. A prospect score,
+         *     never a site score.
+         */
+        Queue: {
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+            /**
+             * Node Km
+             * @default 20
+             */
+            node_km: number;
+            /**
+             * Node Weight
+             * @default 10
+             */
+            node_weight: number;
+            /**
+             * Node Cap
+             * @default 3
+             */
+            node_cap: number;
+            /**
+             * Gpz Weight
+             * @default 2
+             */
+            gpz_weight: number;
+            /**
+             * Gpz Cap
+             * @default 10
+             */
+            gpz_cap: number;
+            /**
+             * Brownfield Weight
+             * @default 3
+             */
+            brownfield_weight: number;
+            /**
+             * Brownfield Cap
+             * @default 3
+             */
+            brownfield_cap: number;
+        };
+        /**
          * RcnParams
          * @description RCN land-price comparables (informational, no score impact). Agricultural sales under half a hectare
          *     are mostly building plots tagged `gruntyRolne`, so they are left out of the agricultural group.
@@ -2460,6 +2509,19 @@ export interface components {
              *     }
              */
             stations: components["schemas"]["Stations"];
+            /**
+             * @default {
+             *       "verified": false,
+             *       "node_km": 20,
+             *       "node_weight": 10,
+             *       "node_cap": 3,
+             *       "gpz_weight": 2,
+             *       "gpz_cap": 10,
+             *       "brownfield_weight": 3,
+             *       "brownfield_cap": 3
+             *     }
+             */
+            queue: components["schemas"]["Queue"];
             /**
              * Area Zones
              * @default []
