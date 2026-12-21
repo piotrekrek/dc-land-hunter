@@ -60,27 +60,22 @@ class RouteBackfillStats:
         return 1000.0 * self.compute_s / self.sites if self.sites else 0.0
 
 
-def _powiats(only: str | None) -> list[str]:
+def _powiats_to_do(only: str | None, *, refresh: bool) -> list[str]:
+    """The powiats (first four digits of the parcel id) that have sites to fill, in code order.
+
+    One scan of `sites` for all of them: asking per powiat made a rerun spend a minute on each finished one.
+    """
+    keyless = "" if refresh else "AND NOT (detail -> 'features' ? 'route_corridor') "
     with session_scope() as session:
         rows = session.execute(
-            text("SELECT DISTINCT left(parcel_ids[1], 4) FROM sites WHERE geom IS NOT NULL ORDER BY 1")
+            text(
+                "SELECT DISTINCT left(parcel_ids[1], 4) FROM sites WHERE geom IS NOT NULL "
+                + keyless
+                + "ORDER BY 1"
+            )
         ).scalars()
         found = [str(p) for p in rows if p is not None]
     return [p for p in found if only is None or p.lstrip("0") == only.lstrip("0")]
-
-
-def _has_keyless(powiat: str) -> bool:
-    """Whether any site of the powiat does not hold the key yet (so a rerun skips powiats that are done)."""
-    with session_scope() as session:
-        return bool(
-            session.execute(
-                text(
-                    "SELECT EXISTS (SELECT 1 FROM sites WHERE left(parcel_ids[1], 4) = :powiat "
-                    "AND geom IS NOT NULL AND NOT (detail -> 'features' ? 'route_corridor'))"
-                ),
-                {"powiat": powiat},
-            ).scalar_one()
-        )
 
 
 def _pages(powiat: str, *, refresh: bool) -> Iterator[Sequence[Any]]:
@@ -116,9 +111,7 @@ def backfill_route(
     spec = config.get("bdot10k")
     static = load_static_layers(settings, config, cfg, store)
     stats = RouteBackfillStats()
-    for code in _powiats(powiat):
-        if not refresh and not _has_keyless(code):
-            continue
+    for code in _powiats_to_do(powiat, refresh=refresh):
         started = time.monotonic()
         snapshot = _local_zip(zips.get(code))
         try:
