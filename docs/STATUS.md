@@ -1,5 +1,22 @@
 # Status
 
+## R6 (C5): cable route proxy `route_corridor` (21.12.2026)
+
+- **What:** fact `route_corridor` per site (`source_id osm_power`, `confidence estimated`, informational, no points): a straight
+  line from the site to the nearest operator GPZ and the nearest PSE 220/400 kV node, in a corridor `route.corridor_m` wide
+  (200 m, `verified: false`): shares of built-up land (BDOT10k `OT_PTZB_A`), protected areas (GDOŚ) and forest (BDOT10k),
+  crossings of rail, motorways and rivers (OSM, `osm_route.py`; nearby crossings merged within 100 m). Routes over
+  `route.max_km` (30) keep their length only. Card: Polish line in the RTB power workstream ("Trasa kabla do GPZ ...").
+  Computed by `powiat_search` and by `dclh backfill-route` (RUNBOOK).
+- **Limit:** BDOT10k covers one powiat, so built-up and forest shares cover only the part of the corridor inside the site's
+  powiat (`covered_pct`, said on the card; 116,173 of 360,597 sites have a GPZ corridor not fully inside). OSM areas were the first
+  choice, but `osmium tags-filter` of landuse=forest was OOM-killed at 1.8 GB on the 3.9 GB VPS.
+- **Timing:** 4-7 ms per site (about 25 min for 360k sites in total) against about 1.6 h per powiat search: well under the 5%
+  budget. Backfill on production 21.12.2026 (PRs #284, #293, #296): 360,597 sites (all 131 powiats) written in batches, no
+  missing facts; 359,798 have a measured GPZ route (mean 6.5 km). The first rerun spent 50 min re-reading finished powiats
+  (fixed in #296: one scan lists the powiats still to do).
+- **Not done:** no points, no card line outside the RTB power block; the straight line is not a route.
+
 ## Private distribution operators (R7 / B5.2): production run (21.12.2026)
 
 - **Shipped:** PR #282 (deployed 19.12.2026). `dclh fetch ure_osd` had not been run after the deploy (the 22,594
