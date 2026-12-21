@@ -565,6 +565,22 @@ def rescore_all_cmd(
     )
 
 
+@app.command("backfill-brownfield")
+def backfill_brownfield_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the new facts (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Recompute "Teren przemysłowy z własną stacją 110 kV" on every stored site by today's rule (no new
+    search). Dry run by default; then `rescore-all --write` and `reprofile`. See `brownfield_backfill.py`."""
+    from dclh_pipeline.brownfield_backfill import backfill_brownfield
+
+    st = backfill_brownfield(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+        f"do zapisu: {st.written}, z własną stacją: {st.was_true} → {st.now_true}"
+    )
+
+
 @app.command("backfill-nature")
 def backfill_nature_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,

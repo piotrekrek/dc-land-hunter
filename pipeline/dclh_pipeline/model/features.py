@@ -24,7 +24,7 @@ from dclh_pipeline.model.grid import (
     ClassSource,
     StationClass,
     SubstationClass,
-    is_foreign_operator,
+    is_plant_operator,
 )
 from dclh_pipeline.model.osd import OsdLayer, osd_private_facts
 from dclh_pipeline.model.planning import PlanOgolnyLayer, PlanRegister, gmina_plan_fact, planning_facts
@@ -57,7 +57,8 @@ BOOL_CONSTRAINTS: dict[str, str] = {
     "airport_ols": "airport_ols",
 }
 
-POWERED_BROWNFIELD_NEAR_M = 200.0  # industrial area this close to the site counts as the site's area
+# Industrial or brownfield areas must cover at least this share of the site: a site next to a plant is not it.
+POWERED_BROWNFIELD_MIN_SHARE = 0.5
 POWERED_BROWNFIELD_SUBSTATION_M = 100.0  # a 110 kV substation this close to that area makes it "powered"
 # A plan zone must cover at least this share of the site to count: boundaries rarely align, so touching or
 # centimetre slivers must not decide the zoning.
@@ -168,7 +169,7 @@ class GridIndex:
     other_stations: _IdIndex  # 110 kV/SN stations of a generator or customer: context, no points
     other_station_info: dict[int, tuple[StationClass, str | None]]  # osm_id → (class, name)
     hv110_substations: _IdIndex
-    own_hv110: _IdIndex  # 110 kV substations whose operator is named and is not a DSO or PSE
+    own_hv110: _IdIndex  # 110 kV substations of a plant owner (`is_plant_operator`)
     node: _IdIndex
     gpz_names: Mapping[int, str] = field(default_factory=dict)  # OSM id -> `name` of a GPZ that has one
 
@@ -351,7 +352,7 @@ def build_grid_index(
             [
                 (s.osm_id, s.geom)
                 for s in subs
-                if any(V_110 <= v < V_220 for v in s.voltages) and is_foreign_operator(s.operator)
+                if any(V_110 <= v < V_220 for v in s.voltages) and is_plant_operator(s.operator)
             ]
         ),
         node=_IdIndex([(s.osm_id, s.geom) for s in subs if s.cls is SubstationClass.NODE_220_400]),
@@ -453,19 +454,27 @@ def grid_facts(
 
 
 def powered_brownfield(site: BaseGeometry, industrial: Layer | None, grid: GridIndex) -> Fact[bool] | None:
-    """Brief section 3: an industrial or brownfield area near the site with its own 110 kV substation.
+    """Brief section 3: a site that lies on an industrial or brownfield area with its own 110 kV substation.
 
-    "Own" means the OSM operator is named and is not a DSO or PSE, so a utility GPZ beside a factory does not
-    count, and neither does a substation with no operator tag (unknown, so not claimed).
+    The areas must cover at least `POWERED_BROWNFIELD_MIN_SHARE` of the site, so housing or fields beside a
+    plant do not count. "Own" means a plant owner's station (`is_plant_operator`): not a DSO or PSE, not rail
+    traction, not a utility such as waterworks or a pipeline, and not a station with no operator tag.
+    OSM does not tell a working plant from a closed one, so True means "industrial with own station".
     Missing (None) when either the industrial layer or the grid is not loaded; False when both are loaded and
-    no such area exists.
+    the site is not such an area.
     """
     if industrial is None or not len(grid.hv110_substations):
         return None
-    for area in industrial.index.within_m(site, POWERED_BROWNFIELD_NEAR_M):
+    no = _fact(False, grid.source_id, grid.as_of, grid.confidence)
+    areas = industrial.index.intersecting(site)
+    if not areas or site.area == 0:
+        return no
+    if unary_union(areas).intersection(site).area < POWERED_BROWNFIELD_MIN_SHARE * site.area:
+        return no
+    for area in areas:
         if grid.own_hv110.geoms.within_m(area, POWERED_BROWNFIELD_SUBSTATION_M):
             return _fact(True, grid.source_id, grid.as_of, grid.confidence)
-    return _fact(False, grid.source_id, grid.as_of, grid.confidence)
+    return no
 
 
 def zoning_fact(

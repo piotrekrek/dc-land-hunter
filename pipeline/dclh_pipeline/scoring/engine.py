@@ -384,7 +384,7 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
         _scored(
             "grid_brownfield",
             "grid",
-            "Teren poprzemysłowy z własną stacją",
+            "Teren przemysłowy z własną stacją 110 kV",
             f.powered_brownfield,
             g.powered_brownfield_bonus,
             lambda yes: (

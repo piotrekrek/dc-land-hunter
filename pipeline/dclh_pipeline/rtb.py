@@ -356,7 +356,7 @@ def _osd_private(f: _Builder) -> None:
     if f.value("osd_private_110kv_in_gmina") is True:
         text += " Sieć 110 kV tego operatora"
         text += (
-            " razem z terenem poprzemysłowym z własną stacją wzmacnia ślad istniejącego przyłącza."
+            " razem z terenem przemysłowym z własną stacją wzmacnia ślad istniejącego przyłącza."
             if f.value("powered_brownfield") is True
             else " może być punktem przyłączenia obok sieci OSD."
         )

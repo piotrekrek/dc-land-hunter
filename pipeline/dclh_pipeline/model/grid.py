@@ -155,6 +155,24 @@ def is_foreign_operator(operator_tag: str | None) -> bool:
     return derive_operator(operator_tag) is None and not _RAIL_TRACTION_PATTERN.search(operator_tag)
 
 
+# Operators whose own 110 kV station feeds a working utility or network, not a plant that might close:
+# waterworks, the oil pipeline, ports, gas transmission and the private distribution operator ESV.
+_NOT_A_PLANT_PATTERN = re.compile(
+    r"wodoci|\bp?wik\b|mpwik|opolwap|\bpern\b|\bport\b|gaz-system|\besv\b", re.I
+)
+
+
+def is_plant_operator(operator_tag: str | None) -> bool:
+    """True when the operator is a plant owner, the only kind of station that makes a "powered brownfield".
+
+    A foreign operator (`is_foreign_operator`) that is not a utility or network (`_NOT_A_PLANT_PATTERN`), and
+    whose tag names no DSO or PSE in any of its `;`-separated values ("Wodociągi Toruńskie;Energa").
+    """
+    if not is_foreign_operator(operator_tag) or _NOT_A_PLANT_PATTERN.search(operator_tag or ""):
+        return False
+    return all(derive_operator(part) is None for part in (operator_tag or "").split(";"))
+
+
 class StationClass(StrEnum):
     """Who a 110 kV station serves. Only an operator station is a connection point for a new load."""
 

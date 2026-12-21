@@ -210,9 +210,13 @@ live connectors that load those layers, the site list and card in the web app, a
 
 ## Rules added in the Phase 3 review
 
-- **Powered brownfield** needs a 110 kV substation (within 100 m of an industrial area within 200 m of the site)
-  whose OSM `operator` names an owner that is neither a DSO nor PSE. A utility GPZ next to a factory does not count,
-  and a substation without an operator tag is not counted either.
+- **Powered brownfield** ("Teren przemysłowy z własną stacją 110 kV") needs OSM industrial or brownfield areas
+  covering at least half of the site (`POWERED_BROWNFIELD_MIN_SHARE`), one of them with a 110 kV substation within
+  100 m whose OSM `operator` names a plant owner (`is_plant_operator`): not a DSO or PSE (in any `;`-separated
+  value), not rail traction, and not a utility or network (waterworks, PERN, ports, Gaz-System, the private DSO
+  ESV). A substation without an operator tag is not counted either. Until 21.12.2026 an industrial area within
+  200 m of the site was enough, which flagged housing and fields beside plants (orthophoto review of the 34
+  largest flagged sites). OSM does not tell a working plant from a closed one, hence the label.
 - **Zoning** uses a plan zone only if it covers at least 1% of the site. A zone that merely touches the site is
   ignored, so the site falls back to "unknown" (not bad).
 - **Published headroom** (Opublikowana moc) comes from the nearest matched GPZ within 5 km that has a published

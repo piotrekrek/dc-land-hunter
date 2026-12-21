@@ -36,7 +36,6 @@ from dclh_pipeline.grid_capacity import (
 )
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.model.features import (
-    POWERED_BROWNFIELD_NEAR_M,
     GeomIndex,
     GridIndex,
     Layer,
@@ -269,7 +268,7 @@ def powiat_unit(static: StaticLayers, teryt: str) -> Any:
 
 def load_industrial(static: StaticLayers, area: BaseGeometry) -> Layer | None:
     """Industrial and brownfield areas around `area`: powered brownfields and the zoning fallback."""
-    bounds = tuple(area.buffer(POWERED_BROWNFIELD_NEAR_M).bounds)
+    bounds = tuple(area.bounds)  # an area that meets a site inside `area` reaches into these bounds
     return industrial_layer(read_industrial(static.osm_snapshot.path, bounds), static.osm_snapshot.fetched_at)
 
 
