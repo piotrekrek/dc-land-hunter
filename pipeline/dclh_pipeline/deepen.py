@@ -1,12 +1,13 @@
 """Level 2 of the search funnel: ask KIUG (soil) and KIMPZP (zoning points) about stored sites (PLAN.md, F2).
 
-The `deepen` job takes `{"site_ids": [...]}` (sites asked for on demand) or `{"powiat": "0201"}` (the sites of
-a powiat that qualify, `qualifying_site_ids`), plus an optional `not_after` (ISO time, the end of the night
-window) and `limit`. It runs the samplers of a search (same code, same per-host throttle, both hosts at once)
-in chunks of sites, and after each chunk patches the stored features of those sites, rescores and reprofiles
-them in place (UPDATE in `site_id` order, one small transaction a chunk) and writes `site_history` for changed
-verdicts. A site is stamped `detail.depth = 2` and `detail.deepened_at`. The powiat is not searched again, so
-no area layers are loaded: only the two facts change, the rest of a site's features stay as stored.
+The `deepen` job takes `{"site_ids": [...]}` (sites asked for on demand), `{"powiat": "0201"}` or
+`{"all": true}` (the qualifying sites of a powiat or of the whole AOI, `qualifying_site_ids`, highest score
+first), plus an optional `not_after` (ISO time, the end of the night window) and `limit`. It runs the samplers
+of a search (same code, same per-host throttle, both hosts at once) in chunks of sites, and after each chunk
+patches the stored features of those sites, rescores and reprofiles them in place (UPDATE in `site_id` order,
+one small transaction a chunk) and writes `site_history` for changed verdicts. A site is stamped
+`detail.depth = 2` and `detail.deepened_at`. The powiat is not searched again, so no area layers are loaded:
+only the two facts change, the rest of a site's features stay as stored.
 """
 
 from __future__ import annotations
@@ -357,12 +358,11 @@ def run_deepen(
     with session_scope() as session:
         if payload.get("site_ids"):
             site_ids = [str(s) for s in payload["site_ids"]]
-        elif payload.get("powiat"):
-            site_ids = qualifying_site_ids(
-                session, powiat=str(payload["powiat"]), limit=int(payload.get("limit", 100_000))
-            )
+        elif payload.get("powiat") or payload.get("all"):
+            powiat = str(payload["powiat"]) if payload.get("powiat") else None
+            site_ids = qualifying_site_ids(session, powiat=powiat, limit=int(payload.get("limit", 100_000)))
         else:
-            raise ValueError("deepen needs 'site_ids' or 'powiat'")
+            raise ValueError("deepen needs 'site_ids', 'powiat' or 'all'")
     report = DeepenReport(requested=len(site_ids))
     if not site_ids:
         return report.summary()

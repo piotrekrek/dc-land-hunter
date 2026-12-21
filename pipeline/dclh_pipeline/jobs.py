@@ -18,7 +18,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from dclh_pipeline.check_job import run_check_job
-from dclh_pipeline.config import SourceSpec, load_sources
+from dclh_pipeline.config import SourceSpec, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.db.models import JobRow, PowiatPriorityRow, RunRow, SearchRunRow, SourceRow
 from dclh_pipeline.deepen import run_deepen
@@ -166,6 +166,22 @@ def search_summary(found: PowiatSearch, sites: int) -> dict[str, Any]:
     }
 
 
+def deepen_queued(session: Session) -> bool:
+    """True when a planner `deepen` job for the whole AOI is pending or running (a night that overran)."""
+    return (
+        session.scalar(
+            select(JobRow.id)
+            .where(
+                JobRow.kind == "deepen",
+                JobRow.status.in_(("pending", "running")),
+                JobRow.payload["all"].as_boolean().is_(True),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
     """Queue the powiats attempted longest ago, each with a deadline at the end of the night window."""
     limit = int(payload.get("limit", 8))
@@ -205,11 +221,19 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
         enqueue(
             session, "search", {"powiat": teryt, "not_after": deadline.isoformat()}, requested_by="planner"
         )
+    # Deferred sampling: level 2 (KIUG, KIMPZP) for the qualifying sites runs behind the night's searches, in
+    # the time they leave, highest score first, until the window closes. One such job at a time.
+    deepen_job = None
+    if load_scoring().search.sampling == "deferred" and not deepen_queued(session):
+        deepen_job = enqueue(
+            session, "deepen", {"all": True, "not_after": deadline.isoformat()}, requested_by="planner"
+        ).id
     return {
         "queued": chosen,
         "not_after": deadline.isoformat(),
         "already_queued": sorted(busy),
         "hidden_outside_aoi": hidden,
+        "deepen_job": deepen_job,
     }
 
 

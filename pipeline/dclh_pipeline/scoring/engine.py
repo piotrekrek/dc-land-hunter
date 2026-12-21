@@ -671,7 +671,7 @@ def _penalty_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
         flag("pen_landscape", "Park krajobrazowy / OChK", f.landscape_park_or_ochk, p.landscape_park_or_ochk, "Teren w parku krajobrazowym lub obszarze chronionego krajobrazu.", "Poza parkami krajobrazowymi i OChK.", "formy ochrony przyrody"),
         share("pen_mining_terrain", "Teren górniczy", f.mining_terrain_pct, p.mining_terrain, 0.0, "{v}% terenu w terenie górniczym.", "Poza terenami górniczymi.", "tereny górnicze"),
         share("pen_mineral_deposit", "Złoże kopaliny", f.deposit_overlap_pct, p.mineral_deposit, 0.0, "{v}% terenu na udokumentowanym złożu kopaliny (MIDAS).", "Brak udokumentowanych złóż kopalin pod terenem.", "złoża kopalin"),
-        share("pen_soil_iii", "Gleby klasy III", f.soil_class_iii_pct, p.soil_class_III_pct_over_30, SOIL_III_PENALTY_THRESHOLD_PCT, "{v}% terenu to gleby klasy III (próg 30%).", "Mało gleb klasy III.", "klasy gleb"),
+        share("pen_soil_iii", "Gleby klasy III", f.soil_class_iii_pct, p.soil_class_III_pct_over_30, SOIL_III_PENALTY_THRESHOLD_PCT, "{v}% terenu to gleby klasy III (próg 30%).", "Mało gleb klasy III.", "klasy gleb (poziom 2: nie sprawdzono jeszcze)"),
         _scored(
             "pen_residential", "penalty", f"Zabudowa mieszkaniowa do {_n(hi, 0)} m", f.residential_min_m, 0.0,
             lambda m: (

@@ -360,6 +360,13 @@ where over half of the KIUG points got no answer is refused (an outage must not 
 failed chunks in a row fail the job. Sites deepened get today's scoring rules (not only the soil effect).
 A re-search of a powiat keeps the soil and KIMPZP facts of a site whose `site_id` did not change.
 
+`search.sampling` in `config/scoring.yaml` picks where level 2 happens. `inline` (today): the search asks KIUG
+and KIMPZP for every kept site. `deferred`: the search stops at level 1 (about 40% of the time); `plan_searches`
+(21:00) then queues one `deepen` job `{"all": true, "not_after": <07:00>}` behind the night's searches, which
+takes the qualifying sites of the whole AOI, highest score first, until the window closes (one such job at a
+time; a night's leftovers wait for the next). Config is read at job start, so flipping it needs a deploy of the
+file only (no restart of the database). To go back, set `inline`: sites stay as they are.
+
 ## Existing buildings on stored sites (`backfill-buildings`)
 
 `built_up_pct` and `built_free_ha` (every BDOT10k building, any function) block a site that is already built on
