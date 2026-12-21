@@ -28,6 +28,9 @@
 - **Choczewo (B5.3):** the RTB power workstream says "Rejon Choczewa: nowa stacja 400 kV PSE (N km od lokalizacji), kolejka
   odbiorców w ODB" for sites of Pomorskie (`rtb.choczewo_voivodeship_teryt` 22) within `rtb.choczewo_km` (60) of the Choczewo
   400 kV station (`rtb.choczewo_station_osm_id`, OSM way 1119590976). A note only, no status change.
+- **Production (21.12.2026):** PR #281 merged and deployed 11:00 Warsaw (backup first; migration head 0028, renumbered from
+  0027 after R5 took it). `dclh backfill-station-res --write` stored 113 stations in 11 s (largest: 644 MW wind near one node;
+  Choczewo node 353 MW wind, 207 MW PV within 30 km). `top_stations` shows `res` for all rows; no notes yet (empty template).
 ## R5 = D7: line description in the map popup (19.12.2026)
 
 - **Measured first (production, read-only):** `lines` had 16,105 rows, **0** with `circuits`, `operator` or `dso`: the
