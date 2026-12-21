@@ -1,5 +1,22 @@
 # Status
 
+## Private distribution operators (R7 / B5.2): production run (21.12.2026)
+
+- **Shipped:** PR #282 (deployed 19.12.2026). `dclh fetch ure_osd` had not been run after the deploy (the 22,594
+  `osd_private_in_gmina` values written by searches since then were all null, no snapshot), so the fact was empty.
+- **Run (21.12.2026, 10:30-12:00 Warsaw, no job running):** `dclh fetch ure_osd` (188 operators with a legal form,
+  about 9 min, 495 MB peak); backup `dclh-nightly-20261221-1052.dump` (1.1 GB); `dclh backfill-osd --write --limit
+  30000` in 13 batches with `VACUUM (PARALLEL 0) sites` between them, until 0 left to write for both keys. No
+  `rescore-all`, no score change.
+- **Coverage on the 360,597 stored sites:** every site has the fact (0 missing). 49,849 sites (13.8%) have at least one
+  private operator in their gmina, 31,486 (8.7%) one with a 110 kV or high-voltage network, 23,520 of the fact values
+  are `verified` (every operator named from the hand-checked CSV). The most frequent: Energoserwis Kleszczów and PGE GiEK
+  (powiat bełchatowski), KGHM (Legnica-Głogów), ArcelorMittal and Siarkopol Tarnobrzeg.
+- **Known limits:** most operators without 110 kV name "teren zakładu" or a locality, so only those whose licence names a
+  gmina are placed (`SIDE`, `Eltronik Acpro` show "napięcie nieznane": the text gives no kV). A new 110 kV licence needs a
+  row in `config/ure_osd_areas.csv`. A powiat-wide licence (Energoserwis Kleszczów, all 8 gminas of powiat bełchatowski)
+  inflates the counts around Bełchatów.
+
 ## Search funnel F0: level 0, powiat order (21.12.2026)
 
 - **What:** `pick_powiats` orders never-attempted powiats by a prospect score (`powiat_prospects`, one SQL over
