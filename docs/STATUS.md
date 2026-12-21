@@ -22,7 +22,11 @@
   (ref)" and lists Obwody ("2 tory"), Przewody, Operator and the OSM source with "szacowane".
 - **Tests:** parse test on a small OSM fixture (tags reach `Line`), count-tag edge cases, `load_grid` -> `tiles.lines`
   on PostGIS, popup tests (full tags, Polish plural of "tor").
-- **Refresh and coverage:** see the production note below once run.
+- **Production (21.12.2026):** PR #280 deployed 19.12 (migration 0027); `dclh load-grid` run 21.12 10:34 after a backup
+  (`dclh-nightly-20261221-1030.dump`), using the cached parse of the saved extract. Coverage of 16,105 lines >= 110 kV:
+  name 7,224 (45%), ref 3,683 (23%), operator 6,985 (43%), `dso` 6,743 (42%), circuits 4,690 (29%), cables 10,762
+  (67%). 110 kV: 13,438 lines, 4,043 with circuits, 5,961 with a name. The rest is untagged in OSM; the popup shows
+  only what is there. Map tile checked in the database (`tiles.lines`), not in a browser.
 
 ## R3 = D5: tier backup line (19.12.2026)
 
