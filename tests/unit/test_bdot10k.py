@@ -342,3 +342,35 @@ def test_a_building_with_a_too_short_outline_is_dropped_not_fatal(tmp_path: Path
     snapshot = SnapshotStore(tmp_path).save("bdot10k", powiat_zip(members), suffix=".zip")
     table = Bdot10kConnector(SPEC, teryt="1421").parse(snapshot)
     assert len(table) == 1
+
+
+BUILT_UP_MEMBER = "PL.PZGiK.330.1421/BDOT10k/PL.PZGiK.330.1421__OT_PTZB_A.xml"
+
+
+def test_parse_built_up_reads_the_land_cover_polygons(tmp_path: Path) -> None:
+    def zone(i: int, x0: float) -> str:
+        ring = f"{x0} 480000 {x0 + 80} 480000 {x0 + 80} 480080 {x0} 480080 {x0} 480000"
+        return f"""<gml:featureMember><ot:OT_PTZB_A gml:id="zab_{i}"><ot:rodzaj>jednorodzinna</ot:rodzaj>
+<ot:geometria><gml:Polygon gml:id="z{i}" srsName="EPSG:2180" srsDimension="2"><gml:exterior><gml:LinearRing>
+<gml:posList>{ring}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></ot:geometria>
+</ot:OT_PTZB_A></gml:featureMember>"""
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2" '
+        'xmlns:ot="urn:gugik:specyfikacje:gmlas:bazaDanychObiektowTopograficznych10k:2.0">'
+        + zone(1, 625_000)
+        + zone(2, 625_200)
+        + "</gml:FeatureCollection>"
+    ).encode()
+    store = SnapshotStore(tmp_path)
+    table = Bdot10kConnector(SPEC, teryt="1421").parse_built_up(
+        store.save("bdot10k", powiat_zip({BUILT_UP_MEMBER: xml}), suffix=".zip")
+    )
+    assert len(table) == 2 and table.crs.to_epsg() == 2180
+    assert table.geometry.area.sum() == 2 * 80 * 80
+    # A zip without the member (the sample has buildings only) gives an empty table, not an error.
+    empty = Bdot10kConnector(SPEC, teryt="1421").parse_built_up(
+        store.save("bdot10k", powiat_zip(SAMPLE), suffix=".zip")
+    )
+    assert empty.empty

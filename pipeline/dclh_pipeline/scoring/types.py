@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from dclh_pipeline.model.provenance import Confidence
 
@@ -101,6 +102,10 @@ class SiteFeatures:
     psi_aid_pts: Fact[float] | None = None
     dist_res_cluster_km: Fact[float] | None = None
     dist_rail_km: Fact[float] | None = None  # nearest railway line in use (TAK 1.24), context only
+    # Cable route proxy (C5): straight line to the nearest operator GPZ and PSE node with the shares of
+    # built-up land, protected areas and forest in a corridor and the crossings of rail, motorways and
+    # rivers. Not scored.
+    route_corridor: Fact[dict[str, Any]] | None = None
     env_decision_found: Fact[bool] | None = None
     public_seller: Fact[bool] | None = None
     # constraints (share of the site area, 0..100, or booleans / metres)

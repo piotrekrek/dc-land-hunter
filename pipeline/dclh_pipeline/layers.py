@@ -42,6 +42,7 @@ from dclh_pipeline.model.features import (
     Layer,
     NatureDistanceLayer,
     PvFarmLayer,
+    RouteLayers,
     SiteLayers,
     ZoningLayer,
     build_grid_index,
@@ -74,6 +75,11 @@ from dclh_pipeline.sources.osm_infra import airport_ols_layer, gas_zone_layer, r
 from dclh_pipeline.sources.osm_power import OsmPowerConnector, to_grid
 from dclh_pipeline.sources.osm_rail import rail_layer, read_rail
 from dclh_pipeline.sources.osm_res import pv_farm_layer, read_res, res_cluster_layer
+from dclh_pipeline.sources.osm_route import (
+    MOTORWAY,
+    RIVER,
+    read_route_lines,
+)
 from dclh_pipeline.sources.prg import PrgConnector, big_city_layer
 from dclh_pipeline.sources.psi import load_psi_layer
 from dclh_pipeline.sources.ru import (
@@ -133,6 +139,8 @@ class StaticLayers:
     nature: NatureDistanceLayer | None = None  # GDOŚ nearest-area distances (TAK 4.4)
     airports: Layer | None = None  # `connectivity.airports` in scoring.yaml
     rail: Layer | None = None  # OSM railway lines in use (TAK 1.24, context only)
+    motorway: Layer | None = None  # OSM motorways, a crossing of the cable route proxy (C5)
+    river: Layer | None = None  # OSM rivers and canals, ditto
 
 
 @dataclass(frozen=True)
@@ -145,6 +153,7 @@ class AreaLayers:
     housing: Layer | None = None
     buildings: Layer | None = None  # every building, any function
     forest: Layer | None = None
+    built_up: Layer | None = None  # BDOT10k built-up land (PTZB), for the cable route proxy
     roads: Layer | None = None  # public roads (BDOT10k): lines
     zoning: tuple[ZoningLayer, ...] = ()
     plan_ogolny: PlanOgolnyLayer | None = None
@@ -185,6 +194,13 @@ def load_static_layers(
     res_layer = res_cluster_layer(res_objects, osm_snapshot.fetched_at)
     pv_layer = pv_farm_layer(res_objects, osm_snapshot.fetched_at)
     rail = rail_layer(read_rail(osm_snapshot.path), osm_snapshot.fetched_at)
+    motorway = river = None
+    try:  # an informational layer must never stop a search
+        route_lines = read_route_lines(osm_snapshot.path)
+        motorway = _line_layer(route_lines[MOTORWAY], osm_snapshot.fetched_at)
+        river = _line_layer(route_lines[RIVER], osm_snapshot.fetched_at)
+    except Exception:
+        log.exception("OSM route lines could not be read; route crossings stay missing")
     gdos = GdosConnector(config.get("gdos")).parse(gdos_snapshot)
     protected_layer = Layer(
         source_id="gdos",
@@ -214,6 +230,8 @@ def load_static_layers(
         res_clusters=res_layer,
         pv_farms=pv_layer,
         rail=rail,
+        motorway=motorway,
+        river=river,
         capacity=grid_capacity,
         protected=protected_layer,
         landscape=landscape_layer,
@@ -225,6 +243,13 @@ def load_static_layers(
         telecom=telecom_node_layer(store, config.get("uke")),
         airports=airport_layer(cfg.connectivity),
     )
+
+
+def _line_layer(lines: gpd.GeoSeries, as_of: datetime | None) -> Layer | None:
+    """OSM lines as a layer; None when the extract has none, so their crossings stay missing."""
+    if lines.empty:
+        return None
+    return Layer(source_id="osm_power", index=GeomIndex(lines), as_of=as_of, confidence=Confidence.ESTIMATED)
 
 
 def powiat_unit(static: StaticLayers, teryt: str) -> Any:
@@ -242,6 +267,28 @@ def load_industrial(static: StaticLayers, area: BaseGeometry) -> Layer | None:
     """Industrial and brownfield areas around `area`: powered brownfields and the zoning fallback."""
     bounds = tuple(area.buffer(POWERED_BROWNFIELD_NEAR_M).bounds)
     return industrial_layer(read_industrial(static.osm_snapshot.path, bounds), static.osm_snapshot.fetched_at)
+
+
+def build_route_layers(static: StaticLayers, area: AreaLayers, powiat_area: BaseGeometry) -> RouteLayers:
+    """The layers of the cable route proxy: built-up land and forest of the powiat (BDOT10k, so their shares
+    cover only the part of a corridor inside `powiat_area`), GDOŚ protected areas, rail, motorways and rivers.
+    A part that is not loaded stays None, so its numbers are missing."""
+
+    def index(layer: Layer | None) -> GeomIndex | None:
+        return None if layer is None else layer.index
+
+    return RouteLayers(
+        source_id="osm_power",
+        as_of=static.osm_snapshot.fetched_at,
+        confidence=Confidence.ESTIMATED,
+        built_up=index(area.built_up),
+        forest=index(area.forest),
+        coverage=powiat_area,
+        protected=static.protected.index,
+        rail=index(static.rail),
+        motorway=index(static.motorway),
+        river=index(static.river),
+    )
 
 
 @contextmanager
@@ -284,7 +331,7 @@ def load_area_layers(
     for a place with no plan) instead of failing the search; `ru_budget.report()` says what happened.
     """
     reporter = reporter or NullReporter()
-    flood = flood_02 = housing = all_buildings = forest = roads = None
+    flood = flood_02 = housing = all_buildings = forest = built_up = roads = None
     mining: dict[str, Layer] | None = None
     zoning: tuple[ZoningLayer, ...] = ()
     plan_ogolny: PlanOgolnyLayer | None = None
@@ -333,11 +380,13 @@ def load_area_layers(
         every_building = connector_b.parse_all_buildings(snapshot_b)
         trees = connector_b.parse_forest(snapshot_b)
         public_roads = connector_b.parse_roads(snapshot_b)
+        built_up_zones = connector_b.parse_built_up(snapshot_b)
         if clip is not None:
             window = box(*clip)
             buildings = buildings[buildings.geometry.intersects(window)]
             every_building = every_building[every_building.geometry.intersects(window)]
             trees = trees[trees.geometry.intersects(window)]
+            built_up_zones = built_up_zones[built_up_zones.geometry.intersects(window)]
             # Roads are asked "how far is the nearest one", so they keep a wider margin than the other layers.
             public_roads = public_roads[public_roads.geometry.intersects(window.buffer(ROAD_MARGIN_M))]
         housing = Layer(
@@ -355,6 +404,12 @@ def load_area_layers(
         forest = Layer(
             source_id="bdot10k",
             index=GeomIndex(trees.geometry),
+            as_of=snapshot_b.fetched_at,
+            confidence=Confidence.VERIFIED,
+        )
+        built_up = Layer(
+            source_id="bdot10k",
+            index=GeomIndex(built_up_zones.geometry),
             as_of=snapshot_b.fetched_at,
             confidence=Confidence.VERIFIED,
         )
@@ -386,6 +441,7 @@ def load_area_layers(
         housing=housing,
         buildings=all_buildings,
         forest=forest,
+        built_up=built_up,
         roads=roads,
         zoning=zoning,
         plan_ogolny=plan_ogolny,
@@ -468,7 +524,12 @@ def _midas_layer(midas: gpd.GeoDataFrame, kind: str, as_of: datetime) -> Layer:
     )
 
 
-def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer | None) -> SiteLayers:
+def build_site_layers(
+    static: StaticLayers,
+    area: AreaLayers,
+    industrial: Layer | None,
+    route: RouteLayers | None = None,
+) -> SiteLayers:
     """Everything a site's features come from. A layer that is `None` stays out: its facts are missing."""
     constraints: dict[str, Layer] = {"protected_nature": static.protected}
     constraints.update(
@@ -509,6 +570,7 @@ def build_site_layers(static: StaticLayers, area: AreaLayers, industrial: Layer 
         nature=static.nature,
         airports=static.airports,
         rail=static.rail,
+        route=route,
     )
 
 

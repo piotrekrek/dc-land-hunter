@@ -289,6 +289,27 @@ docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # af
 Each written row rewrites its `detail`, so batch it and vacuum between batches, as for `rescore-all`. Only sites
 whose stored distance differs are written, so a rerun continues where the last one stopped.
 
+## Cable route proxy on stored sites (`backfill-route`)
+
+`route_corridor` (C5): a straight line from the site to the nearest operator GPZ and to the nearest PSE 220/400 kV
+node, with the shares of built-up land, protected areas (GDOŚ) and forest in a corridor `route.corridor_m` wide
+(default 200 m, `verified: false`) and the crossings of rail, motorways and rivers. OSM-based, `estimated`,
+informational: no score, profile or `site_history` change. A route longer than `route.max_km` (30) keeps its length
+only. A search fills it for its powiat; for stored sites it comes from their geometry, powiat by powiat (the OSM
+areas of a powiat and 30 km around it are read once). Outside the nightly window, with no job or other backfill
+running (`pgrep -af 'dclh backfill|compose run'`), after `scripts/backup_db.sh`. `docker compose run --rm`, not
+`docker exec`, so a deploy does not kill it:
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm worker dclh backfill-route --powiat 0810   # dry run, one powiat
+docker compose -f infra/docker-compose.yml run --rm worker dclh backfill-route --write --limit 30000
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (PARALLEL 0) sites"   # after every batch
+```
+
+Sites that already hold the key are skipped, so a rerun continues where the last stopped; `--refresh` recomputes
+them (after a change of `route.corridor_m` or a new OSM extract). Pages are taken in `site_id` order, one short
+transaction each. The output reports the OSM read time and the milliseconds per site.
+
 ## Existing buildings on stored sites (`backfill-buildings`)
 
 `built_up_pct` and `built_free_ha` (every BDOT10k building, any function) block a site that is already built on

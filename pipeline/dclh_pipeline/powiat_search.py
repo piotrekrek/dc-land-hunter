@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from shapely.geometry.base import BaseGeometry
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -30,6 +31,9 @@ from dclh_pipeline.db.models import JobRow, SearchRunRow
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.layers import (
     STEP_ZONING,
+    AreaLayers,
+    StaticLayers,
+    build_route_layers,
     build_site_layers,
     load_area_layers,
     load_industrial,
@@ -38,6 +42,7 @@ from dclh_pipeline.layers import (
     soil_sampler,
     zoning_sampler,
 )
+from dclh_pipeline.model.features import RouteLayers
 from dclh_pipeline.response_cache import ResponseCache
 from dclh_pipeline.search import SamplingAbortedError, SearchDeadlineError, SearchResult, run_search
 from dclh_pipeline.settings import Settings, get_settings
@@ -190,6 +195,7 @@ def search_powiat(
             ru_budget=ru_budget,
             ru_area=area,
         )
+        route = _route_layers(static, area_layers, area)
         if ru_budget.exhausted:
             log.warning("powiat %s searched without RU zoning: %s", teryt, ru_budget.report())
         if should_stop():
@@ -201,7 +207,7 @@ def search_powiat(
 
         result = run_search(
             area,
-            build_site_layers(static, area_layers, industrial),
+            build_site_layers(static, area_layers, industrial, route),
             cfg,
             fetch_parcels,
             parcels_as_of=None,
@@ -222,6 +228,15 @@ def search_powiat(
         cache_misses=cache.misses,
         ru=ru_budget.report(),
     )
+
+
+def _route_layers(static: StaticLayers, area: AreaLayers, powiat: BaseGeometry) -> RouteLayers | None:
+    """Layers of the cable route proxy; None when they cannot be built, so its fact stays missing."""
+    try:
+        return build_route_layers(static, area, powiat)
+    except Exception:
+        log.exception("route corridor layers could not be read; the fact stays missing")
+        return None
 
 
 def record_attempt(

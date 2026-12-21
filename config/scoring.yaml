@@ -121,6 +121,14 @@ proxies:
   gas_zone_m: 15
   runway_min_m: 400
 
+# Cable route proxy (C5, informational, no points; `verified: false`). A straight line from the site to the
+# nearest operator GPZ and the nearest PSE 220/400 kV node. corridor_m: total width of the corridor in which
+# the shares of built-up land, protected areas and forest are measured. max_km: a longer route gets its length
+# only; OSM areas are read this far around the powiat searched (or backfilled).
+route:
+  corridor_m: 200
+  max_km: 30
+
 # Grid pre-filter (pipeline step 4). A zone is kept if ANY condition holds.
 prefilter:
   line110_km: 3

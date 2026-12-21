@@ -181,6 +181,15 @@ class Proxies(_Model):
     runway_min_m: float = Field(default=400.0, ge=0)  # shorter runways (farm strips) get no OLS
 
 
+class Route(_Model):
+    """Cable route proxy (C5, `route_corridor`): a straight line to the nearest GPZ and PSE node."""
+
+    corridor_m: float = Field(default=200.0, gt=0)  # total width of the corridor around the line
+    # A longer route gets its length only, no shares or crossings. OSM areas are read this far around
+    # a powiat, so every corridor that is measured lies inside the data.
+    max_km: float = Field(default=30.0, gt=0)
+
+
 class Prefilter(_Model):
     line110_km: float = Field(gt=0)
     gpz110_km: float = Field(gt=0)
@@ -332,6 +341,7 @@ class ScoringConfig(_Model):
     bonus: BonusParams
     penalties: Penalties
     proxies: Proxies = Proxies()
+    route: Route = Route()
     prefilter: Prefilter
     search: SearchParams = SearchParams()
     small: SmallSites = SmallSites()
