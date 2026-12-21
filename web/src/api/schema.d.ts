@@ -1913,6 +1913,11 @@ export interface components {
              */
             min_stations: number;
             /**
+             * Min Station Separation Km
+             * @default 1
+             */
+            min_station_separation_km: number;
+            /**
              * Line Min Voltage Kv
              * @default 220
              */
@@ -2371,6 +2376,7 @@ export interface components {
              *       "voltage_110_qualifies": false,
              *       "published_capacity_required": false,
              *       "min_stations": 2,
+             *       "min_station_separation_km": 1,
              *       "line_min_voltage_kv": 220,
              *       "line_end_within_m": 300,
              *       "years_to_power": [

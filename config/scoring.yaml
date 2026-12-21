@@ -220,6 +220,7 @@ pse100:
   voltage_110_qualifies: false  # 110 kV alone does not qualify
   published_capacity_required: false   # PSE publishes nothing for loads: a missing figure does not exclude a station
   min_stations: 2               # independent PSE stations within max_km (owner 19.12.2026: you connect to a station, not to a line)
+  min_station_separation_km: 1.0   # the 2nd station must be this far from the 1st (one substation can be two OSM points)
   # Information only, never a rule or a ranking key: OSM 220/400 kV lines entering a station (estimated).
   line_min_voltage_kv: 220
   line_end_within_m: 300        # a line enters a station when one of its ends is this close to it

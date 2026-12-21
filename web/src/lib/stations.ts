@@ -43,7 +43,7 @@ export function ruleLines(rules: Omit<Pse100Rules, "years_to_power"> & { years_t
       ? "Stacja musi mieć opublikowaną wolną moc."
       : "Brak opublikowanej mocy nie wyklucza stacji (PSE nie publikuje jej dla odbiorów).",
     rules.min_stations > 1
-      ? `Niezależność: dwie niezależne stacje PSE 220/400 kV w promieniu ${formatKm(rules.max_km)} od działki (do stacji można się przyłączyć, w linię nie można się wciąć).`
+      ? `Niezależność: dwie niezależne stacje PSE 220/400 kV w promieniu ${formatKm(rules.max_km)} od działki (do stacji można się przyłączyć, w linię nie można się wciąć); druga stacja musi leżeć co najmniej ${formatKm(rules.min_station_separation_km)} od pierwszej, bliższe punkty to jedna stacja.`
       : "Wystarczy jedna stacja PSE 220/400 kV w zasięgu.",
     `Linie wchodzące do stacji (${formatNumber(rules.line_min_voltage_kv, 0)} kV i wyżej, dane OSM) to tylko informacja, szacunek: nie są regułą ani kryterium kolejności.`,
     `Czas: przyłączenie trwa co najmniej ${formatNumber(yearsFrom, 0)}–${formatNumber(yearsTo, 0)} lata, w sieci PSE i OSD.`,

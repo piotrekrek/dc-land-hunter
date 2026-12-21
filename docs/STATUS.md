@@ -1,5 +1,17 @@
 # Status
 
+## PSE 100+: the second station must be independent of the first (19.12.2026)
+
+- **Why:** "SE Świebodzice" and "Świebodzice" are two OSM points 329 m apart, one substation: each counted as the
+  other's second station and they headed the ranking. Owner: "popraw".
+- **What:** `pse100.min_station_separation_km` (default 1.0, `verified: false`). The second station of a site is the
+  nearest one lying at least that far from the first; nearer twins are skipped. One SQL (`station_link._nearest`) serves
+  the search and `dclh backfill-node-id`, which has a new `--redo` flag to recompute sites already filled. The profile
+  rule reads the stored `node2_km`, so it follows. Test: two points 329 m apart and a third 10 km away
+  (`test_a_station_beside_the_first_is_not_independent`). The assumptions block on `/stacje` states the separation.
+- **Production run:** see below once shipped.
+
+
 ## PSE stations: wind and PV nearby, owner's notes, Choczewo line (R4, 19.12.2026)
 
 - **What:** migration `0028` adds `station_res` (wind and PV MW within `stations.res_km`, default 30 km, `verified: false`,
@@ -27,7 +39,11 @@
   (ref)" and lists Obwody ("2 tory"), Przewody, Operator and the OSM source with "szacowane".
 - **Tests:** parse test on a small OSM fixture (tags reach `Line`), count-tag edge cases, `load_grid` -> `tiles.lines`
   on PostGIS, popup tests (full tags, Polish plural of "tor").
-- **Refresh and coverage:** see the production note below once run.
+- **Production (21.12.2026):** PR #280 deployed 19.12 (migration 0027); `dclh load-grid` run 21.12 10:34 after a backup
+  (`dclh-nightly-20261221-1030.dump`), using the cached parse of the saved extract. Coverage of 16,105 lines >= 110 kV:
+  name 7,224 (45%), ref 3,683 (23%), operator 6,985 (43%), `dso` 6,743 (42%), circuits 4,690 (29%), cables 10,762
+  (67%). 110 kV: 13,438 lines, 4,043 with circuits, 5,961 with a name. The rest is untagged in OSM; the popup shows
+  only what is there. Map tile checked in the database (`tiles.lines`), not in a browser.
 
 ## R3 = D5: tier backup line (19.12.2026)
 
@@ -108,8 +124,15 @@
   comes up. A powered brownfield over the threshold (or with too little free land) is now "Do weryfikacji" with a
   blocking check "sprawdź, czy zakład działa i czy hale są do rozbiórki" (owner, 19.12.2026: not "Odpada", since
   the halls may come down); under the threshold it stays capped at yellow. `docs/SCORING.md` updated.
-- **Production run:** see below (backfill for all powiats with a stored zip, then reprofile; verdict counts before
-  and after).
+- **Production run (19.12.2026):** backup `dclh-nightly-20261219-0757.dump`; `dclh backfill-buildings --write` in 12
+  batches of ~30,000 with a vacuum after each (in `docker compose run` one-off containers, since parallel deploys
+  restarted `api` and cut the first try), then `dclh reprofile` at 19:18 (6 min). A reprofile by another session
+  had run mid-backfill and left 182,292 sites with "Brak danych: zabudowy"; the final one fixed that.
+  Building facts: 25,049 → 338,002 of 338,003 sites (powiat 1009 has no stored zip). Checks after: 0 sites over 5%
+  built (not a brownfield) without a red verdict in either profile; 202 brownfields "Do weryfikacji" for buildings;
+  site-dd65f16738b8 (Włocławek) is "Do weryfikacji" for both profiles. Verdicts (built/container), before 07:57 →
+  after 19:24 (the PSE 100+ changes #270–#279 shipped in between, so not all of the shift is buildings): a site
+  green or yellow in some profile 3,880 → 2,514; green in some profile 10 → 5; red in both 95,327 → 126,178.
 
 ## Site feedback: "Zgłoś błąd" on the site card (18.12.2026)
 
