@@ -43,6 +43,17 @@ def register(mcp: FastMCP, public_url: str) -> None:
         return {"site_id": site_id, "watched": state.watched, "url": site_url(public_url, site_id)}
 
     @mcp.tool(annotations=CHECK)
+    async def deepen_site(site_id: str) -> dict[str, Any]:
+        """Check soil classes (KIUG) and the zoning plan at the site's points (KIMPZP) for one site: level 2
+        of the search ("Sprawdź glebę i plan"). Use only on explicit request: it asks public services and
+        counts against the user's daily limit. It runs in the background (a few minutes, after a running job);
+        read the outcome with `get_site(site_id)`: `level2.depth` is 2 once it is done, `level2.job_status`
+        follows the job. A site checked within the last months is refused."""
+        require_write_scope()
+        state = await run_db(lambda session, user: sites.deepen_site(site_id, session, user))
+        return {**state.model_dump(mode="json"), "site_id": site_id, "url": site_url(public_url, site_id)}
+
+    @mcp.tool(annotations=CHECK)
     async def check_parcel(
         parcel_id: Annotated[
             str, Field(min_length=1, max_length=100, description="Parcel id, e.g. 142104_2.0013.562/2")

@@ -59,6 +59,7 @@ WRITE_TOOLS = {
     "set_stage",
     "remove_from_pipeline",
     "search_now",
+    "deepen_site",
 }
 
 

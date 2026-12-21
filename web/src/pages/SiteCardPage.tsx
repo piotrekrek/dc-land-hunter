@@ -12,6 +12,7 @@ import { NatureDistances } from "@/components/site/NatureDistances";
 import { PlanningPath } from "@/components/site/PlanningPath";
 import { RailDistance } from "@/components/site/RailDistance";
 import { ConnectionCostCalculator } from "@/components/site/ConnectionCostCalculator";
+import { Level2 } from "@/components/site/Level2";
 import { NearestAirport } from "@/components/site/NearestAirport";
 import { ParcelIds } from "@/components/site/ParcelIds";
 import { PriceComparables } from "@/components/site/PriceComparables";
@@ -26,6 +27,7 @@ import { ToCheck } from "@/components/site/ToCheck";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatHa, formatMW, formatNumber, formatPercent } from "@/lib/format";
 import { reasonLabel } from "@/lib/feedback";
+import { level2Active } from "@/lib/level2";
 import { CONFIDENCE_LABEL, placeLine, type SiteDetail } from "@/lib/sites";
 
 function SiteCard({ site }: { site: SiteDetail }) {
@@ -133,6 +135,7 @@ function SiteCard({ site }: { site: SiteDetail }) {
 
       <ProfileCards profiles={site.profiles} className="mt-6" />
 
+      <Level2 siteId={site.site_id} level2={site.level2} />
       <PlanningPath features={site.features} />
       <BackupGpz features={site.features} />
       <NatureDistances features={site.features} />
@@ -178,6 +181,8 @@ export function SiteCardPage() {
     queryKey: ["site", siteId],
     queryFn: () => unwrap(api.GET("/api/sites/{site_id}", { params: { path: { site_id: siteId } } })),
     retry: (count, error) => shouldRetry(count, error, 2),
+    // While a "Sprawdź glebę i plan" job runs, look again every few seconds.
+    refetchInterval: (query) => (level2Active(query.state.data?.level2) ? 5000 : false),
   });
   const notFound = (site.error as { status?: number } | null)?.status === 404;
 
