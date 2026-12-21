@@ -282,6 +282,11 @@ _CROSSINGS_PL = (
 )
 
 
+def _quoted(name: str) -> str:
+    """An OSM station name in Polish quotes; one that already has them ("… „GPZ Kowary”") is left as it is."""
+    return name if "„" in name else f"„{name}”"
+
+
 def _share_pl(value: float) -> str:
     return "<1" if 0 < value < 1 else _n(value, 0)
 
@@ -335,7 +340,7 @@ def _route_corridor(f: _Builder) -> None:
         if not isinstance(entry, Mapping):
             continue
         name = entry.get("name") if key == "gpz" else None
-        what = f"{target} „{name}”" if name else target
+        what = f"{target} {_quoted(str(name))}" if name else target
         f.say(None, _route_line(entry, what, corridor) + " Szacunek z BDOT10k, OSM i GDOŚ.", "route_corridor")
 
 
