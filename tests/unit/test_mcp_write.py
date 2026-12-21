@@ -28,6 +28,7 @@ CALLS: dict[str, dict[str, Any]] = {
     "watch_site": {"site_id": "site-1"},
     "unwatch_site": {"site_id": "site-1"},
     "check_parcel": {"parcel_id": "142104_2.0013.562/2"},
+    "deepen_site": {"site_id": "site-1"},
 }
 
 
@@ -93,7 +94,10 @@ def forbid_routers(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(*_a: Any, **_kw: Any) -> None:
         raise AssertionError("the router must not be called")
 
-    for module, names in ((sites, ("watch_site", "unwatch_site")), (checks, ("resolve", "start_check"))):
+    for module, names in (
+        (sites, ("watch_site", "unwatch_site", "deepen_site")),
+        (checks, ("resolve", "start_check")),
+    ):
         for name in names:
             monkeypatch.setattr(module, name, boom)
 
@@ -105,6 +109,7 @@ async def test_the_write_tools_say_honestly_what_they_do(mcp: FastMCP) -> None:
         assert hints is not None and hints.readOnlyHint is False and hints.destructiveHint is False, name
     assert tools["watch_site"].idempotentHint is True and tools["unwatch_site"].idempotentHint is True  # type: ignore[union-attr]
     assert tools["check_parcel"].idempotentHint is False  # type: ignore[union-attr]
+    assert tools["deepen_site"].idempotentHint is False  # type: ignore[union-attr]
 
 
 @pytest.mark.parametrize("name", sorted(CALLS))

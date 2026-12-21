@@ -21,6 +21,7 @@ export function site(over: Partial<CheckSiteDetail> = {}): CheckSiteDetail {
     watched: false,
     power_evidence: { level: "rumour", recorded: false },
     feedback_open: 0,
+    level2: { depth: 1 },
     zone_id: null,
     area_ha: 1.2,
     estimated_mw: 7.2,

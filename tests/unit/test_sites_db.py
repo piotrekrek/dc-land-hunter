@@ -483,3 +483,29 @@ def test_every_listed_site_names_its_weakest_item(seeded: None, client: TestClie
     items = client.get("/api/sites", params={"include_excluded": "true"}).json()["items"]
     assert all(i["weakest_label_pl"] is None or i["weakest_label_pl"] for i in items)
     assert any(i["weakest_label_pl"] for i in items)
+
+
+def test_deepen_endpoint_queues_one_job_and_the_card_carries_its_state(
+    seeded: None, client: TestClient
+) -> None:
+    site_id = _site_id(client)
+    with session_scope() as session:
+        session.execute(text("DELETE FROM jobs WHERE kind = 'deepen'"))
+        session.execute(
+            text(
+                "INSERT INTO users (email, password_hash, role) VALUES ('t@example.org', 'x', 'member') ON CONFLICT DO NOTHING"
+            )
+        )
+    assert client.get(f"/api/sites/{site_id}").json()["level2"] == {
+        "depth": 1,
+        "deepened_at": None,
+        "job_id": None,
+        "job_status": None,
+    }
+    first = client.post(f"/api/sites/{site_id}/deepen")
+    assert first.status_code == 200 and first.json()["job_status"] == "pending"
+    assert client.post(f"/api/sites/{site_id}/deepen").json()["job_id"] == first.json()["job_id"]
+    assert client.get(f"/api/sites/{site_id}").json()["level2"]["job_status"] == "pending"
+    assert client.post("/api/sites/nope/deepen").status_code == 404
+    with session_scope() as session:
+        session.execute(text("DELETE FROM jobs WHERE kind = 'deepen'"))

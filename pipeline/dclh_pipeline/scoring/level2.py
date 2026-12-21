@@ -55,6 +55,20 @@ def with_level2(
     return replace(features, **changes) if changes else features
 
 
+def depth_of(detail: dict[str, Any]) -> tuple[int, str | None]:
+    """(depth, deepened_at as stored) of a site's `detail` JSON.
+
+    A site stored before `detail.depth` existed counts as level 2 when it holds a KIUG soil fact (its `as_of`
+    stands in for the date); anything else is level 1, "not checked yet".
+    """
+    if detail.get("depth") is not None:
+        return int(detail["depth"]), detail.get("deepened_at")
+    soil = (detail.get("features") or {}).get("soil_class_iii_pct")
+    if soil is not None and soil.get("source_id") == "kiug":
+        return DEPTH, soil.get("as_of")
+    return 1, None
+
+
 def kimpzp_zoning(geom: BaseGeometry, layer: ZoningLayer | None) -> Fact[Any] | None:
     """The zoning fact the KIMPZP layer gives a site, or None when no plan was answered for it.
 
