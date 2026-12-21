@@ -6415,7 +6415,8 @@
             "$ref": "#/components/schemas/SearchParams",
             "default": {
               "min_parcel_ha": 1.0,
-              "soil_points_per_site": 5
+              "soil_points_per_site": 5,
+              "sampling": "inline"
             }
           },
           "funnel": {
@@ -6573,6 +6574,15 @@
             "minimum": 1.0,
             "title": "Soil Points Per Site",
             "default": 5
+          },
+          "sampling": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "deferred"
+            ],
+            "title": "Sampling",
+            "default": "inline"
           }
         },
         "additionalProperties": false,
