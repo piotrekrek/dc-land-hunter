@@ -143,6 +143,10 @@ search:
   # KIUG soil-class points per site the hard filters keep: about one per 2 ha, at most this many. Each point is
   # one request at 1 per second, so 800 kept sites (powiat 0201) cost up to about 67 minutes.
   soil_points_per_site: 5
+  # Search funnel (PLAN.md): "inline" = the search asks KIUG and KIMPZP for every kept site (today's behaviour);
+  # "deferred" = the search skips them and the `deepen` job (planned after the night's searches) asks about the
+  # qualifying sites only (`funnel:` below). A site "not checked yet" scores neutral, never worse.
+  sampling: inline
 
 # Search funnel, level 2 (PLAN.md "Search funnel", F2): the `deepen` job asks KIUG (soil) and KIMPZP (zoning
 # points) for stored sites only. Qualifying: not red in every profile and score >= min_score, plus watched and

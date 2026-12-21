@@ -201,6 +201,9 @@ class SearchParams(_Model):
     min_parcel_ha: float = Field(default=1.0, ge=0)
     # KIUG soil-class sample points per kept site (about one per 2 ha); each is one request at 1 per second.
     soil_points_per_site: int = Field(default=5, ge=1)
+    # Search funnel (PLAN.md): "inline" asks KIUG and KIMPZP for every kept site during the search; "deferred"
+    # skips them (level 1, about 40% of the time) and leaves them to the `deepen` job (level 2).
+    sampling: Literal["inline", "deferred"] = "inline"
 
 
 class Funnel(_Model):

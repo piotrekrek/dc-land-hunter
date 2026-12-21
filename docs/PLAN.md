@@ -2298,6 +2298,11 @@ Goal: the whole AOI searched in about two weeks, with soil and point zoning for 
 - `detail.depth` (1 or 2) and `detail.deepened_at` are stored in the JSON, no migration. Rows written before
   this with a KIUG soil fact count as level 2 (the soil `as_of` is their date).
 - A search that samples inline (`inline`) stamps the sites it asked about with `depth = 2`.
+- F1: `search.sampling: inline|deferred` (default `inline` until the switch). `plan_searches` queues one
+  `deepen {"all": true, not_after}` job after the night's searches (qualifying sites of the whole AOI by score, so
+  a night that leaves time also works off earlier nights' backlog; no per-night powiat list needed). Searches queued
+  by `plan_searches` still fill the night first; deepening gets what they leave (a measured night decides whether
+  `limit` in the crontab should drop).
 - Safety: a chunk with over half of the KIUG points unanswered is refused; two failed chunks fail the job.
 
 ### Order, sessions and risks

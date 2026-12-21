@@ -144,3 +144,42 @@ def test_a_priority_powiat_outside_the_aoi_is_not_searched(monkeypatch: pytest.M
 
 def test_without_an_aoi_the_plan_searches_everything(monkeypatch: pytest.MonkeyPatch) -> None:
     assert plan(monkeypatch) == ["0001", "0002", "0003", "0004", "0005"]
+
+
+def plan_result(monkeypatch: pytest.MonkeyPatch, sampling: str) -> dict[str, object]:
+    cfg = jobs.load_scoring()
+    monkeypatch.setattr(
+        jobs,
+        "load_scoring",
+        lambda: cfg.model_copy(update={"search": cfg.search.model_copy(update={"sampling": sampling})}),
+    )
+    monkeypatch.setattr(jobs, "SnapshotStore", lambda _raw: SimpleNamespace(latest=lambda _id: object()))
+    monkeypatch.setattr(jobs, "powiats_from_prg", lambda _snapshot: sorted(POWIATS))
+    with session_scope() as session:
+        return jobs._job_plan_searches(session, {"limit": 10})
+
+
+def deepen_payloads() -> list[dict[str, object]]:
+    with session_scope() as session:
+        return list(
+            session.scalars(select(JobRow.payload).where(JobRow.kind == "deepen").order_by(JobRow.id))
+        )
+
+
+def test_deferred_sampling_queues_one_deepen_job_behind_the_searches(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = plan_result(monkeypatch, "deferred")
+    [payload] = deepen_payloads()
+    assert payload == {"all": True, "not_after": result["not_after"]}
+    assert result["deepen_job"] is not None
+    # A second plan while that job waits (or runs, after an overrunning night) does not stack another.
+    again = plan_result(monkeypatch, "deferred")
+    assert again["deepen_job"] is None and len(deepen_payloads()) == 1
+    # The deepen job comes after the searches of the same plan: the worker takes the oldest job first.
+    with session_scope() as session:
+        kinds = list(session.scalars(select(JobRow.kind).order_by(JobRow.id)))
+    assert kinds[-1] == "deepen" and "search" in kinds[:-1]
+
+
+def test_inline_sampling_queues_no_deepen_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert plan_result(monkeypatch, "inline")["deepen_job"] is None
+    assert deepen_payloads() == []

@@ -2452,7 +2452,8 @@ export interface components {
             /**
              * @default {
              *       "min_parcel_ha": 1,
-             *       "soil_points_per_site": 5
+             *       "soil_points_per_site": 5,
+             *       "sampling": "inline"
              *     }
              */
             search: components["schemas"]["SearchParams"];
@@ -2588,6 +2589,12 @@ export interface components {
              * @default 5
              */
             soil_points_per_site: number;
+            /**
+             * Sampling
+             * @default inline
+             * @enum {string}
+             */
+            sampling: "inline" | "deferred";
         };
         /** SheetLayerOut */
         SheetLayerOut: {

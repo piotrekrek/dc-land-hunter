@@ -389,7 +389,7 @@ def profile_verdict(
     s1, s3 = f.soil_class_i_ii_pct, f.soil_class_iii_pct
     soil_share = (s1.value if s1 else 0.0) + (s3.value if s3 else 0.0) if (s1 or s3) else None
     add(w.soil, None if soil_share is None else max(0.0, 1.0 - soil_share / 100.0), "soil",
-        "klasy gleb", None)  # fmt: skip
+        "klasy gleb (poziom 2: nie sprawdzono jeszcze)", None)  # fmt: skip
 
     total_w = sum(wt for wt, _ in soft)
     score = sum(wt * s for wt, s in soft) / total_w if total_w else NEUTRAL

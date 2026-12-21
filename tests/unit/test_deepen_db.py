@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -275,7 +276,6 @@ def test_a_re_search_keeps_level_2_of_an_unchanged_site_and_drops_it_for_a_chang
 
 
 def test_a_search_that_sampled_the_site_wins_over_the_old_facts() -> None:
-    from dataclasses import replace
 
     a = kept_ids()[0]
     run_deepen({"site_ids": [a]}, sampler=fake_sampler(soil_pct=45.0))
@@ -285,3 +285,22 @@ def test_a_search_that_sampled_the_site_wins_over_the_old_facts() -> None:
     assert (
         stored(a)["detail"]["features"].get("soil_class_iii_pct") is None
     )  # the search's answer, not the old
+
+
+def test_an_all_job_deepens_the_qualifying_sites_of_every_powiat_best_score_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("dclh_pipeline.deepen.CHUNK", 1)  # the order holds between chunks
+    moved = Site(**{**parcel_sites()[0].__dict__, "site_id": "site-in-another-powiat"})
+    other = score_candidates([moved], layers(), CFG)
+    with session_scope() as session:
+        write_sites(session, other, scored_at=SCORED_AT, powiat="1422")
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET score = 70, verdict_built = 'green' WHERE NOT excluded"))
+        session.execute(text("UPDATE sites SET score = 95 WHERE powiat = '1422'"))
+    asked: list[str] = []
+    summary = run_deepen({"all": True}, sampler=fake_sampler(asked=asked))
+    assert summary["requested"] == summary["deepened"] == len(kept_ids())
+    with session_scope() as session:
+        first = session.scalar(text("SELECT powiat FROM sites WHERE site_id = :s"), {"s": asked[0]})
+    assert first == "1422"

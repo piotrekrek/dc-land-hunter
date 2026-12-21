@@ -14,7 +14,7 @@ import statistics
 import tempfile
 import threading
 import time
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -26,7 +26,7 @@ from shapely.geometry.base import BaseGeometry
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from dclh_pipeline.config import load_profiles, load_scoring, load_sources
+from dclh_pipeline.config import ScoringConfig, SourcesConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db.models import JobRow, SearchRunRow
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.layers import (
@@ -44,7 +44,14 @@ from dclh_pipeline.layers import (
 )
 from dclh_pipeline.model.features import RouteLayers
 from dclh_pipeline.response_cache import ResponseCache
-from dclh_pipeline.search import SamplingAbortedError, SearchDeadlineError, SearchResult, run_search
+from dclh_pipeline.search import (
+    SamplingAbortedError,
+    SearchDeadlineError,
+    SearchResult,
+    SoilSampler,
+    ZoningSampler,
+    run_search,
+)
 from dclh_pipeline.settings import Settings, get_settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
 from dclh_pipeline.sources.egib import EgibConnector
@@ -205,14 +212,15 @@ def search_powiat(
             connector = EgibConnector(config.get("egib"), bboxes=tiles)
             return connector.parse(connector.fetch(client, store))
 
+        samplers = point_samplers(cfg, client, config, store, stop_sampling)
         result = run_search(
             area,
             build_site_layers(static, area_layers, industrial, route),
             cfg,
             fetch_parcels,
             parcels_as_of=None,
-            sample_zoning=zoning_sampler(client, config, store, stop_sampling),
-            sample_soil=soil_sampler(client, config, store, cfg, stop_sampling),
+            sample_zoning=samplers.zoning,
+            sample_soil=samplers.soil,
             should_stop=should_stop,
             profiles=load_profiles(),
             abort_sampling=sampling_failed.set,
@@ -227,6 +235,29 @@ def search_powiat(
         cache_hits=cache.hits,
         cache_misses=cache.misses,
         ru=ru_budget.report(),
+    )
+
+
+@dataclass(frozen=True)
+class PointSamplers:
+    zoning: ZoningSampler | None
+    soil: SoilSampler | None
+
+
+def point_samplers(
+    cfg: ScoringConfig,
+    client: PoliteClient,
+    config: SourcesConfig,
+    store: SnapshotStore,
+    before_request: Callable[[], None],
+) -> PointSamplers:
+    """The KIMPZP and KIUG samplers a search uses. With `search.sampling: deferred` there are none: the search
+    stops at level 1 and the `deepen` job asks about the qualifying sites later (PLAN.md, "Search funnel")."""
+    if cfg.search.sampling == "deferred":
+        return PointSamplers(None, None)
+    return PointSamplers(
+        zoning_sampler(client, config, store, before_request),
+        soil_sampler(client, config, store, cfg, before_request),
     )
 
 
