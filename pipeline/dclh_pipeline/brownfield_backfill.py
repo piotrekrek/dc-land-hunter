@@ -20,7 +20,7 @@ from dclh_pipeline.config import load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.layers import load_static_layers
 from dclh_pipeline.model.features import GridIndex, Layer, powered_brownfield
-from dclh_pipeline.scoring.run import to_jsonable
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.sources.osm_industrial import industrial_layer, read_industrial

@@ -14,11 +14,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 SCORE_DECIMALS = 1  # scores are compared rounded, so float noise never writes a row
-_VERDICTS = ("verdict_built", "verdict_container")
+VERDICTS = ("verdict_built", "verdict_container", "verdict_pse100")
 
 _OLD = text(
     """
-    SELECT site_id, score, verdict_built, verdict_container FROM sites
+    SELECT site_id, score, verdict_built, verdict_container, verdict_pse100 FROM sites
     WHERE powiat = :powiat AND kind = 'standard' AND NOT excluded
     """
 )
@@ -26,10 +26,11 @@ _INSERT = text(
     """
     INSERT INTO site_history (
         site_id, event, powiat, area_ha, estimated_mw, score, verdict_built, verdict_container,
-        prev_score, prev_verdict_built, prev_verdict_container, scored_at
+        verdict_pse100, prev_score, prev_verdict_built, prev_verdict_container, prev_verdict_pse100, scored_at
     ) VALUES (
         :site_id, :event, :powiat, :area_ha, :estimated_mw, :score, :verdict_built, :verdict_container,
-        :prev_score, :prev_verdict_built, :prev_verdict_container, :scored_at
+        :verdict_pse100, :prev_score, :prev_verdict_built, :prev_verdict_container, :prev_verdict_pse100,
+        :scored_at
     )
     """
 )
@@ -38,10 +39,10 @@ _DROPPED = text(
     """
     INSERT INTO site_history (
         site_id, event, powiat, gmina, area_ha, estimated_mw, score, verdict_built, verdict_container,
-        scored_at
+        verdict_pse100, scored_at
     )
     SELECT s.site_id, 'dropped', s.powiat, g.name, s.area_ha, s.estimated_mw, s.score, s.verdict_built,
-           s.verdict_container, :scored_at
+           s.verdict_container, s.verdict_pse100, :scored_at
     FROM sites s
     LEFT JOIN admin_units g ON g.level = 'gmina' AND ST_Covers(g.geom, ST_PointOnSurface(s.geom))
     WHERE s.powiat = :powiat AND s.site_id = ANY(:ids)
@@ -68,14 +69,18 @@ def diff(
             continue
         seen.add(row["site_id"])
         before = old.get(row["site_id"])
-        event = {k: row[k] for k in ("site_id", "powiat", "area_ha", "estimated_mw", "score", *_VERDICTS)} | {
+        event = {k: row[k] for k in ("site_id", "powiat", "area_ha", "estimated_mw", "score", *VERDICTS)} | {
             "prev_score": None,
             "prev_verdict_built": None,
             "prev_verdict_container": None,
+            "prev_verdict_pse100": None,
         }
         if before is None:
             events.append(event | {"event": "new"})
-        elif _score(before["score"]) != _score(row["score"]) or any(before[v] != row[v] for v in _VERDICTS):
+        elif _score(before["score"]) != _score(row["score"]) or any(
+            before[v] is not None and before[v] != row[v]  # no verdict stored yet is not a change of verdict
+            for v in VERDICTS
+        ):
             events.append(
                 event
                 | {
@@ -83,6 +88,7 @@ def diff(
                     "prev_score": before["score"],
                     "prev_verdict_built": before["verdict_built"],
                     "prev_verdict_container": before["verdict_container"],
+                    "prev_verdict_pse100": before["verdict_pse100"],
                 }
             )
     return events, sorted(set(old) - seen)
@@ -105,7 +111,7 @@ def record(
 
 _OLD_OF = text(
     """
-    SELECT site_id, score, verdict_built, verdict_container FROM sites
+    SELECT site_id, score, verdict_built, verdict_container, verdict_pse100 FROM sites
     WHERE site_id = ANY(:ids) AND kind = 'standard' AND NOT excluded
     """
 )

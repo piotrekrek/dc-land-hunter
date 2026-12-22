@@ -47,14 +47,19 @@ profiles:
     headroom_mw: {full: 60, zero: 0}
     weights: {housing: 15, gpz110: 15, headroom: 10, soil: 8}
   # "Kampus PSE 100+ (beta)": the PSE 100+ mode as a profile (PLAN.md E5; replaces the planned D2 profile). Same
-  # blockers and soft score as "built". On top of them the grid rule of scoring.yaml `pse100`: the nearest PSE
-  # 220/400 kV station within max_km AND a second, independent station within max_km (red when there is none,
-  # "Do weryfikacji" when the distances are not stored yet). min_area_ha is not set here: it is
-  # pse100.min_mw / target.mw_per_ha (100 MW / 6 MW/ha = 16,7 ha), filled in by load_profiles.
+  # blockers as "built". On top of them the grid rule of scoring.yaml `pse100`: the nearest PSE 220/400 kV
+  # station within max_km AND a second, independent station within max_km (red when there is none, "Do
+  # weryfikacji" when the distances are not stored yet). min_area_ha is not set here: load_profiles fills in
+  # pse100.min_mw / target.mw_per_ha (100 MW / 6 MW/ha = 16,7 ha; 8,3 ha at 12 MW/ha near Warsaw).
+  # The grid input is the distance to the PSE station. 110 kV GPZs and DSO headroom weigh nothing: such a campus
+  # does not connect to them (22.12.2026; before, they carried 35 of the 58 points).
   pse100:
     label_pl: Kampus PSE 100+ (beta)
     zoning_other: block
     housing_m: {full: 400, min: 250}
-    gpz110_km: {full: 3, zero: 15}
-    headroom_mw: {full: 60, zero: 0}
-    weights: {housing: 15, gpz110: 20, headroom: 15, soil: 8}
+    gpz110_km: {full: 3, zero: 15}       # not weighted
+    headroom_mw: {full: 60, zero: 0}     # not weighted
+    # 0 points only at 40 km, so a station at the 20 km limit of the grid rule still earns over half: the rule
+    # decides whether a site qualifies, this only orders the ones that do.
+    pse_km: {full: 5, zero: 40}
+    weights: {housing: 15, gpz110: 0, headroom: 0, soil: 8, pse_station: 35}

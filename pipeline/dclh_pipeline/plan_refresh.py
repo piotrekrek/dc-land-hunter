@@ -3,22 +3,19 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
 from typing import Any
 
 from shapely import wkb
 from sqlalchemy import text
 
-from dclh_pipeline.config import load_profiles, load_scoring, load_sources
+from dclh_pipeline.config import load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
-from dclh_pipeline.model.planning import gmina_plan_fact
-from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
-from dclh_pipeline.scoring.run import to_jsonable
-from dclh_pipeline.scoring.zones import area_zone, zoned_profiles
+from dclh_pipeline.profiles import features_from_detail
+from dclh_pipeline.scoring.rating import UPDATE_VERDICTS, RatingRules, verdict_columns
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
-from dclh_pipeline.sources.ru import RuActRegisterConnector, load_plan_register
+from dclh_pipeline.sources.ru import RuActRegisterConnector
 
 REPROFILE_PAGE = 2000  # sites per page
 
@@ -29,54 +26,39 @@ def reprofile_sites() -> int:
     The gmina's plan ogólny status comes from the latest act list. It goes into the verdict only: the stored
     features keep what the search saw. Returns the number of sites.
     """
-    cfg, scoring = load_profiles(), load_scoring()
-    rules = scoring.pse100
-    register = load_plan_register(SnapshotStore(get_settings().raw_dir), load_sources().get("ru_acts"))
+    rating = RatingRules.load()
     done, last = 0, ""
     # In pages by site_id: all 100k+ sites' features at once do not fit in a worker's memory.
     while True:
         with session_scope() as session:
             rows = session.execute(
                 text(
-                    "SELECT site_id, detail -> 'features', parcel_ids[1], kind, "
-                    "ST_AsBinary(ST_Centroid(geom)), detail -> 'score' -> 'exclusions', "
-                    "node_km, node2_km "
+                    "SELECT site_id, detail -> 'features' AS features, parcel_ids[1] AS parcel_id, kind, "
+                    "ST_AsBinary(ST_Centroid(geom)) AS centroid, node_km, node2_km, profiles, "
+                    "detail -> 'score' -> 'exclusions' AS exclusions "
                     "FROM sites WHERE site_id > :last "
                     "ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": REPROFILE_PAGE},
             ).all()
-            for site_id, stored, parcel_id, kind, centroid, exclusions, node_km, node2_km in rows:
-                features = features_from_detail(stored)
-                if register is not None:
-                    features = replace(features, gmina_plan_ogolny=gmina_plan_fact(parcel_id or "", register))
-                zone = (
-                    None
-                    if kind == "small" or centroid is None
-                    else area_zone(scoring, wkb.loads(bytes(centroid)))
+            updates = []
+            for r in rows:
+                verdicts = rating.verdicts(
+                    features_from_detail(r.features),
+                    r.exclusions or [],
+                    rating.of(r.kind, r.centroid and wkb.loads(bytes(r.centroid))),
+                    parcel_id=r.parcel_id,
+                    node_km=r.node_km,
+                    node2_km=r.node2_km,
                 )
-                stations = StationDistances(
-                    rules.max_km, node_km is not None, node_km, node2_km, rules.min_stations
-                )
-                verdicts = profile_verdicts(
-                    features, zoned_profiles(cfg, zone), penalty_flags(exclusions or []), stations
-                )
-                session.execute(
-                    text(
-                        "UPDATE sites SET profiles = CAST(:p AS jsonb), verdict_built = :b, "
-                        "verdict_container = :c, verdict_pse100 = :q WHERE site_id = :id"
-                    ),
-                    {
-                        "p": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
-                        "b": verdicts["built"].category.value,
-                        "c": verdicts["container"].category.value,
-                        "q": verdicts["pse100"].category.value,
-                        "id": site_id,
-                    },
-                )
+                new = verdict_columns(verdicts)
+                if r.profiles != json.loads(new["profiles"]):  # an unchanged row is not rewritten
+                    updates.append({"site_id": r.site_id} | new)
+            if updates:
+                session.execute(UPDATE_VERDICTS, updates)
         if not rows:
             break
-        done, last = done + len(rows), rows[-1][0]
+        done, last = done + len(rows), rows[-1].site_id
     return done
 
 

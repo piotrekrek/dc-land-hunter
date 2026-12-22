@@ -394,6 +394,13 @@ def test_housing_hard_filter_is_150_m() -> None:
     assert "dalej niż 150 m" in s.exclusions[0].reason_pl
 
 
+def test_housing_costs_points_once_when_the_hard_filter_fires() -> None:
+    clean = score_site(full_features(), CFG)
+    s = score_site(full_features(residential_min_m=F(120.0), residential_clear_ha=F(9.0)), CFG)
+    assert item(s, "pen_residential").points == 0
+    assert clean.score - s.score == pytest.approx(CFG.hard_filters["residential_within_m"].penalty_points)
+
+
 def test_soil_class_iii_threshold() -> None:
     assert item(score_site(full_features(soil_class_iii_pct=F(30.0)), CFG), "pen_soil_iii").points == 0
     assert item(score_site(full_features(soil_class_iii_pct=F(31.0)), CFG), "pen_soil_iii").points == -8
@@ -547,6 +554,16 @@ def test_missing_constraint_data_never_excludes() -> None:
 
 
 # --------------------------------------------------------------------------- missing data, completeness, upside
+
+
+def test_criteria_without_a_source_change_neither_completeness_nor_upside() -> None:
+    gaps = dict.fromkeys(
+        ("env_decision_found", "public_seller", "soil_class_i_ii_pct", "on_heritage_register")
+    )
+    s = score_site(full_features(**gaps), CFG)
+    assert s.completeness == 1.0
+    assert s.upside_score == pytest.approx(s.score)
+    assert item(s, "bonus_env").confidence is Confidence.MISSING  # still listed as not checked
 
 
 def test_missing_data_scores_zero_and_shows_as_unknown() -> None:

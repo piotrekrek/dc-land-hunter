@@ -548,8 +548,8 @@ def rescore_all_cmd(
 ) -> None:
     """Rescore every stored site by today's rules from its stored features (no new search).
 
-    Dry run by default: prints how many scores move. `--write` stores them; back up first. Features and
-    profile verdicts are kept; see `rescore.py`.
+    Dry run by default: prints how many scores and profile verdicts move. `--write` stores both; back up
+    first. Features are kept; see `rescore.py`.
     """
     from dclh_pipeline.rescore import rescore_all
 
@@ -563,6 +563,9 @@ def rescore_all_cmd(
         f"wykluczone {st.excluded_before} → {st.excluded_after}\n"
         f"spadek poniżej 60: {st.fell_below_60}, wzrost do 60+: {st.rose_to_60}"
     )
+    console.print("oceny profili widocznych lokalizacji:")
+    for key in sorted(st.verdicts_before | st.verdicts_after):
+        console.print(f"  {key}: {st.verdicts_before[key]} → {st.verdicts_after[key]}")
 
 
 @app.command("backfill-brownfield")

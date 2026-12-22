@@ -21,7 +21,7 @@ from dclh_pipeline.rescore import (
     with_telecom_thresholds,
 )
 from dclh_pipeline.scoring.engine import score_site
-from dclh_pipeline.scoring.run import to_jsonable
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.sources.uke import DATA_AS_OF
 
 CFG: ScoringConfig = load_scoring()
@@ -180,4 +180,5 @@ def test_a_full_rescore_keeps_a_site_outside_the_search_area_hidden() -> None:
     row = rescored_row(features, CFG, stored)
     assert row["excluded"] is True
     assert json.loads(row["score_json"])["exclusions"][-1] == outside
-    assert not needs_write(stored, row, (row["score"], row["large_campus"], True))  # nothing to rewrite
+    again = rescored_row(features, CFG, json.loads(row["score_json"]))
+    assert again == row  # a rerun adds it once and has nothing to rewrite
