@@ -105,6 +105,7 @@ describe("pageTitle", () => {
     ["/sprawdz-dzialke/abc", "Sprawdź działkę · DC Land Hunter"],
     ["/lokalizacje/12", "Karta lokalizacji · DC Land Hunter"],
     ["/logowanie", "Logowanie · DC Land Hunter"],
+    ["/zgloszenia", "Zgłoszenia · DC Land Hunter"],
     ["/ustawienia", "Ustawienia · DC Land Hunter"],
     ["/nie-ma", "Nie znaleziono strony · DC Land Hunter"],
   ])("%s", (path, title) => {

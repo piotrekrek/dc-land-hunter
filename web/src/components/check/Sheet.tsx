@@ -92,15 +92,16 @@ type PhotoState = "off" | "loading" | "shown" | "failed";
 /**
  * `photoUrl` is the orthophoto for exactly the drawing's box (the server asks the Geoportal). It is requested only
  * when the person turns it on, so a sheet nobody looks at on a photo costs nothing.
+ * `photoFirst`: the photo is the point (is the land built up?), so it is on at once and nothing covers it but the outline.
  */
-export function Sheet({ sheet, photoUrl, className }: { sheet: SheetData; photoUrl?: string; className?: string }) {
+export function Sheet({ sheet, photoUrl, photoFirst = false, className }: { sheet: SheetData; photoUrl?: string; photoFirst?: boolean; className?: string }) {
   const prefix = useId().replace(/:/g, "");
   const [x0, y0, x1, y1] = sheet.bbox_m as [number, number, number, number];
   const width = x1 - x0;
   const height = y1 - y0;
   const drawable = sheet.layers.filter((l) => l.paths.length > 0 || l.truncated);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const [photo, setPhoto] = useState<PhotoState>("off");
+  const [photo, setPhoto] = useState<PhotoState>(photoFirst ? "loading" : "off");
   const scale = niceLength(width);
   const unit = Math.min(width, height) / 40; // font and mark size that scales with the drawing
   const label = `Rysunek: obrys działki i okolica, bok rysunku ok. ${Math.round(width)} m. ${drawable
@@ -126,7 +127,7 @@ export function Sheet({ sheet, photoUrl, className }: { sheet: SheetData; photoU
                 onError={() => setPhoto("failed")}
               />
               {/* A pale veil: the ink lines and hatches stay readable on a dark photo. */}
-              <rect x={x0} y={-y1} width={width} height={height} fill="var(--paper)" opacity="0.35" />
+              {!photoFirst && <rect x={x0} y={-y1} width={width} height={height} fill="var(--paper)" opacity="0.35" />}
             </g>
           )}
           {sheet.layers.map((layer) => {
@@ -152,9 +153,9 @@ export function Sheet({ sheet, photoUrl, className }: { sheet: SheetData; photoU
             data-layer="parcel"
             d={pathData(sheet.parcel)}
             fill="var(--accent-soft)"
-            fillOpacity="0.55"
+            fillOpacity={photoFirst && photo === "shown" ? 0 : 0.55}
             fillRule="evenodd"
-            stroke="var(--ink)"
+            stroke={photoFirst && photo === "shown" ? "#ffd400" : "var(--ink)"}
             strokeWidth="2.25"
             vectorEffect="non-scaling-stroke"
           />

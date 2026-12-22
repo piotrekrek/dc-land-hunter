@@ -6,7 +6,7 @@ import { api, unwrap } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { commentError, FEEDBACK_MAX_CHARS, FEEDBACK_REASONS, type FeedbackReason } from "@/lib/feedback";
 
-/** "Zgłoś błąd": the team tells us the search got this site wrong. A signal for us, it changes no score. */
+/** "Zgłoś błąd": the team tells us the search got this site wrong. The score changes only when an admin approves "Teren zabudowany". */
 export function ReportProblem({ siteId }: { siteId: string }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);

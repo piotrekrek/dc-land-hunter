@@ -16,7 +16,7 @@ from shapely import wkb
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from dclh_pipeline import station_link
+from dclh_pipeline import built_up, station_link
 from dclh_pipeline.config import (
     AreaZone,
     ProfilesConfig,
@@ -91,14 +91,14 @@ _INSERT = text(
         site_id, powiat, zone_id, parcel_ids, area_ha, compactness, estimated_mw, score, upside_score,
         completeness, excluded, grid_badge, large_campus, split_suggested, flags, detail, scored_at, geom,
         profiles, verdict_built, verdict_container, kind, grid60, dist_node_km,
-        node_osm_id, node_km, node2_osm_id, node2_km, verdict_pse100
+        node_osm_id, node_km, node2_osm_id, node2_km, verdict_pse100, built_up_confirmed
     ) VALUES (
         :site_id, :powiat, :zone_id, :parcel_ids, :area_ha, :compactness, :estimated_mw, :score,
         :upside_score, :completeness, :excluded, :grid_badge, :large_campus, :split_suggested, :flags,
         CAST(:detail AS jsonb),
         :scored_at, ST_SetSRID(ST_GeomFromWKB(:wkb), 2180),
         CAST(:profiles AS jsonb), :verdict_built, :verdict_container, :kind, :grid60, :dist_node_km,
-        :node_osm_id, :node_km, :node2_osm_id, :node2_km, :verdict_pse100
+        :node_osm_id, :node_km, :node2_osm_id, :node2_km, :verdict_pse100, :built_up_confirmed
     )
     """
 )
@@ -111,7 +111,9 @@ def _row(
     profiles: ProfilesConfig,
     stations: station_link.StationRow,
     scoring: ScoringConfig,
+    built_up_at: str | None = None,
 ) -> dict[str, Any]:
+    """`built_up_at`: when a report that this land is built up was confirmed; such a site is held."""
     s, sc = item.site, item.score
     verdicts = rate_profiles(
         item.features,
@@ -119,9 +121,9 @@ def _row(
         SiteRules(scoring, zoned_profiles(profiles, item.zone)),
         station_link.distances(stations, scoring.pse100),
     )
-    columns = score_columns(sc)
-    columns.pop("score_json")  # part of `detail` here
-    detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features), "depth": item.depth}
+    columns = built_up.hold_columns(score_columns(sc) | verdict_columns(verdicts), built_up_at)
+    score = json.loads(columns.pop("score_json"))  # part of `detail` here
+    detail = {"score": score, "features": to_jsonable(item.features), "depth": item.depth}
     if item.depth >= 2:
         detail["deepened_at"] = (item.deepened_at or scored_at).isoformat()
     node = item.features.dist_node_220_400_km
@@ -135,7 +137,7 @@ def _row(
         "area_ha": s.area_ha,
         "compactness": s.compactness,
         **columns,
-        **verdict_columns(verdicts),
+        "built_up_confirmed": built_up_at is not None,
         "estimated_mw": sc.estimated_mw if sc.estimated_mw is not None else s.estimated_mw,
         "detail": json.dumps(detail, ensure_ascii=False),
         "scored_at": scored_at,
@@ -168,8 +170,17 @@ def write_sites(
         profiles = profiles or load_profiles()
         stations = station_link.for_geometries(session, [wkb.dumps(item.site.geom) for item in scored])
         scoring = load_scoring()
+        reports = built_up.confirmed_reports(session, powiat)
         rows = [
-            _row(item, scored_at, powiat, profiles, st, scoring)
+            _row(
+                item,
+                scored_at,
+                powiat,
+                profiles,
+                st,
+                scoring,
+                built_up.confirmed_at(reports, item.site.parcel_ids, item.site.area_ha),
+            )
             for item, st in zip(scored, stations, strict=True)
         ]
     history.record(session, rows, powiat=powiat, scored_at=scored_at)

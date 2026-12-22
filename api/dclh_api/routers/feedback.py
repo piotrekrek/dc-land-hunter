@@ -1,7 +1,8 @@
 """Site feedback ("Zgłoś błąd"): reports that the search got a site wrong (PLAN.md, "Site feedback").
 
-A report is a signal for the team, never a verdict: nothing here touches a score. The per-site endpoints live
-in `sites.py` (they need the site row for the snapshot) and use the helpers below.
+A report is a signal for the team. Only an admin's confirmation of a `built_up` report touches a score: the
+site loses its points and leaves the lists (`dclh_pipeline/built_up.py`). The per-site endpoints live in
+`sites.py` (they need the site row for the snapshot) and use the helpers below.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session
 from dclh_api.deps import db_session
 from dclh_api.schemas import FeedbackOut, FeedbackPage, FeedbackReason, FeedbackStatus, FeedbackStatusBody
 from dclh_api.security import admin_user, current_user
+from dclh_pipeline import built_up
 from dclh_pipeline.db.models import UserRow
 
 router = APIRouter(tags=["feedback"], dependencies=[Depends(current_user)])
@@ -192,9 +194,10 @@ def set_feedback_status(
             ),
             {"st": body.status, "final": final, "u": admin.id, "i": feedback_id},
         )
-        session.commit()
         if not result.rowcount:
             raise HTTPException(404, "Nie ma takiego zgłoszenia.")
+        built_up.sync(session)  # the decision and its effect are one transaction
+        session.commit()
         row = session.execute(text(f"{_SELECT} WHERE f.id = :i"), {"i": feedback_id}).mappings().one()
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
@@ -216,6 +219,7 @@ def delete_feedback(
             if user.role != "admin" and (author[0] is None or author[0] != user.id):
                 raise HTTPException(403, "Zgłoszenie może usunąć jego autor lub administrator.")
             session.execute(text("DELETE FROM site_feedback WHERE id = :i"), {"i": feedback_id})
+            built_up.sync(session)  # a confirmed report that is gone no longer holds its site
             session.commit()
     except SQLAlchemyError as exc:
         raise _unavailable() from exc

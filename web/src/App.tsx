@@ -22,6 +22,7 @@ import { SettingsPage } from "@/pages/SettingsPage";
 import { StacjePage } from "@/pages/StacjePage";
 import { SprawdzDzialkePage } from "@/pages/SprawdzDzialkePage";
 import { SiteCardPage } from "@/pages/SiteCardPage";
+import { ZgloszeniaPage } from "@/pages/ZgloszeniaPage";
 
 /** Keeps the tab title in step with the route, so browser history and tab lists name the screen. */
 function TitleSync() {
@@ -96,6 +97,7 @@ export function AppRoutes() {
         <Route path="claude" element={<ClaudePage />} />
         <Route path="powiaty" element={<Navigate to="/kolejka" replace />} />
         <Route path="zrodla" element={<Navigate to="/ustawienia" replace />} />
+        <Route path="zgloszenia" element={<ZgloszeniaPage />} />
         <Route path="zadania" element={<JobsPage />} />
         <Route path="ustawienia" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />

@@ -29,6 +29,7 @@ from shapely import wkb
 from shapely.geometry.base import BaseGeometry
 from sqlalchemy import text
 
+from dclh_pipeline import built_up
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import Layer, telecom_node_km_fact
@@ -82,6 +83,8 @@ def patch_site(
     `previous`: the rules the stored telecom item was scored by, when only its thresholds changed since.
     `stations`: the site's PSE stations, so the PSE 100+ verdict is kept in step.
     """
+    built_up_at = built_up.held_at(stored_score)  # patch what is below the hold
+    stored_score = built_up.release_score(stored_score)
     base = features_from_detail(stored_features)
     features = replace(base, dist_telecom_node_km=telecom_node_km_fact(geom, layer))
     after = score_site(features, cfg)
@@ -104,7 +107,7 @@ def patch_site(
     verdicts = profile_verdicts(
         features, profiles, penalty_flags(stored_score.get("exclusions", [])), stations
     )
-    return {
+    patch = {
         "score": score["score"],
         "upside_score": score["upside_score"],
         "completeness": score["completeness"],
@@ -115,6 +118,7 @@ def patch_site(
         "verdict_container": verdicts["container"].category.value,
         "verdict_pse100": verdicts["pse100"].category.value if "pse100" in verdicts else None,
     }
+    return built_up.hold_columns(patch, built_up_at)
 
 
 def _moved(category: dict[str, Any], before: SiteScore, after: SiteScore) -> dict[str, Any]:
@@ -238,10 +242,13 @@ def rescored_row(
 
     The "outside the search area" exclusion is not a scoring rule: the planner adds it to the stored score
     (`hide_sites_outside_aoi`), so it is carried over from `stored_score`. Without it a rescore would put
-    every site east of the Vistula back on the lists.
+    every site east of the Vistula back on the lists. The hold of a confirmed "Teren zabudowany"
+    report is kept the same way.
     """
     sc = score_site(features_from_detail(stored_features), cfg)
-    return score_columns(with_outside_aoi(sc, stored_score))
+    return built_up.hold_columns(
+        score_columns(with_outside_aoi(sc, stored_score)), built_up.held_at(stored_score)
+    )
 
 
 def needs_write(stored_score: Any, new: dict[str, Any], old: tuple[float, bool, bool]) -> bool:
@@ -288,6 +295,7 @@ def rescore_all(*, dry_run: bool, limit: int | None = None) -> RescoreStats:
                         node2_km=r.node2_km,
                     )
                 )
+                verdicts = built_up.hold_columns(verdicts, built_up.held_at(r.stored_score))
                 old = (r.score, r.large_campus, r.excluded)
                 stats.add(old, new)
                 if not new["excluded"]:  # what the lists show

@@ -19,6 +19,13 @@ distance ranges must be ordered). 54 tests, including property-based ones.
 3. **Penalties** are subtracted afterwards (floor 0).
 4. Every line of the breakdown is a `ScoreItem {points, max_points, confidence, source_id, as_of, explanation_pl}`.
 
+## Confirmed built-up sites (22.12.2026)
+
+Not a scoring rule but an admin's decision: a confirmed "Teren zabudowany" report sets the score and upside to 0
+(penalty item `confirmed_built_up`), excludes the site and makes every profile red. A report covers a site when at least
+half of the site's parcels were reported, or when the site holds all the reported parcels and they are at least half of
+its area. See `pipeline/dclh_pipeline/built_up.py`.
+
 ## Lower minimum area near Warsaw (`area_zones`, 16.12.2026)
 
 TAK Partners' investor checklist (v1.6, 15.12.2026) asks for 10 ha net, but 5 ha in Warsaw and up to about 50 km from
