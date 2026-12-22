@@ -20,6 +20,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # The database container has too little shared memory for a parallel index build.
+    op.execute("SET LOCAL max_parallel_maintenance_workers = 0")
     op.execute(
         "CREATE INDEX sites_node_kept_ix ON sites (node_osm_id)"
         " INCLUDE (estimated_mw, node_km, node2_km, area_ha, score, verdict_pse100, site_id)"
