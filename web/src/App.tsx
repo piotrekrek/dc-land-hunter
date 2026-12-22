@@ -93,11 +93,12 @@ export function AppRoutes() {
         <Route path="lokalizacje/:siteId" element={<SiteCardPage />} />
         <Route path="kolejka" element={<PowiatyPage />} />
         <Route path="stacje" element={<StacjePage />} />
-        <Route path="claude" element={<ClaudePage />} />
+        <Route path="claude" element={<Navigate to="/ustawienia/claude" replace />} />
         <Route path="powiaty" element={<Navigate to="/kolejka" replace />} />
         <Route path="zrodla" element={<Navigate to="/ustawienia" replace />} />
         <Route path="zadania" element={<JobsPage />} />
         <Route path="ustawienia" element={<SettingsPage />} />
+        <Route path="ustawienia/claude" element={<ClaudePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       </Route>

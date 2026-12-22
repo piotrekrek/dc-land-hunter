@@ -17,6 +17,11 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** `rescore-all --write` by the rules of "Audit fixes 2", after its dry run, the review of the top 30 sites, the golden set.
 
+## Claude moved into Ustawienia (22.12.2026)
+
+- "Claude" left the main navigation: it is a tab of Ustawienia (`/ustawienia/claude`), and `/claude` redirects there. The
+  consent page `/polacz-claude` and the connector address are unchanged.
+
 ## Audit fixes 3: one backfill loop, shorter docs (22.12.2026)
 
 - **Backfills:** nature, brownfield, buildings, airports, rail and private operators share one loop (`backfill.merge_facts`).

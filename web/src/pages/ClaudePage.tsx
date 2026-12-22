@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { api, unwrap } from "@/api/client";
 import { EmptyState } from "@/components/EmptyState";
+import { SettingsHeader } from "@/components/layout/SettingsHeader";
 import { PageScroll } from "@/components/PageScroll";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,17 +26,17 @@ const WEB_STEPS = [
   "Kliknij Connect, zaloguj się do DC Land Hunter i wybierz Zezwól.",
 ];
 
-/** The "Claude" tab: connect Claude to the app, what to ask, connected apps and (admins) the team's access. */
+/** The "Claude" tab of Ustawienia: connect Claude to the app, what to ask, connected apps and (admins) the team's access. */
 export function ClaudePage() {
   const { user } = useAuth();
   const connections = useQuery({ queryKey: CONNECTIONS, queryFn: () => unwrap(api.GET("/api/oauth/connections")) });
   const url = connections.data?.connector_url ?? null;
 
   return (
-    <PageScroll label="Claude">
-      <div className="mx-auto max-w-3xl p-4 md:p-6">
-        <h1 className="text-xl font-semibold">Claude</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+    <PageScroll label="Ustawienia: Claude">
+      <div className="mx-auto max-w-4xl p-4 md:p-6">
+        <SettingsHeader />
+        <p className="mt-4 text-sm text-muted-foreground">
           Podłącz Claude do DC Land Hunter i pytaj o lokalizacje zwykłym językiem: w przeglądarce, w aplikacji na
           komputerze i na telefonie.
         </p>

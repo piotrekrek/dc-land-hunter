@@ -5,7 +5,6 @@ import {
   RadioTower,
   Search,
   Settings,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -19,13 +18,12 @@ export interface NavItem {
   iconOnly?: boolean;
 }
 
-/** The built screens from brief 8.1 plus Claude (Karta lokalizacji opens from the list, so it has no nav entry). */
+/** The built screens from brief 8.1. Karta lokalizacji opens from the list and Claude is a tab of Ustawienia, so neither has an entry. */
 export const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Mapa i lista", icon: Map },
   { to: "/kolejka", label: "Kolejka", icon: MapPinned },
   { to: "/stacje", label: "Stacje PSE (beta)", icon: RadioTower },
   { to: "/sprawdz-dzialke", label: "Sprawdź działkę", icon: Search },
-  { to: "/claude", label: "Claude", icon: Sparkles },
   { to: "/ustawienia", label: "Ustawienia", icon: Settings, iconOnly: true },
   { to: "/zadania", label: "Zadania", icon: Activity, adminOnly: true, iconOnly: true },
 ];

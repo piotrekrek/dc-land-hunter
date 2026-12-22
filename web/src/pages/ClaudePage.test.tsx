@@ -177,7 +177,7 @@ describe("ClaudePage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Kopiuj zaproszenie" }));
     const text = writeText.mock.calls[0]?.[0] as string;
     expect(text).toBe(invitation(URL_));
-    expect(text).toContain("https://dclh.example i otwórz zakładkę Claude");
+    expect(text).toContain("https://dclh.example i wejdź w Ustawienia, zakładka Claude");
     expect(text).toContain(`adres: ${URL_}`);
     expect(text).toContain("Add custom connector");
     expect(text).toContain(claudeCodeCommand(URL_));
