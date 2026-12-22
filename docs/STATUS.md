@@ -1,5 +1,20 @@
 # Status
 
+## Search funnel levels 1-2: first deferred night (22.12.2026)
+
+- **Live:** #289 (`deepen` job, level-2 carry-over), #290 (card button "Sprawdź glebę i plan",
+  `POST /api/sites/{id}/deepen`, MCP `deepen_site`), #291 and #295 (`search.sampling: deferred`).
+- **Night 21/22.12:** 8 powiats searched (2404, 2405, 2416, 2604, 2607, 2612, 3013, 3017), against 2-8 (about 4 on
+  average) in the five nights before; 8 942 new sites, no verdict changes (all 8 were first searches). The other 8
+  of the 16 queued were skipped at 07:00; the last search ran until 07:07. RU hit its 2 100 s budget in 4 of 8.
+- **Known issue:** `deepen` got no time. The planner queues it behind the searches with the same 07:00 deadline, so
+  it started at 07:07 and stopped with 0 of 6 542 sites. Proposed, not built: run it first, in its own two-hour
+  slot. Until then level 2 happens only on demand or by a manual job (RUNBOOK).
+- **Checked on production:** `deepen` jobs on 6 sites; MCP `deepen_site` on one site (done in 31 s, depth 2); the
+  button text is in the served bundle; the POST route answers 401 without a session (not clicked in a browser).
+- **Data gap:** KIUG often returns a parcel without an area, so soil stays "missing" (neutral).
+- **Demo:** open a site card of a powiat searched on 22.12, press "Sprawdź glebę i plan", wait about a minute.
+
 ## Powered brownfield must lie on the plant; CI reads GML offline (22.12.2026)
 
 Why: an orthophoto review of the 34 largest built-up brownfields ("Do weryfikacji", 21.12.2026) found housing

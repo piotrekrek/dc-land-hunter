@@ -367,6 +367,12 @@ takes the qualifying sites of the whole AOI, highest score first, until the wind
 time; a night's leftovers wait for the next). Config is read at job start, so flipping it needs a deploy of the
 file only (no restart of the database). To go back, set `inline`: sites stay as they are.
 
+Known issue (first night, 21/22.12.2026): the searches fill the whole window, so the planned `deepen` job starts
+after its deadline and does nothing (`runs.summary`: `deepened` 0, `stopped_before` "the night window closed").
+Until that is fixed, run it by hand when no search is due, with a `limit` (about 2-6 s per site):
+`dclh enqueue deepen --payload '{"all": true, "limit": 1000}'`. The general worker runs one job at a time, so the
+job delays whatever is queued behind it.
+
 ## Existing buildings on stored sites (`backfill-buildings`)
 
 `built_up_pct` and `built_free_ha` (every BDOT10k building, any function) block a site that is already built on
