@@ -791,6 +791,7 @@ instruction asks for: what was built, what differs from the instruction and why,
 Owner, 18.12.2026: the team looks at a site (orthophoto, Street View, a visit) and sees that the search got it wrong,
 for example the land is already built up. Collect that as structured feedback, one reason plus free text, and use it
 to improve the search. No automatic effect on scores in this version: a report is a signal for us, not a verdict.
+(Changed 22.12.2026 by the owner: a confirmed `built_up` report removes the site, see STATUS.md.)
 
 ### Product design
 
