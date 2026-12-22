@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ProfileVerdict } from "@/api/client";
 import type { SiteDetail } from "@/lib/sites";
 
-import { decision, freeLand } from "./verdict";
+import { decision, freeLand, shortHeadline } from "./verdict";
 
 const fact = (value: number) => ({ value, source_id: "bdot10k", as_of: null, confidence: "verified" as const });
 const profile = (category: ProfileVerdict["category"], patch: Partial<ProfileVerdict> = {}): ProfileVerdict => ({
@@ -50,5 +50,19 @@ describe("decision", () => {
   it("asks for the plan when the zoning decides", () => {
     const manual = profile("manual", { to_check: [{ key: "zoning_frozen", text_pl: "gmina nie ma planu", blocking: true }] });
     expect(decision(site({ profiles: { built: manual } }))).toMatchObject({ title: "Najpierw sprawdź przeznaczenie terenu" });
+  });
+});
+
+describe("shortHeadline", () => {
+  const positives = [reason("droga publiczna przy działce (0 m)")];
+  const to_check = [{ key: "built_up", text_pl: "Na terenie stoją budynki (4% powierzchni)", blocking: false }];
+
+  it("names the buildings of a conditional site instead of its best sign", () => {
+    expect(shortHeadline(profile("yellow", { positives, to_check }))).toBe("na terenie stoją budynki");
+  });
+
+  it("still puts a red flag first, and keeps the best sign of a green site", () => {
+    expect(shortHeadline(profile("yellow", { positives, to_check, red_flags: [reason("las")] }))).toBe("Czerwona flaga: las");
+    expect(shortHeadline(profile("green", { positives, to_check }))).toBe("droga publiczna przy działce (0 m)");
   });
 });

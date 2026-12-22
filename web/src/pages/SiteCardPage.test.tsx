@@ -154,6 +154,12 @@ describe("SiteCardPage", () => {
     expect(screen.queryByTestId("site-feedback")).not.toBeInTheDocument();
   });
 
+  it("does not promise more points when there is nothing left to gain", async () => {
+    mockFetch({ "/api/sites/site-a": { ...detail, upside_score: detail.score } });
+    renderCard("/lokalizacje/site-a");
+    expect(await screen.findByTestId("score")).not.toHaveTextContent("po uzupełnieniu");
+  });
+
   it("shows the score per category, and every criterion with its source behind a tap", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");
