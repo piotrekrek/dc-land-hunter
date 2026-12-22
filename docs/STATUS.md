@@ -15,7 +15,7 @@ This file holds the current state and the entries since 13.12.2026, newest first
   "to check" and change no score.
 - **Known limits:** the plan register (RU) has gaps, so a missing plan means "unknown"; the grid is 45% of the score and
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
-- **Waiting for the owner:** `rescore-all --write` after its dry run, the review of the top 30 sites, the golden set.
+- **Waiting for the owner:** `rescore-all --write` by the rules of "Audit fixes 2", after its dry run, the review of the top 30 sites, the golden set.
 
 ## Audit fixes 3: one backfill loop, shorter docs (22.12.2026)
 
@@ -53,6 +53,14 @@ This file holds the current state and the entries since 13.12.2026, newest first
   Not measured yet: time and memory of a full run on the VPS. Stored sites get the new grid at their next search.
 - **On demand:** "Sprawdź glebę i plan" is its own job kind (`deepen_site`) on the check worker, so it does not wait for
   the night's searches. A manual search (`search_now`) is claimed before the planned ones.
+
+## Full rescore of stored sites; rescore-all keeps the outside-AOI exclusion (22.12.2026)
+
+- **Bug (#302):** `rescore-all` dropped the planner's "outside the search area" exclusion, which is not a scoring
+  rule; a dry run would have put 34,114 sites east of the Vistula back on the lists. It is now carried over.
+- **Production:** backup `dclh-nightly-20261222-1036.dump`, deployed 0286b91e, then `rescore-all --write --limit
+  50000` in 9 batches with `VACUUM sites` after each. 407,937 rows written (mostly wording), 516 scores changed
+  (the #299 brownfield bonus), excluded 117,264 before and after. This closes the "not done" note below.
 
 ## Site list: profile tabs above the filters (22.12.2026)
 
