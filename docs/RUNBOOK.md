@@ -249,13 +249,13 @@ Brings every stored score up to today's `config/scoring.yaml` from the stored fe
 with the owner's yes: it moves every score at once. Outside the nightly window and with no job running:
 
 ```bash
-docker exec dclh-api-1 dclh rescore-all            # dry run: how many scores move, mean before/after
+docker exec dclh-api-1 dclh rescore-all            # dry run: how many scores and verdicts move
 scripts/backup_db.sh
 docker exec dclh-api-1 dclh rescore-all --write --limit 30000   # repeat, vacuuming between, until 0 written
 ```
 
-Only sites whose stored score detail differs are written, so a rerun continues where the last one stopped. Rewriting
-all of `sites` at once (3.4 GB with TOAST) could fill the VPS disk; vacuum `sites` (see above) after every batch. Features, profile verdicts and `scored_at` stay; nothing goes to `site_history`.
+Only sites whose stored score or verdicts differ are written, so a rerun continues where the last one stopped. Rewriting
+all of `sites` at once (3.4 GB with TOAST) could fill the VPS disk; vacuum `sites` (see above) after every batch. Features and `scored_at` stay; the profile verdicts are redone with the scores (no `reprofile` after it); nothing goes to `site_history`.
 
 ## Nature distances (`backfill-nature`)
 

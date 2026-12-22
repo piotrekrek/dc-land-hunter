@@ -13,10 +13,12 @@ from sqlalchemy import text
 
 from dclh_pipeline import built_up
 from dclh_pipeline.db import session_scope
-from dclh_pipeline.deepen import Level2Sample, qualifying_site_ids, run_deepen
+from dclh_pipeline.deepen import Level2Sample, apply_sample, qualifying_site_ids, run_deepen
 from dclh_pipeline.model.features import ZoningLayer
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Site
+from dclh_pipeline.powiat_search import hide_sites_outside_aoi
+from dclh_pipeline.rescore import rescore_all
 from dclh_pipeline.scoring.run import score_candidates, write_sites
 from dclh_pipeline.scoring.types import Fact, ZoningKind
 from tests.unit.test_scoring_run import CFG as RUN_CFG
@@ -41,6 +43,7 @@ def wipe() -> None:
 def seeded(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # The fixtures lie near Warsaw: score them without its area zone, as the search that wrote them did.
     monkeypatch.setattr("dclh_pipeline.deepen.load_scoring", lambda: CFG)
+    monkeypatch.setattr("dclh_pipeline.scoring.rating.load_scoring", lambda: CFG)
     monkeypatch.setattr("dclh_pipeline.scoring.run.load_scoring", lambda: CFG)
     wipe()
     with session_scope() as session:
@@ -305,6 +308,36 @@ def test_an_all_job_deepens_the_qualifying_sites_of_every_powiat_best_score_firs
     with session_scope() as session:
         first = session.scalar(text("SELECT powiat FROM sites WHERE site_id = :s"), {"s": asked[0]})
     assert first == "1422"
+
+
+def test_a_deepened_site_outside_the_search_area_stays_hidden() -> None:
+    site_id = kept_ids()[0]
+    with session_scope() as session:
+        assert hide_sites_outside_aoi(session, {POWIAT}) > 0
+        apply_sample(session, Level2Sample({}, None), [site_id], SCORED_AT)
+    row = stored(site_id)
+    assert row["excluded"] is True and row["detail"]["depth"] == 2
+    assert [e["key"] for e in row["detail"]["score"]["exclusions"]].count("outside_aoi") == 1
+
+
+def test_rescore_all_redoes_the_verdicts_too_and_a_rerun_writes_nothing() -> None:
+    site_id = kept_ids()[0]
+    before = stored(site_id)
+    with session_scope() as session:
+        session.execute(
+            text(
+                "UPDATE sites SET verdict_built = 'red', score = 1, "
+                "profiles = jsonb_set(profiles, '{built,category}', '\"red\"') WHERE site_id = :s"
+            ),
+            {"s": site_id},
+        )
+    dry = rescore_all(dry_run=True)
+    assert dry.written >= 1 and stored(site_id)["score"] == 1  # nothing stored
+    assert sum(dry.verdicts_before.values()) == sum(dry.verdicts_after.values())
+    rescore_all(dry_run=False)
+    after = stored(site_id)
+    assert (after["score"], after["built"]) == (pytest.approx(before["score"]), before["built"])
+    assert rescore_all(dry_run=False).written == 0
 
 
 def test_deepening_keeps_a_confirmed_built_up_site_held() -> None:

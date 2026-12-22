@@ -365,6 +365,8 @@ def profile_verdict(
     soft: list[tuple[float, float]] = []
 
     def add(weight: float, value: float | None, key: str, what: str, text: str | None) -> None:
+        if weight == 0:  # not an input of this profile, so not a gap either
+            return
         if value is None:
             soft.append((weight, NEUTRAL))
             missing(key, what)
@@ -386,6 +388,10 @@ def profile_verdict(
     add(w.headroom, _ramp_up(hr.value, spec.headroom_mw.zero, spec.headroom_mw.full) if hr else None,
         "headroom", "opublikowana moc GPZ (szacunkowa, wiąże ekspertyza do warunków przyłączenia)",
         f"operator publikuje wolną moc przy GPZ: {_n(hr.value)} MW" if hr else None)  # fmt: skip
+    if w.pse_station and spec.pse_km is not None:  # its text and its gap are `_pse_stations`'s
+        near = stations.nearest_km if stations is not None else None
+        value = NEUTRAL / 100 if near is None else ramp_down(near, spec.pse_km.full, spec.pse_km.zero)
+        soft.append((w.pse_station, 100.0 * value))
     s1, s3 = f.soil_class_i_ii_pct, f.soil_class_iii_pct
     soil_share = (s1.value if s1 else 0.0) + (s3.value if s3 else 0.0) if (s1 or s3) else None
     add(w.soil, None if soil_share is None else max(0.0, 1.0 - soil_share / 100.0), "soil",

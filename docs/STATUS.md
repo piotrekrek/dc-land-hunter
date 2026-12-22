@@ -1,18 +1,17 @@
 # Status
 
-## Review of "Teren zabudowany" reports (22.12.2026)
+## Audit fixes 2: one rating path, PSE 100+ and housing (22.12.2026)
 
-- **What:** a "Zgłoszenia" screen (flag icon in the bar, with a badge for admins) lists the "Zgłoś błąd" reports, new ones
-  first, with "Zatwierdź", "Odrzuć" and the site's outline on the orthophoto. An admin can also decide on the site card.
-  It replaces the table in Ustawienia.
-- **Effect:** a confirmed `built_up` report takes all points from the site (score 0, red in every profile) and removes it
-  from the list, the map, the PSE station ranking and MCP. "Cofnij decyzję" restores the exact values. Other reasons
-  change no score.
-- **How:** `pipeline/dclh_pipeline/built_up.py`; column `sites.built_up_confirmed` (migration `0029`) for the tiles. The
-  hold survives a new search (matched by parcels, because a re-cut site gets a new id), deepen, rescore and reprofile;
-  the planner syncs it every night.
-- **Known limits:** the map can show the site for up to 10 minutes (Martin's tile cache). "Sprawdź działkę" does not
-  know about the reports. A much larger site that contains the reported parcels as less than half of its area stays.
+- **One rating module** (`scoring/rating.py`): search, deepening, `rescore-all` and `reprofile` pick rules, verdicts and
+  columns in one place. `rescore-all` now redoes the verdicts with the scores, and its dry run lists both. Deepening uses
+  the latest act list and keeps the "outside the search area" exclusion (it dropped both before).
+- **PSE 100+:** the soft score reads the distance to the PSE station, not 110 kV GPZs and DSO headroom; the land minimum
+  near Warsaw is 8,3 ha (100 MW), not 5 ha. The verdict is in `site_history` and `what_changed` (migration 0029).
+- **Housing** costs points once: the hard filter or the 400 m band, not both. The 150 m limit (TAK) is unchanged.
+- **Criteria without a source** no longer raise the upside or lower the completeness.
+- Migration 0029 drops the unused tables `buildings` and `settings` when they are empty.
+- **To do after the deploy:** a dry run of `rescore-all`, then `--write` once the owner agrees. Until then stored sites
+  keep the old scores and a re-searched powiat gets the new ones.
 
 ## Audit fixes 1: queue, fresh grid data, on-demand jobs (22.12.2026)
 
@@ -271,6 +270,20 @@ estates (Warszawa, Siechnice), fields (Łasin) and logistics parks among them.
   site-dd65f16738b8 (Włocławek) is "Do weryfikacji" for both profiles. Verdicts (built/container), before 07:57 →
   after 19:24 (the PSE 100+ changes #270–#279 shipped in between, so not all of the shift is buildings): a site
   green or yellow in some profile 3,880 → 2,514; green in some profile 10 → 5; red in both 95,327 → 126,178.
+
+## Review of "Teren zabudowany" reports (22.12.2026)
+
+- **What:** a "Zgłoszenia" screen (flag icon in the bar, with a badge for admins) lists the "Zgłoś błąd" reports, new ones
+  first, with "Zatwierdź", "Odrzuć" and the site's outline on the orthophoto. An admin can also decide on the site card.
+  It replaces the table in Ustawienia.
+- **Effect:** a confirmed `built_up` report takes all points from the site (score 0, red in every profile) and removes it
+  from the list, the map, the PSE station ranking and MCP. "Cofnij decyzję" restores the exact values. Other reasons
+  change no score.
+- **How:** `pipeline/dclh_pipeline/built_up.py`; column `sites.built_up_confirmed` (migration `0030`) for the tiles. The
+  hold survives a new search (matched by parcels, because a re-cut site gets a new id), deepen, rescore and reprofile;
+  the planner syncs it every night.
+- **Known limits:** the map can show the site for up to 10 minutes (Martin's tile cache). "Sprawdź działkę" does not
+  know about the reports. A much larger site that contains the reported parcels as less than half of its area stays.
 
 ## Site feedback: "Zgłoś błąd" on the site card (18.12.2026)
 

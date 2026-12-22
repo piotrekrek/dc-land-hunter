@@ -33,7 +33,7 @@ from dclh_pipeline.model.features import (
 from dclh_pipeline.model.grid import SubstationClass
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites
-from dclh_pipeline.scoring.run import to_jsonable
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.scoring.types import ZoningKind
 
 CFG = load_scoring()

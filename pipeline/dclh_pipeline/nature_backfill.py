@@ -20,7 +20,7 @@ from sqlalchemy import text
 from dclh_pipeline.config import load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import NatureDistanceLayer, nature_distance_facts
-from dclh_pipeline.scoring.run import to_jsonable
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.sources.gdos import NATURE_DISTANCE_KINDS, GdosConnector, nature_distance_layer

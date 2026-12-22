@@ -44,6 +44,7 @@ from dclh_pipeline.layers import (
 )
 from dclh_pipeline.model.features import RouteLayers
 from dclh_pipeline.response_cache import ResponseCache
+from dclh_pipeline.scoring.rating import OUTSIDE_AOI_KEY
 from dclh_pipeline.search import (
     SamplingAbortedError,
     SearchDeadlineError,
@@ -401,7 +402,6 @@ def powiats_outside_aoi(session: Session) -> set[str]:
     return {str(t) for t in rows.scalars()}
 
 
-OUTSIDE_AOI_KEY = "outside_aoi"
 _OUTSIDE_AOI_EXCLUSION = {
     "key": OUTSIDE_AOI_KEY,
     "mode": "exclude",

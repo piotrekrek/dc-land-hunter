@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from dclh_pipeline.scoring import history
+from dclh_pipeline.scoring.rating import SET_VERDICTS
 
 KEY = "confirmed_built_up"
 SOURCE_ID = "site_feedback"
@@ -107,6 +108,30 @@ def release_profiles(profiles: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def hold_columns(columns: dict[str, Any], at: str | None) -> dict[str, Any]:
+    """The `sites` columns of `scoring/rating.py` (score, verdicts or both) held since `at`, or as they are."""
+    if at is None:
+        return columns
+    out = dict(columns)
+    if "score_json" in out:
+        out |= _score_columns(hold_score(json.loads(out["score_json"]), at))
+    if "profiles" in out:
+        out |= _verdict_columns(hold_profiles(json.loads(out["profiles"]), at))
+    return out
+
+
+def _score_columns(score: dict[str, Any]) -> dict[str, Any]:
+    return {k: score[k] for k in ("score", "upside_score", "excluded")} | {
+        "score_json": json.dumps(score, ensure_ascii=False)
+    }
+
+
+def _verdict_columns(profiles: dict[str, Any]) -> dict[str, Any]:
+    return {"profiles": json.dumps(profiles, ensure_ascii=False)} | {
+        f"verdict_{name}": v["category"] for name, v in profiles.items()
+    }
+
+
 # --- which sites a report covers --------------------
 
 
@@ -177,12 +202,10 @@ _LOCK = """
     FROM sites WHERE site_id = ANY(:ids) ORDER BY site_id FOR UPDATE
 """
 _UPDATE = text(
-    """
-    UPDATE sites SET
+    f"""
+    UPDATE sites SET {SET_VERDICTS},
         built_up_confirmed = :held, score = :score, upside_score = :upside_score, excluded = :excluded,
-        detail = jsonb_set(detail, '{score}', CAST(:score_json AS jsonb)),
-        profiles = CAST(:profiles_json AS jsonb), verdict_built = :verdict_built,
-        verdict_container = :verdict_container, verdict_pse100 = :verdict_pse100
+        detail = jsonb_set(detail, '{{score}}', CAST(:score_json AS jsonb))
     WHERE site_id = :site_id
     """
 )
@@ -219,13 +242,10 @@ def sync(session: Session, *, skip_locked: bool = False) -> int:
                 "area_ha": r.area_ha,
                 "estimated_mw": r.estimated_mw,
                 "held": at is not None,
-                "score": score["score"],
-                "upside_score": score["upside_score"],
-                "excluded": score["excluded"],
-                "score_json": json.dumps(score, ensure_ascii=False),
-                "profiles_json": json.dumps(profiles, ensure_ascii=False) if r.profiles else None,
+                **dict.fromkeys(history.VERDICTS),  # a profile the stored site does not have yet
+                **_score_columns(score),
+                **_verdict_columns(profiles),
             }
-            | {f"verdict_{p}": profiles.get(p, {}).get("category") for p in ("built", "container", "pse100")}
         )
     if updates:
         history.record_changes(session, [u for u in updates if u["powiat"]], scored_at=now)

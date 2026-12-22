@@ -12,8 +12,9 @@ import pytest
 from sqlalchemy import text
 from typer.testing import CliRunner
 
-from dclh_pipeline import cli, plan_refresh
+from dclh_pipeline import cli
 from dclh_pipeline.db import session_scope
+from dclh_pipeline.scoring import rating
 from dclh_pipeline.scoring.run import score_candidates, write_sites
 from dclh_pipeline.snapshots import SnapshotStore
 from tests.unit.test_scoring_run import CFG, layers, parcel_sites
@@ -57,7 +58,7 @@ def test_reprofile_reads_the_gmina_plan_from_the_latest_act_list(
                 "WHEN 'c1' THEN '142105_2.0007.33' ELSE parcel_ids[1] END]"
             )
         )
-    monkeypatch.setattr(plan_refresh, "get_settings", lambda: SimpleNamespace(raw_dir=tmp_path))
+    monkeypatch.setattr(rating, "get_settings", lambda: SimpleNamespace(raw_dir=tmp_path))
 
     assert CliRunner().invoke(cli.app, ["reprofile"]).exit_code == 0
     assert all(t.startswith("Brak planu miejscowego w rejestrze: sprawdź") for t in zoning_checks().values())

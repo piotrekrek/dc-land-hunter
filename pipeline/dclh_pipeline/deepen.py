@@ -27,21 +27,28 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from dclh_pipeline import built_up
-from dclh_pipeline.config import load_profiles, load_scoring, load_sources
+from dclh_pipeline.config import load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.layers import soil_sampler, zoning_sampler
 from dclh_pipeline.model.features import ZoningLayer
 from dclh_pipeline.model.sites import Site
 from dclh_pipeline.powiat_search import SEARCH_CACHE_TTL, make_room, not_after_of
-from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
+from dclh_pipeline.profiles import features_from_detail
 from dclh_pipeline.response_cache import ResponseCache
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.level2 import DEPTH, kimpzp_zoning, with_level2
-from dclh_pipeline.scoring.run import small_site_config, to_jsonable
+from dclh_pipeline.scoring.rating import (
+    SET_SCORE,
+    SET_VERDICTS,
+    RatingRules,
+    score_columns,
+    to_jsonable,
+    verdict_columns,
+    with_outside_aoi,
+)
 from dclh_pipeline.scoring.types import Fact
-from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
 from dclh_pipeline.search import SamplingAbortedError, SearchDeadlineError, _sample_concurrently
 from dclh_pipeline.settings import Settings, get_settings
 from dclh_pipeline.snapshots import SnapshotStore
@@ -221,23 +228,19 @@ _LOAD_SITES = text(
 _LOCK_SITES = text(
     """
     SELECT site_id, powiat, kind, area_ha, estimated_mw, ST_AsBinary(geom) AS geom,
-           detail -> 'features' AS features, detail -> 'score' AS score, node_km, node2_km
+           detail -> 'features' AS features, detail -> 'score' AS stored_score, score, verdict_built,
+           verdict_container, verdict_pse100, parcel_ids[1] AS parcel_id, node_km, node2_km
     FROM sites WHERE site_id = ANY(:ids) ORDER BY site_id FOR UPDATE SKIP LOCKED
     """
 )
 _UPDATE = text(
-    """
-    UPDATE sites SET
-        score = :score, upside_score = :upside_score, completeness = :completeness, excluded = :excluded,
-        grid_badge = :grid_badge, large_campus = :large_campus, split_suggested = :split_suggested,
-        flags = :flags, estimated_mw = COALESCE(:estimated_mw, estimated_mw),
+    f"""
+    UPDATE sites SET {SET_SCORE}, {SET_VERDICTS},
         detail = jsonb_set(jsonb_set(jsonb_set(jsonb_set(detail,
-                    '{score}', CAST(:score_json AS jsonb)),
-                    '{features}', CAST(:features_json AS jsonb)),
-                    '{depth}', CAST(:depth AS jsonb)),
-                    '{deepened_at}', to_jsonb(CAST(:deepened_at AS text))),
-        profiles = CAST(:profiles AS jsonb), verdict_built = :verdict_built,
-        verdict_container = :verdict_container, verdict_pse100 = :verdict_pse100
+                    '{{score}}', CAST(:score_json AS jsonb)),
+                    '{{features}}', CAST(:features_json AS jsonb)),
+                    '{{depth}}', CAST(:depth AS jsonb)),
+                    '{{deepened_at}}', to_jsonb(CAST(:deepened_at AS text)))
     WHERE site_id = :site_id
     """
 )
@@ -261,7 +264,11 @@ def read_sites(session: Session, site_ids: Sequence[str]) -> list[Site]:
 
 
 def apply_sample(
-    session: Session, sample: Level2Sample, site_ids: Sequence[str], now: datetime
+    session: Session,
+    sample: Level2Sample,
+    site_ids: Sequence[str],
+    now: datetime,
+    rating: RatingRules | None = None,
 ) -> tuple[int, int, int]:
     """Patch, rescore and write the sites of one chunk. Returns (written, changed, skipped_locked).
 
@@ -269,83 +276,53 @@ def apply_sample(
     a site meanwhile is respected (a site whose row is gone is skipped) and two writers never wait for each
     other. Runs inside the caller's transaction.
     """
-    cfg, profiles, rules = load_scoring(), load_profiles(), load_scoring().pse100
-    small_cfg = small_site_config(cfg)
+    rating = rating or RatingRules.load()
     rows = session.execute(_LOCK_SITES, {"ids": list(site_ids)}).all()
     updates: list[dict[str, Any]] = []
     history_rows: list[dict[str, Any]] = []
+    changed = 0
     for r in rows:
         shape = wkb.loads(bytes(r.geom))
-        zone = None if r.kind == "small" else area_zone(cfg, shape)
-        scoring = small_cfg if r.kind == "small" else zoned_config(cfg, zone)
+        rules = rating.of(r.kind, shape)
         features = with_level2(
             features_from_detail(r.features),
             soil=sample.soil.get(r.site_id),
             zoning=kimpzp_zoning(shape, sample.zoning),
         )
-        sc = score_site(features, scoring)
-        stations = StationDistances(
-            rules.max_km, r.node_km is not None, r.node_km, r.node2_km, rules.min_stations
+        sc = with_outside_aoi(score_site(features, rules.scoring), r.stored_score)
+        verdicts = rating.verdicts(
+            features,
+            sc.exclusions,
+            rules,
+            parcel_id=r.parcel_id,
+            node_km=r.node_km,
+            node2_km=r.node2_km,
         )
-        verdicts = profile_verdicts(
-            features, zoned_profiles(profiles, zone), penalty_flags(sc.exclusions), stations
+        new = built_up.hold_columns(
+            score_columns(sc) | verdict_columns(verdicts), built_up.held_at(r.stored_score)
         )
-        estimated_mw = sc.estimated_mw if sc.estimated_mw is not None else r.estimated_mw
-        score, verdicts_json = to_jsonable(sc), to_jsonable(verdicts)
-        if (built_up_at := built_up.held_at(r.score)) is not None:
-            score = built_up.hold_score(score, built_up_at)
-            verdicts_json = built_up.hold_profiles(verdicts_json, built_up_at)
         updates.append(
             {
                 "site_id": r.site_id,
-                "score": score["score"],
-                "upside_score": score["upside_score"],
-                "completeness": sc.completeness,
-                "excluded": score["excluded"],
-                "grid_badge": sc.grid_badge.value,
-                "large_campus": sc.large_campus,
-                "split_suggested": sc.split_suggested,
-                "flags": sc.flags_pl,
-                "estimated_mw": sc.estimated_mw,
-                "score_json": json.dumps(score, ensure_ascii=False),
+                **new,
                 "features_json": json.dumps(to_jsonable(features), ensure_ascii=False),
                 "depth": str(DEPTH),
                 "deepened_at": now.isoformat(),
-                "profiles": json.dumps(verdicts_json, ensure_ascii=False),
-                "verdict_built": verdicts_json["built"]["category"],
-                "verdict_container": verdicts_json["container"]["category"],
-                "verdict_pse100": verdicts_json["pse100"]["category"],
             }
         )
         history_rows.append(
             {
+                **new,
                 "site_id": r.site_id,
                 "powiat": r.powiat,
                 "kind": r.kind,
-                "excluded": score["excluded"],
                 "area_ha": r.area_ha,
-                "estimated_mw": estimated_mw,
-                "score": score["score"],
-                "verdict_built": updates[-1]["verdict_built"],
-                "verdict_container": updates[-1]["verdict_container"],
+                "estimated_mw": sc.estimated_mw if sc.estimated_mw is not None else r.estimated_mw,
             }
         )
-    old = {
-        x.site_id: x
-        for x in session.execute(
-            text(
-                "SELECT site_id, score, verdict_built, verdict_container FROM sites WHERE site_id = ANY(:ids)"
-            ),
-            {"ids": [u["site_id"] for u in updates]},
+        changed += abs(r.score - new["score"]) >= 0.05 or any(
+            getattr(r, v) != new[v] for v in history.VERDICTS
         )
-    }
-    changed = sum(
-        1
-        for u in updates
-        if abs(old[u["site_id"]].score - u["score"]) >= 0.05
-        or (old[u["site_id"]].verdict_built, old[u["site_id"]].verdict_container)
-        != (u["verdict_built"], u["verdict_container"])
-    )
     history.record_changes(session, history_rows, scored_at=now)  # before the rows change
     if updates:
         session.execute(_UPDATE, updates)
@@ -387,6 +364,7 @@ def _run_chunks(
     site_ids: list[str], sampler: Sampler, not_after: datetime | None, report: DeepenReport
 ) -> None:
     failures = 0
+    rating = RatingRules.load()
     for start in range(0, len(site_ids), CHUNK):
         chunk = site_ids[start : start + CHUNK]
         if not_after is not None and datetime.now(UTC) >= not_after:
@@ -417,7 +395,7 @@ def _run_chunks(
             continue
         failures = 0
         with session_scope() as session:
-            written, changed, locked = apply_sample(session, sample, chunk, datetime.now(UTC))
+            written, changed, locked = apply_sample(session, sample, chunk, datetime.now(UTC), rating)
         report.deepened += written
         report.changed += changed
         report.skipped_locked += locked
