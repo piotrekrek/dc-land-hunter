@@ -77,5 +77,5 @@ Icons: Lucide, 16 px in text and buttons, 20 px alone, with `aria-label` when th
 
 ## Known differences
 
-- The site card shows "Do weryfikacji" in amber, and some screens still say "Wynik" for "punktacja".
+- "Stacje PSE" and the map legend still say "działki" where the glossary says "lokalizacje".
 - Map colours are written out in `components/map/layers.ts`, because MapLibre does not read CSS variables.

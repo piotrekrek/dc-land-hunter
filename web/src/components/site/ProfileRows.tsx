@@ -9,7 +9,7 @@ const CATEGORY = {
   green: { icon: Check, variant: "ok", word: "Warto" },
   yellow: { icon: TriangleAlert, variant: "warn", word: "Warunkowo" },
   red: { icon: X, variant: "bad", word: "Odpada" },
-  manual: { icon: CircleHelp, variant: "warn", word: "Do weryfikacji" },
+  manual: { icon: CircleHelp, variant: "neutral", word: "Do weryfikacji" },
 } as const;
 
 const PROFILES = [
@@ -38,7 +38,7 @@ function Row({ label, profile }: { label: string; profile: ProfileVerdict }) {
           <ReasonList title="Czerwone flagi (decyzja zespołu)" kind="bad" items={profile.red_flags} />
           <ReasonList title="Co przemawia za" kind="ok" items={profile.positives} />
           <p className="mt-2 text-xs text-muted-foreground">
-            Wynik cząstkowy {Math.round(profile.score)} z 100. Progi to założenia robocze, a moc z sieci to szacunek.
+            Punktacja cząstkowa {Math.round(profile.score)} z 100. Progi to założenia robocze, a moc z sieci to szacunek.
           </p>
         </div>
       </details>

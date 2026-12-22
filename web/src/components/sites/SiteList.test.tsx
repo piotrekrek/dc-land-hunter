@@ -120,7 +120,7 @@ describe("SiteList", () => {
     renderWithProviders(<SiteList onSelect={() => {}} />);
     const rows = await screen.findAllByTestId("site-row");
     expect(screen.queryByText(/szacunek na podstawie powierzchni/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Jak czytać moc i wynik" }));
+    await userEvent.click(screen.getByRole("button", { name: "Jak czytać moc i punktację" }));
     expect(screen.getAllByText(/szacunek na podstawie powierzchni/)).toHaveLength(1);
     for (const row of rows) expect(within(row).queryByText(/szacunek/)).not.toBeInTheDocument();
   });

@@ -42,7 +42,7 @@ const SOURCES: Record<string, SourceSpecification> = {
 };
 
 /** Site colours by verdict group, the same three as on "Stacje PSE". Hex, because MapLibre cannot read oklch tokens. */
-export const SITE_COLORS: Record<SiteGroup, string> = { promising: "#d8921f", manual: "#6b737c", red: "#ba3630" };
+export const SITE_COLORS: Record<SiteGroup, string> = { promising: "#e39b2c", manual: "#6b737c", red: "#ba3630" };
 const SITE_TONE_EXPRESSION: ExpressionSpecification = [
   "match",
   ["get", "tone"],
@@ -157,14 +157,14 @@ export const LAYERS: LayerSpecification[] = [
     type: "fill",
     source: "aoi",
     "source-layer": "aoi",
-    paint: { "fill-color": "#1f5f7a", "fill-opacity": 0.06 },
+    paint: { "fill-color": "#0a5c7e", "fill-opacity": 0.06 },
   },
   {
     id: "aoi-line",
     type: "line",
     source: "aoi",
     "source-layer": "aoi",
-    paint: { "line-color": "#1f5f7a", "line-width": 1.5, "line-dasharray": [3, 2] },
+    paint: { "line-color": "#0a5c7e", "line-width": 1.5, "line-dasharray": [3, 2] },
   },
   // Coverage sits under the sites and lines, so the candidates stay clickable on top of it.
   ...COVERAGE_LAYERS,

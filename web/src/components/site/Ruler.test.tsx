@@ -6,10 +6,10 @@ import { Ruler } from "./Ruler";
 describe("Ruler", () => {
   it("draws the solid part to the score and the hatched part to the potential", () => {
     render(<Ruler score={38} upside={61} />);
-    expect(screen.getByRole("img", { name: "Linijka wyniku: 38, potencjał 61, progi 40 i 70" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Linijka punktacji: 38, potencjał 61, progi 40 i 70" })).toBeInTheDocument();
     expect(screen.getByTestId("ruler-solid")).toHaveStyle({ width: "38%" });
     expect(screen.getByTestId("ruler-hatch")).toHaveStyle({ left: "38%", width: "23%" });
-    expect(screen.getByLabelText("Wynik 38 na 100")).toBeInTheDocument();
+    expect(screen.getByLabelText("Punktacja 38 na 100")).toBeInTheDocument();
     expect(screen.getByText("40")).toBeInTheDocument();
     expect(screen.getByText("70")).toBeInTheDocument();
   });
@@ -22,6 +22,6 @@ describe("Ruler", () => {
 
   it("rounds the numbers the Polish way", () => {
     render(<Ruler score={81.4} upside={83.6} />);
-    expect(screen.getByRole("img", { name: /Linijka wyniku: 81, potencjał 84/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Linijka punktacji: 81, potencjał 84/ })).toBeInTheDocument();
   });
 });
