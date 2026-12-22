@@ -11,6 +11,7 @@ htmlcov/
 
 # Node
 node_modules/
+.pnpm-store/
 web/dist/
 tests/e2e/test-results/
 tests/e2e/playwright-report/
