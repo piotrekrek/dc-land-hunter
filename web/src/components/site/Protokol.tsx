@@ -1,5 +1,6 @@
 import { formatDate, formatNumber } from "@/lib/format";
 import { CATEGORY_LABEL, CONFIDENCE_LABEL, NOT_YET_KEYS, markForConfidence, type SiteDetail } from "@/lib/sites";
+import { sourceLabel } from "@/lib/sources";
 
 import { Mark, MarkLegend } from "./Mark";
 
@@ -85,7 +86,7 @@ export function Protokol({ site }: { site: ProtokolSite }) {
                     <span>{CONFIDENCE_LABEL[item.confidence]}</span>
                     {item.source_id && (
                       <span>
-                        {" · "}źródło: {item.source_id}
+                        {" · "}źródło: {sourceLabel(item.source_id)}
                         {item.as_of ? `, stan na ${formatDate(item.as_of)}` : ""}
                       </span>
                     )}

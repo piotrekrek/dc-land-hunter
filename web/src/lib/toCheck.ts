@@ -1,3 +1,4 @@
+import type { ProfileVerdict } from "@/api/client";
 import type { SiteDetail } from "@/lib/sites";
 
 /** Who to ask and how, per score item. Static text: the app never promises an answer (CLAUDE.md section 3). */
@@ -66,4 +67,85 @@ export function toCheck(items: readonly Item[]): ToCheckEntry[] {
       who: WHO_TO_ASK[i.key] ?? GENERIC_WHO_TO_ASK,
     }))
     .sort((a, b) => b.gain - a.gain);
+}
+
+/** Checks of the investor profiles: a short name and what to do. A key that is not here shows the profile's own text. */
+const PROFILE_CHECK: Readonly<Record<string, { label: string; who?: string }>> = {
+  built_up: { label: "Zabudowa na działce" },
+  closed_area: { label: "Teren zamknięty lub strefa ochronna MON", who: "Starostwo powiatowe lub urząd wojewódzki: publicznych danych brak." },
+  heritage: { label: "Rejestr zabytków", who: "Wojewódzki konserwator zabytków: zapytaj o wpisy dla działek." },
+  mpzp_text: { label: "Zapisy planu miejscowego" },
+  ouz: { label: "Obszar uzupełnienia zabudowy (OUZ)" },
+  plan_validity: { label: "Ważność planu ogólnego" },
+  planning_path: { label: "Ścieżka planistyczna" },
+  planning_rent: { label: "Renta planistyczna" },
+  pse_capacity: { label: "Moc przyłączeniowa stacji PSE" },
+  road_access: { label: "Dojazd do drogi publicznej" },
+  title: { label: "Tytuł prawny do nieruchomości", who: "Księga wieczysta działek: właściciel, udziały, hipoteki i służebności." },
+  zone_height: { label: "Limit wysokości zabudowy" },
+};
+
+/** The same gap under two names: the profile's key and the score item that already asks about it. */
+const SAME_AS: Readonly<Record<string, string>> = {
+  zoning: "zoning",
+  zoning_frozen: "zoning",
+  housing: "pen_residential",
+  gpz110: "grid_proximity",
+  headroom: "grid_headroom",
+  pse_stations: "grid_node",
+  soil: "pen_soil_iii",
+};
+
+const GROUPS = [
+  { id: "deciding", title: "Od tego zależy ocena" },
+  { id: "owner", title: "Właściciel i księga wieczysta" },
+  { id: "gmina", title: "Gmina" },
+  { id: "grid", title: "Operator sieci i PSE" },
+  { id: "office", title: "Urzędy i rejestry" },
+] as const;
+type GroupId = (typeof GROUPS)[number]["id"];
+
+const OWNER = new Set(["title", "road_access", "built_up", "bonus_seller", "grid_brownfield"]);
+const GMINA = new Set([
+  "zoning", "mpzp_text", "ouz", "plan_validity", "planning_path", "planning_rent", "zone_height",
+  "bonus_env", "bonus_heat", "bonus_psi", "land_expansion", "pen_residential",
+]);
+
+function groupOf(key: string): GroupId {
+  if (OWNER.has(key)) return "owner";
+  if (GMINA.has(key)) return "gmina";
+  return key.startsWith("grid_") || key.startsWith("pse_") || key === "pen_gas" ? "grid" : "office";
+}
+
+export interface CheckGroup {
+  id: GroupId;
+  title: string;
+  entries: ToCheckEntry[];
+}
+
+/**
+ * Everything the site still needs an answer to, once: the score items without data and the checks of every profile
+ * that is still open, grouped by whom to ask. What a verdict waits for comes first.
+ */
+export function checkGroups(items: readonly Item[], profiles?: Record<string, ProfileVerdict> | null): CheckGroup[] {
+  const entries = new Map(toCheck(items).map((e) => [e.key, e]));
+  const deciding = new Set<string>();
+  // A rejected profile has nothing left to check: its answer is known.
+  for (const profile of Object.values(profiles ?? {}).filter((p) => p.category !== "red")) {
+    for (const check of profile.to_check) {
+      const key = SAME_AS[check.key] ?? check.key;
+      if (check.blocking) deciding.add(key);
+      if (entries.has(key)) continue;
+      const known = PROFILE_CHECK[check.key];
+      const label = known?.label ?? check.text_pl;
+      const who = known ? (known.who ?? `${check.text_pl}.`.replace(/\.\.$/, ".")) : (WHO_TO_ASK[key] ?? GENERIC_WHO_TO_ASK);
+      entries.set(key, { key, label, gain: 0, who });
+    }
+  }
+  const all = [...entries.values()];
+  return GROUPS.map(({ id, title }) => ({
+    id,
+    title,
+    entries: all.filter((e) => (deciding.has(e.key) ? "deciding" : groupOf(e.key)) === id),
+  })).filter((g) => g.entries.length > 0);
 }

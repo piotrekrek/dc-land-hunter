@@ -3003,6 +3003,10 @@
               "depth": 1
             }
           },
+          "nearby_grid": {
+            "$ref": "#/components/schemas/NearbyGridOut",
+            "default": {}
+          },
           "feedback_open": {
             "type": "integer",
             "title": "Feedback Open",
@@ -4534,6 +4538,79 @@
           "password"
         ],
         "title": "LoginIn"
+      },
+      "NearbyGridOut": {
+        "properties": {
+          "operator_gpz_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Gpz Km"
+          },
+          "unknown_station_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Station Km"
+          },
+          "customer_station_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Station Km"
+          },
+          "generator_station_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Station Km"
+          },
+          "pse_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pse Km"
+          },
+          "pse_second_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pse Second Km"
+          }
+        },
+        "type": "object",
+        "title": "NearbyGridOut",
+        "description": "Stations nearest to the site in the current station table, in km (straight line, OSM: an estimate).\n\nThe stored features keep the distances of the site's last search; a site searched before stations had\nclasses counts a customer's station there as a GPZ. These follow the classes of today."
       },
       "NextStepOut": {
         "properties": {
@@ -6999,6 +7076,10 @@
             "default": {
               "depth": 1
             }
+          },
+          "nearby_grid": {
+            "$ref": "#/components/schemas/NearbyGridOut",
+            "default": {}
           },
           "feedback_open": {
             "type": "integer",

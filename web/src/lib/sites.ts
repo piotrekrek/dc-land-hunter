@@ -1,5 +1,5 @@
 import type { components } from "@/api/schema";
-import { formatNumber } from "@/lib/format";
+import { formatHa, formatNumber } from "@/lib/format";
 
 export type SiteSummary = components["schemas"]["SiteSummary"];
 export type SiteDetail = components["schemas"]["SiteDetail"];
@@ -203,6 +203,9 @@ export function placeLine(site: Pick<SiteSummary, "gmina" | "powiat" | "voivodes
   ];
   return parts.filter(Boolean).join(", ");
 }
+
+/** "Włocławek, 11,6 ha": how a site is called on the card and in the list beside it. */
+export const siteTitle = (site: Pick<SiteSummary, "gmina" | "area_ha">): string => `${site.gmina ?? "Lokalizacja"}, ${formatHa(site.area_ha)}`;
 
 /** Geoportal's parcel finder: opens the national map on the parcel (TERYT parcel id). */
 export const geoportalParcelUrl = (parcelId: string) =>

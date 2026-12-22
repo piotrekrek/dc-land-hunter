@@ -12,9 +12,9 @@ export function ReportProblem({ siteId }: { siteId: string }) {
   const [done, setDone] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => { setDone(false); setOpen(true); }}>
+      <Button variant="outline" className="max-sm:px-3" onClick={() => { setDone(false); setOpen(true); }}>
         <Flag aria-hidden />
-        Zgłoś błąd
+        <span className="max-sm:sr-only">Zgłoś błąd</span>
       </Button>
       {done && (
         <span role="status" className="text-sm text-ok">

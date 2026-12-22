@@ -1018,6 +1018,8 @@ export interface components {
              *     }
              */
             level2: components["schemas"]["Level2Out"];
+            /** @default {} */
+            nearby_grid: components["schemas"]["NearbyGridOut"];
             /**
              * Feedback Open
              * @default 0
@@ -1661,6 +1663,27 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * NearbyGridOut
+         * @description Stations nearest to the site in the current station table, in km (straight line, OSM: an estimate).
+         *
+         *     The stored features keep the distances of the site's last search; a site searched before stations had
+         *     classes counts a customer's station there as a GPZ. These follow the classes of today.
+         */
+        NearbyGridOut: {
+            /** Operator Gpz Km */
+            operator_gpz_km?: number | null;
+            /** Unknown Station Km */
+            unknown_station_km?: number | null;
+            /** Customer Station Km */
+            customer_station_km?: number | null;
+            /** Generator Station Km */
+            generator_station_km?: number | null;
+            /** Pse Km */
+            pse_km?: number | null;
+            /** Pse Second Km */
+            pse_second_km?: number | null;
         };
         /** NextStepOut */
         NextStepOut: {
@@ -2729,6 +2752,8 @@ export interface components {
              *     }
              */
             level2: components["schemas"]["Level2Out"];
+            /** @default {} */
+            nearby_grid: components["schemas"]["NearbyGridOut"];
             /**
              * Feedback Open
              * @default 0

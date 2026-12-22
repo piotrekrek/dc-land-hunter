@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Info, MapPinned, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -13,6 +13,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAreas } from "@/lib/areas";
 import { formatHa, formatMW } from "@/lib/format";
+import { useSites } from "@/lib/siteQuery";
 import { cn } from "@/lib/utils";
 import {
   PROFILE_OPTIONS,
@@ -28,7 +29,6 @@ import {
   type SiteSummary,
 } from "@/lib/sites";
 
-const PAGE = 50; // the API accepts up to 200 per request; each page starts at the cursor the last one returned
 const GRID_BADGE: Record<SiteSummary["grid_badge"], BadgeProps["variant"]> = {
   "Opublikowana moc": "ok",
   "Bliskość sieci": "accent",
@@ -157,41 +157,7 @@ export function SiteList({
   const bbox = searchInView ? viewSearch.bbox : null;
   const waitingForMap = searchInView && bbox === null;
 
-  // Filters and the box change the key, which starts again from the first page. Pages follow a keyset cursor,
-  // so a scoring run between two requests cannot shift rows into or out of the next page.
-  const sites = useInfiniteQuery({
-    queryKey: ["sites", filters, bbox],
-    enabled: !waitingForMap,
-    // Panning keeps the previous rows on screen until the new box answers, so the list does not blink.
-    placeholderData: bbox ? keepPreviousData : undefined,
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      unwrap(
-        api.GET("/api/sites", {
-          params: {
-            query: {
-              sort: filters.sort,
-              min_mw: filters.minMw,
-              min_ha: filters.minHa,
-              include_excluded: filters.includeExcluded,
-              voivodeship: filters.voivodeship || undefined,
-              powiat: filters.powiat || undefined,
-              profile: filters.profile || undefined,
-              hide_red: filters.hideRed || undefined,
-              bbox: bbox ?? undefined,
-              grid_badge: filters.gridBadge || undefined,
-              large_campus: filters.largeCampus || undefined,
-              split_suggested: filters.splitSuggested || undefined,
-              frozen_gmina: filters.frozenGmina || undefined,
-              max_node_km: filters.maxNodeKm ?? undefined,
-              limit: PAGE,
-              cursor: pageParam,
-            },
-          },
-        }),
-      ),
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  });
+  const sites = useSites(filters, bbox, !waitingForMap);
 
   // "w widoku: N z <all>": the same filters without the box, one row asked for, only while the box is on.
   const everywhere = useQuery({

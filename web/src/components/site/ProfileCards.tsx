@@ -4,7 +4,9 @@ import type { ProfileVerdict } from "@/api/client";
 import { Mark } from "@/components/site/Mark";
 import { formatDate } from "@/lib/format";
 import { LEGAL_BASIS } from "@/lib/legalBasis";
+import { sourceLabel } from "@/lib/sources";
 import { cn } from "@/lib/utils";
+import { headline } from "@/lib/verdict";
 
 const CATEGORY = {
   green: { icon: Check, tone: "text-ok border-ok", word: "Warto" },
@@ -14,19 +16,6 @@ const CATEGORY = {
 } as const;
 
 const PROFILE_LABEL = { built: "DC budowane", container: "DC kontenerowe", pse100: "Kampus PSE 100+ (beta)" } as const;
-
-/** One line under the chip: the deciding reason first (a blocker, a red flag, what blocks the answer, the best sign). */
-function headline(p: ProfileVerdict): string {
-  const blocker = p.blockers[0];
-  if (blocker) return blocker.text_pl;
-  const flag = p.red_flags[0];
-  if (flag) return `Czerwona flaga: ${flag.text_pl}`;
-  const open = p.to_check.find((c) => c.blocking);
-  if (open) return open.text_pl;
-  const positive = p.positives[0];
-  if (positive) return positive.text_pl;
-  return "Brak rozstrzygających danych.";
-}
 
 function ProfileCard({ profile }: { profile: ProfileVerdict }) {
   const { icon: Icon, tone, word } = CATEGORY[profile.category];
@@ -75,7 +64,7 @@ function ProfileCard({ profile }: { profile: ProfileVerdict }) {
   );
 }
 
-function ReasonList({ title, kind, items }: { title: string; kind: "ok" | "bad"; items: ProfileVerdict["blockers"] }) {
+export function ReasonList({ title, kind, items }: { title: string; kind: "ok" | "bad"; items: ProfileVerdict["blockers"] }) {
   if (items.length === 0) return null;
   return (
     <div className="mt-2">
@@ -89,7 +78,7 @@ function ReasonList({ title, kind, items }: { title: string; kind: "ok" | "bad";
               {r.source_id && (
                 <span className="text-muted-foreground">
                   {" "}
-                  (źródło: {r.source_id}
+                  (źródło: {sourceLabel(r.source_id)}
                   {r.as_of ? `, stan na ${formatDate(r.as_of)}` : ""})
                 </span>
               )}

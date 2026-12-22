@@ -1,0 +1,30 @@
+/** Names a person recognises for the `source_id` a value carries (config/sources.yaml, shortened). */
+const SOURCE_LABEL: Readonly<Record<string, string>> = {
+  airports: "lista lotnisk pasażerskich",
+  bazaoos: "Baza OOŚ (GDOŚ)",
+  bdot10k: "BDOT10k (GUGiK)",
+  egib: "ewidencja gruntów (EGiB)",
+  enea: "Enea Operator",
+  energa: "Energa-Operator",
+  gdos: "GDOŚ, formy ochrony przyrody",
+  heat: "koncesje ciepłownicze (URE)",
+  isok: "mapy zagrożenia powodziowego (ISOK)",
+  kimpzp: "plany miejscowe (KIMPZP)",
+  kiug: "klasy gleb (KIUG)",
+  midas: "tereny górnicze (MIDAS, PIG-PIB)",
+  osm_land: "OpenStreetMap",
+  osm_power: "OpenStreetMap",
+  prg: "granice administracyjne (PRG)",
+  pse_avail: "PSE, raport o dostępnych mocach",
+  pse_closed: "PSE, lista zamkniętych rozdzielni",
+  pse_odb: "PSE, wykaz odbiorców",
+  psi: "Polska Strefa Inwestycji",
+  rcn: "Rejestr Cen Nieruchomości",
+  ru: "Rejestr Urbanistyczny",
+  ru_acts: "Rejestr Urbanistyczny",
+  tauron: "Tauron Dystrybucja",
+  uke: "UKE",
+  ure_osd: "rejestr operatorów (URE)",
+};
+
+export const sourceLabel = (id: string): string => SOURCE_LABEL[id] ?? id;

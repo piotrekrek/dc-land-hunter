@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { GENERIC_WHO_TO_ASK, toCheck, WHO_TO_ASK } from "./toCheck";
+import type { ProfileVerdict } from "@/api/client";
+
+import { checkGroups, GENERIC_WHO_TO_ASK, toCheck, WHO_TO_ASK } from "./toCheck";
 
 const item = (key: string, points: number, upside: number, confidence: "verified" | "estimated" | "missing" = "missing") => ({
   key,
@@ -41,5 +43,35 @@ describe("toCheck", () => {
 
   it("is empty when nothing is missing", () => {
     expect(toCheck([item("zoning", 20, 20, "verified")])).toEqual([]);
+  });
+});
+
+describe("checkGroups", () => {
+  const profile = (category: ProfileVerdict["category"], to_check: ProfileVerdict["to_check"]): ProfileVerdict => ({
+    profile: "built", category, score: 50, blockers: [], to_check, positives: [], red_flags: [],
+  });
+
+  it("merges the score items and the profiles' checks without repeating one", () => {
+    const groups = checkGroups([item("zoning", 0, 5), item("bonus_env", 0, 3)], {
+      built: profile("manual", [
+        { key: "title", text_pl: "Tytuł", blocking: false },
+        { key: "zoning_frozen", text_pl: "Brak planu", blocking: true },
+      ]),
+      container: profile("yellow", [{ key: "title", text_pl: "Tytuł", blocking: false }]),
+    });
+    expect(groups.map((g) => [g.id, g.entries.map((e) => e.key)])).toEqual([
+      ["deciding", ["zoning"]],
+      ["owner", ["title"]],
+      ["gmina", ["bonus_env"]],
+    ]);
+  });
+
+  it("leaves out the checks of a rejected profile", () => {
+    expect(checkGroups([], { pse100: profile("red", [{ key: "pse_capacity", text_pl: "Moc", blocking: false }]) })).toEqual([]);
+  });
+
+  it("shows a check it does not know with the profile's own text", () => {
+    const [group] = checkGroups([], { built: profile("yellow", [{ key: "forest", text_pl: "las: 2 ha", blocking: false }]) });
+    expect(group).toMatchObject({ id: "office", entries: [{ label: "las: 2 ha", who: GENERIC_WHO_TO_ASK }] });
   });
 });

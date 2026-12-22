@@ -31,7 +31,7 @@ describe("Protokol", () => {
     expect(within(grid).getByText("27 z 45 pkt")).toBeInTheDocument();
     expect(within(grid).getByText("Linia 110 kV w odległości 0,6 km.")).toBeInTheDocument();
     expect(within(grid).getByText("+27 / 27")).toBeInTheDocument();
-    expect(within(grid).getByText(/źródło: osm_power, stan na 10\.10\.2026/)).toBeInTheDocument();
+    expect(within(grid).getByText(/źródło: OpenStreetMap, stan na 10\.10\.2026/)).toBeInTheDocument();
     expect(within(grid).getByRole("img", { name: "szacunek" })).toBeInTheDocument();
   });
 
