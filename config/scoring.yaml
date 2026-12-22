@@ -250,7 +250,9 @@ pse100:
   years_to_power: [3, 4]        # connection takes at least this long, DSO and PSE alike
   station_classes: [operator_gpz]   # customer and generator switchyards are not PSE stations
   best_sites: 5
-  ranking: [two_station_ha, qualifying_ha, best_score]
+  # Owner, 22.12.2026: stations with sites to act on first (green and yellow), then the land still to verify.
+  # Rejected land never counts in these keys.
+  ranking: [promising_sites, to_verify_ha, best_score]
 
 # Information on PSE station rows (/stacje, MCP top_stations, map popup), from the OSM RES layer; never a rule or a
 # ranking key (PLAN.md R4). `dclh backfill-station-res --write` stores it after each OSM refresh.

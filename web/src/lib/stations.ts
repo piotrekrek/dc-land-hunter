@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { api, unwrap, type Pse100Rules } from "@/api/client";
 import { formatKm, formatMW, formatNumber } from "@/lib/format";
@@ -8,16 +8,41 @@ export function useStations() {
   return useQuery({ queryKey: ["stations"], queryFn: () => unwrap(api.GET("/api/stations")) });
 }
 
-/** The sites of one station, nearest first; fetched when its row is opened. */
-export function useStationSites(stationId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: ["stations", stationId, "sites"],
-    enabled,
-    queryFn: () => unwrap(api.GET("/api/stations/{station_id}/sites", { params: { path: { station_id: stationId } } })),
+/** "promising" is green and yellow together: the sites to act on. */
+export type SiteGroup = "promising" | "manual" | "red";
+export const SITES_PAGE = 20;
+
+/** The sites of one station with one kind of verdict, best first, a page at a time. */
+export function useStationSites(stationId: number, group: SiteGroup) {
+  return useInfiniteQuery({
+    queryKey: ["stations", stationId, "sites", group],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/stations/{station_id}/sites", {
+          params: { path: { station_id: stationId }, query: { group, limit: SITES_PAGE, offset: pageParam } },
+        }),
+      ),
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, page) => n + page.items.length, 0);
+      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
+    },
   });
 }
 
+/** "Stacja elektroenergetyczna 220/110kV „SE Blachownia”" reads "Blachownia": the type and voltage are shown apart. */
+export function stationName(name: string | null, stationId: number | null): string {
+  if (!name) return `Stacja OSM ${stationId ?? "?"}`;
+  const quoted = /[„"“]([^„"“”]+)[”"“]/.exec(name)?.[1];
+  const short = (quoted ?? name.replace(/^stacja( elektroenergetyczna)?\s+/i, "").replace(/\d+(\/\d+)*\s*kV/gi, ""))
+    .trim()
+    .replace(/^SE\s+/, "");
+  return short || name;
+}
+
 const RANKING_LABEL: Record<Pse100Rules["ranking"][number], string> = {
+  promising_sites: "liczba rokujących działek („Warto” i „Warunkowo”)",
+  to_verify_ha: "teren działek do weryfikacji",
   two_station_ha: "teren z drugą stacją w zasięgu",
   qualifying_ha: "teren w zasięgu",
   best_score: "punktacja najlepszej działki",

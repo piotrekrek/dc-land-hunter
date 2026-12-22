@@ -46,6 +46,22 @@
   counted M without the profile and "Ukryj odrzucone".
 - **Known limit:** the filters still do not apply to the map tiles, only to the list. A fifth profile tab would not fit.
 
+## "Stacje PSE": new layout and station order (22.12.2026)
+
+- **Why:** a UX audit of `/stacje`: rejected land decided the station order, the site list started with rejected sites
+  and was cut at 200 without a word, and the column headings stood over the wrong columns.
+- **Order (owner, 22.12.2026, replaces 19.12.2026):** `pse100.ranking` is `promising_sites` (green and yellow), then
+  `to_verify_ha` (land of "Do weryfikacji"), then `best_score`. Rejected land counts in none of them. The old keys stay valid.
+  The MCP tool `top_stations` follows the same order.
+- **API:** station rows gain `promising_sites`, `to_verify_ha`, `voivodeship`; site rows gain `gmina` and the second station's
+  point. `GET /api/stations/{id}/sites` takes `group` (`promising` | `manual` | `red`, best first) and `offset`.
+- **Page:** station list with search on the left; the chosen station with its sites by verdict (20 at a time) and a 20 km
+  diagram on the right. The station and the group live in the URL (`?stacja=..&ocena=..`), so "back" keeps them. "Na mapie"
+  opens the map in the PSE 100+ profile.
+- **Known issues:** `/api/stations` took 3-10 s from the owner's browser on 22.12.2026; not changed here. The list has no filters
+  beyond the search box. The diagram places a site by a point on its surface, while the distance in the list is to its edge.
+- **Demo:** open `/stacje`, pick a station, switch "rokujące / do weryfikacji / odpada", open a site, go back.
+
 ## Search funnel levels 1-2: first deferred night (22.12.2026)
 
 - **Live:** #289 (`deepen` job, level-2 carry-over), #290 (card button "Sprawdź glebę i plan",

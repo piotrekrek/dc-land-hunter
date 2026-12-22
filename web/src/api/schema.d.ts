@@ -2032,12 +2032,12 @@ export interface components {
             /**
              * Ranking
              * @default [
-             *       "two_station_ha",
-             *       "qualifying_ha",
+             *       "promising_sites",
+             *       "to_verify_ha",
              *       "best_score"
              *     ]
              */
-            ranking: ("two_station_ha" | "qualifying_ha" | "best_score")[];
+            ranking: ("promising_sites" | "to_verify_ha" | "two_station_ha" | "qualifying_ha" | "best_score")[];
         };
         /**
          * Queue
@@ -2550,8 +2550,8 @@ export interface components {
              *       ],
              *       "best_sites": 5,
              *       "ranking": [
-             *         "two_station_ha",
-             *         "qualifying_ha",
+             *         "promising_sites",
+             *         "to_verify_ha",
              *         "best_score"
              *       ]
              *     }
@@ -2984,6 +2984,8 @@ export interface components {
             name: string | null;
             /** Operator */
             operator: string | null;
+            /** Voivodeship */
+            voivodeship: string | null;
             /** Voltages Kv */
             voltages_kv: number[];
             /** Lat */
@@ -3007,6 +3009,10 @@ export interface components {
             two_station_sites: number;
             /** Two Station Ha */
             two_station_ha: number;
+            /** Promising Sites */
+            promising_sites: number;
+            /** To Verify Ha */
+            to_verify_ha: number;
             /** Qualifying Sites */
             qualifying_sites: number;
             /** Qualifying Ha */
@@ -3040,8 +3046,14 @@ export interface components {
             second_station_name: string | null;
             /** Second Station Km */
             second_station_km: number | null;
+            /** Second Station Lat */
+            second_station_lat: number | null;
+            /** Second Station Lon */
+            second_station_lon: number | null;
             /** Qualifying */
             qualifying: boolean;
+            /** Gmina */
+            gmina: string | null;
             /** Lat */
             lat: number;
             /** Lon */
@@ -4560,7 +4572,10 @@ export interface operations {
                 /** @description Default: `pse100.min_mw` */
                 min_mw?: number | null;
                 profile?: "built" | "container" | "pse100";
+                /** @description Only these verdicts, best first; without it all sites, nearest first */
+                group?: ("promising" | "manual" | "red") | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path: {

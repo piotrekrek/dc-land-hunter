@@ -30,6 +30,16 @@
 
   --radius: 0.5rem;
 
+  /* Station rail and 20 km diagram ("Stacje PSE"). */
+  --rail: oklch(0.31 0.052 228);
+  --rail-2: oklch(0.38 0.055 228);
+  --rail-foreground: oklch(0.96 0.01 228);
+  --rail-muted: oklch(0.83 0.025 228);
+  --rail-count: oklch(0.86 0.13 82);
+  --promising: oklch(0.74 0.14 75);
+  --range: oklch(0.945 0.012 235);
+  --range-near: oklch(0.9 0.02 235);
+
   /* Survey sheet and Protokół (Sprawdź działkę). Hatches carry the meaning, colour only helps. */
   --paper: oklch(0.995 0.003 95);
   --ink: oklch(0.25 0.02 250);
@@ -64,6 +74,12 @@
   --warn-soft: oklch(0.32 0.05 80);
   --bad: oklch(0.74 0.14 27);
   --bad-soft: oklch(0.32 0.06 27);
+
+  --rail: oklch(0.24 0.035 228);
+  --rail-2: oklch(0.31 0.042 228);
+  --promising: oklch(0.8 0.14 78);
+  --range: oklch(0.24 0.018 235);
+  --range-near: oklch(0.29 0.026 235);
 
   --paper: oklch(0.2 0.012 250);
   --ink: oklch(0.9 0.008 250);
@@ -101,6 +117,14 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
+  --color-rail: var(--rail);
+  --color-rail-2: var(--rail-2);
+  --color-rail-foreground: var(--rail-foreground);
+  --color-rail-muted: var(--rail-muted);
+  --color-rail-count: var(--rail-count);
+  --color-promising: var(--promising);
+  --color-range: var(--range);
+  --color-range-near: var(--range-near);
   --color-paper: var(--paper);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);

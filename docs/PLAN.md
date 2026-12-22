@@ -1977,7 +1977,8 @@ Decided by the owner on 19.12.2026 (built the same day):
    (migration 0026; `dclh backfill-node-id` fills stored sites). `min_lines` is replaced by `min_stations: 2`. The OSM
    line count stays on the station row as information (estimated), never a rule or a ranking key. `/api/stations`,
    `/stacje` and `top_stations` count per station the sites that have a second station (`two_station_sites`,
-   `two_station_ha`); the ranking is `two_station_ha`, `qualifying_ha`, `best_score`.
+   `two_station_ha`); the ranking is `two_station_ha`, `qualifying_ha`, `best_score` (replaced on
+   22.12.2026 by `promising_sites`, `to_verify_ha`, `best_score`; see STATUS.md).
 2. **The mode replaces D2** as the third investor profile `pse100`, "Kampus PSE 100+ (beta)": minimum power
    `pse100.min_mw`, minimum land `min_mw / mw_per_ha`, nearest station ≤ `max_km` and a second independent one
    ≤ `max_km` as the grid rule (none = red with a clear Polish reason, distances not stored yet = "Do weryfikacji"),
