@@ -6,15 +6,15 @@ import { api, unwrap } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { commentError, FEEDBACK_MAX_CHARS, FEEDBACK_REASONS, type FeedbackReason } from "@/lib/feedback";
 
-/** "Zgłoś błąd": the team tells us the search got this site wrong. A signal for us, it changes no score. */
+/** "Zgłoś błąd": the team tells us the search got this site wrong. The score changes only when an admin approves "Teren zabudowany". */
 export function ReportProblem({ siteId }: { siteId: string }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => { setDone(false); setOpen(true); }}>
+      <Button variant="outline" className="max-sm:px-3" onClick={() => { setDone(false); setOpen(true); }}>
         <Flag aria-hidden />
-        Zgłoś błąd
+        <span className="max-sm:sr-only">Zgłoś błąd</span>
       </Button>
       {done && (
         <span role="status" className="text-sm text-ok">

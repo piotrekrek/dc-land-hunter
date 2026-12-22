@@ -227,6 +227,65 @@
             }
           },
           {
+            "name": "bbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "west,south,east,north, WGS84",
+              "title": "Bbox"
+            },
+            "description": "west,south,east,north, WGS84"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
             "name": "min_mw",
             "in": "query",
             "required": false,
@@ -314,33 +373,27 @@
             }
           },
           {
-            "name": "hide_red",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Hide Red"
-            }
-          },
-          {
-            "name": "bbox",
+            "name": "group",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "maxLength": 100
+                  "enum": [
+                    "promising",
+                    "manual",
+                    "red"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "west,south,east,north, WGS84",
-              "title": "Bbox"
+              "description": "promising = green or yellow; without a profile, in either DC profile",
+              "title": "Group"
             },
-            "description": "west,south,east,north, WGS84"
+            "description": "promising = green or yellow; without a profile, in either DC profile"
           },
           {
             "name": "grid_badge",
@@ -418,46 +471,6 @@
               "title": "Max Node Km"
             },
             "description": "Only sites with a 220/400 kV node within this many km"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 200,
-              "minimum": 1,
-              "default": 50,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 0,
-              "title": "Offset"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "maxLength": 512
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
           }
         ],
         "responses": {
@@ -470,6 +483,251 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/site-tiles/{z}/{x}/{y}": {
+      "get": {
+        "tags": [
+          "sites"
+        ],
+        "summary": "Site Tile",
+        "description": "The list's sites as a vector tile. Not from Martin: the map must follow every filter of the list.",
+        "operationId": "site_tile_api_site_tiles__z___x___y__get",
+        "parameters": [
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 0,
+              "title": "Z"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "X"
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Y"
+            }
+          },
+          {
+            "name": "min_mw",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0,
+              "title": "Min Mw"
+            }
+          },
+          {
+            "name": "min_ha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0,
+              "title": "Min Ha"
+            }
+          },
+          {
+            "name": "include_excluded",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Excluded"
+            }
+          },
+          {
+            "name": "powiat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Powiat"
+            }
+          },
+          {
+            "name": "voivodeship",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voivodeship"
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "built",
+                    "container",
+                    "pse100"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "promising",
+                    "manual",
+                    "red"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "promising = green or yellow; without a profile, in either DC profile",
+              "title": "Group"
+            },
+            "description": "promising = green or yellow; without a profile, in either DC profile"
+          },
+          {
+            "name": "grid_badge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Opublikowana moc",
+                    "Bliskość sieci",
+                    "Brak danych"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Grid Badge"
+            }
+          },
+          {
+            "name": "large_campus",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only sites flagged 'duży kampus'",
+              "default": false,
+              "title": "Large Campus"
+            },
+            "description": "Only sites flagged 'duży kampus'"
+          },
+          {
+            "name": "split_suggested",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only sites that should be split",
+              "default": false,
+              "title": "Split Suggested"
+            },
+            "description": "Only sites that should be split"
+          },
+          {
+            "name": "frozen_gmina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only sites with no MPZP found in a gmina without a plan ogólny",
+              "default": false,
+              "title": "Frozen Gmina"
+            },
+            "description": "Only sites with no MPZP found in a gmina without a plan ogólny"
+          },
+          {
+            "name": "max_node_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 200,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only sites with a 220/400 kV node within this many km",
+              "title": "Max Node Km"
+            },
+            "description": "Only sites with a 220/400 kV node within this many km"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -3003,6 +3261,10 @@
               "depth": 1
             }
           },
+          "nearby_grid": {
+            "$ref": "#/components/schemas/NearbyGridOut",
+            "default": {}
+          },
           "feedback_open": {
             "type": "integer",
             "title": "Feedback Open",
@@ -4534,6 +4796,79 @@
           "password"
         ],
         "title": "LoginIn"
+      },
+      "NearbyGridOut": {
+        "properties": {
+          "operator_gpz_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Gpz Km"
+          },
+          "unknown_station_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Station Km"
+          },
+          "customer_station_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Station Km"
+          },
+          "generator_station_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Station Km"
+          },
+          "pse_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pse Km"
+          },
+          "pse_second_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pse Second Km"
+          }
+        },
+        "type": "object",
+        "title": "NearbyGridOut",
+        "description": "Stations nearest to the site in the current station table, in km (straight line, OSM: an estimate).\n\nThe stored features keep the distances of the site's last search; a site searched before stations had\nclasses counts a customer's station there as a GPZ. These follow the classes of today."
       },
       "NextStepOut": {
         "properties": {
@@ -7000,6 +7335,10 @@
               "depth": 1
             }
           },
+          "nearby_grid": {
+            "$ref": "#/components/schemas/NearbyGridOut",
+            "default": {}
+          },
           "feedback_open": {
             "type": "integer",
             "title": "Feedback Open",
@@ -7063,6 +7402,28 @@
           "map"
         ],
         "title": "SiteDetail"
+      },
+      "SiteGroups": {
+        "properties": {
+          "promising": {
+            "type": "integer",
+            "title": "Promising",
+            "default": 0
+          },
+          "manual": {
+            "type": "integer",
+            "title": "Manual",
+            "default": 0
+          },
+          "red": {
+            "type": "integer",
+            "title": "Red",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "SiteGroups",
+        "description": "How many sites match the filters in each group; `promising` is green and yellow together."
       },
       "SiteMapOut": {
         "properties": {
@@ -7355,6 +7716,9 @@
             "type": "integer",
             "title": "Total"
           },
+          "groups": {
+            "$ref": "#/components/schemas/SiteGroups"
+          },
           "offset": {
             "type": "integer",
             "title": "Offset"
@@ -7385,6 +7749,7 @@
         "type": "object",
         "required": [
           "total",
+          "groups",
           "offset",
           "limit",
           "items"

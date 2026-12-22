@@ -15,7 +15,47 @@ This file holds the current state and the entries since 13.12.2026, newest first
   "to check" and change no score.
 - **Known limits:** the plan register (RU) has gaps, so a missing plan means "unknown"; the grid is 45% of the score and
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
-- **Waiting for the owner:** `rescore-all --write` by the rules of "Audit fixes 2", after its dry run, the review of the top 30 sites, the golden set.
+- **Waiting for the owner:** the review of the top 30 sites, the golden set.
+
+## "Mapa i lista" in three columns, the map follows the list (22.12.2026)
+
+- **Goal of the page:** from the whole country to a few sites whose cards are worth opening. Jobs: pick promising sites
+  anywhere, check one area with the grid around it, decide on a site without leaving the map.
+- **Layout** (owner's choice of three): the dark list, the picked site (`SitePanel`), the map. With nothing picked the map
+  takes the middle too. On a phone the list folds away behind a bar and the site lies under the map.
+- **Verdict tabs** as on Stacje PSE: rokujące (green and yellow), do weryfikacji, odpada, with counts under the current
+  filters (`groups` on `GET /api/sites`). The page opens on the promising ones; `?ocena=manual|red` opens another tab.
+  "Wszystkie" takes the better of the built and container verdicts. The tabs replace "Ukryj odrzucone": the web's old
+  `hideRed=1` is ignored and `hide_red` left the REST API (the MCP tools keep theirs).
+- **Map:** the sites come from `GET /api/site-tiles/{z}/{x}/{y}` with the list's filters, not from Martin. Below zoom 11 a
+  site is a dot sized by its area; a tile with over 800 sites counts them in bubbles. Colours follow the verdict, not the
+  score. A picked site opens at zoom 12, so the lines a few km around it show.
+- **Speed:** the first visit took about 6 s on production. The promising sites (471 of 101k) are now found through the
+  verdict indexes, and tiles up to zoom 6 skip the spatial index. On a local table of that size a z=5 tile went from
+  240k to 1k page reads and the first list page from 19k to 1k. "Do weryfikacji" and "odpada" still read the whole
+  table for a wide tile (0,2-1 s locally).
+- **Left for later:** Martin's `tiles.sites` and `tiles.site_clusters` are no longer read by the web; dropping them needs a
+  migration.
+
+## Claude moved into Ustawienia (22.12.2026)
+
+- "Claude" left the main navigation: it is a tab of Ustawienia (`/ustawienia/claude`), and `/claude` redirects there. The
+  consent page `/polacz-claude` and the connector address are unchanged.
+
+## Site card with the site list beside it (22.12.2026)
+
+- **Layout** (owner's choice of three): the dark list on the left holds the sites of "Mapa i lista" with its filters, order
+  and "Szukaj w tym obszarze" box; a site opened from a link is pinned on top. The card has two columns from 1280 px and,
+  on a phone, the list behind "Zmień lokalizację" and the actions pinned at the bottom.
+- **Top of the card:** one box with what decides (`web/src/lib/verdict.ts`), e.g. the power that fits without taking
+  buildings down, then the profiles as a table. The aerial photo is on from the start.
+- **Merged:** "Do sprawdzenia" joins the score's gaps with the profiles' checks, by whom to ask. "Okolica" shows every
+  distance on one scale and replaces four boxes. The seven risk rows are one line. Sources show names, not ids.
+- **Operator GPZ:** `nearby_grid` on the site API measures to the current station table. Sites searched before stations had
+  classes store the nearest station, also a customer's, as "GPZ operatora": the card says so, and the scoring text no
+  longer names an owner it does not know. Stored texts change at the next search or `rescore-all`; points do not change.
+- **Known issue, not fixed:** the count of independent 110 kV lines looks too high near large stations (65 within 3 km of
+  an Włocławek site). Any count from 2 up scores the same.
 
 ## Audit fixes 3: one backfill loop, shorter docs (22.12.2026)
 
@@ -38,8 +78,10 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Housing** costs points once: the hard filter or the 400 m band, not both. The 150 m limit (TAK) is unchanged.
 - **Criteria without a source** no longer raise the upside or lower the completeness.
 - Migration 0029 drops the unused tables `buildings` and `settings` when they are empty.
-- **To do after the deploy:** a dry run of `rescore-all`, then `--write` once the owner agrees. Until then stored sites
-  keep the old scores and a re-searched powiat gets the new ones.
+- **Production (22.12.2026):** b3695c02 deployed, then `rescore-all --write` in batches of 50,000 with `VACUUM sites`
+  after each: 407,938 rows in 73 minutes. Mean score 30.25 → 33.59, 139,641 scores changed, 126 sites newly at 60+, none
+  dropped below. Built and container verdicts unchanged; PSE 100+ yellow 79 → 97, manual 5,374 → 5,269. A second dry run
+  found nothing to write. Backup before it: `dclh-nightly-20261222-1204.dump`.
 
 ## Audit fixes 1: queue, fresh grid data, on-demand jobs (22.12.2026)
 
@@ -50,7 +92,9 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Scheduled refresh** (`source_refresh.py`, job `refresh_sources`): OSM grid on Sundays 08:00, GDOŚ, Tauron and Energa on
   the 2nd of the month. A snapshot that does not parse, or a grid that lost over 10% of its stations or lines, is
   dropped and the last good one stays. The two newest OSM extracts are kept (disk and R2), older ones are deleted.
-  Not measured yet: time and memory of a full run on the VPS. Stored sites get the new grid at their next search.
+  First OSM run on the VPS (22.12.2026): 8 min 4 s, worker peak about 2.4 GB with file cache, lowest available memory
+  357 MB, so do not run it next to another heavy job. Stations 13,200 → 13,487, lines 16,105 → 16,333. Stored sites
+  get the new grid at their next search.
 - **On demand:** "Sprawdź glebę i plan" is its own job kind (`deepen_site`) on the check worker, so it does not wait for
   the night's searches. A manual search (`search_now`) is claimed before the planned ones.
 
@@ -322,6 +366,20 @@ estates (Warszawa, Siechnice), fields (Łasin) and logistics parks among them.
   site-dd65f16738b8 (Włocławek) is "Do weryfikacji" for both profiles. Verdicts (built/container), before 07:57 →
   after 19:24 (the PSE 100+ changes #270–#279 shipped in between, so not all of the shift is buildings): a site
   green or yellow in some profile 3,880 → 2,514; green in some profile 10 → 5; red in both 95,327 → 126,178.
+
+## Review of "Teren zabudowany" reports (22.12.2026)
+
+- **What:** a "Zgłoszenia" screen (flag icon in the bar, with a badge for admins) lists the "Zgłoś błąd" reports, new ones
+  first, with "Zatwierdź", "Odrzuć" and the site's outline on the orthophoto. An admin can also decide on the site card.
+  It replaces the table in Ustawienia.
+- **Effect:** a confirmed `built_up` report takes all points from the site (score 0, red in every profile) and removes it
+  from the list, the map, the PSE station ranking and MCP. "Cofnij decyzję" restores the exact values. Other reasons
+  change no score.
+- **How:** `pipeline/dclh_pipeline/built_up.py`; column `sites.built_up_confirmed` (migration `0030`) for the tiles. The
+  hold survives a new search (matched by parcels, because a re-cut site gets a new id), deepen, rescore and reprofile;
+  the planner syncs it every night.
+- **Known limits:** the map can show the site for up to 10 minutes (Martin's tile cache). "Sprawdź działkę" does not
+  know about the reports. A much larger site that contains the reported parcels as less than half of its area stays.
 
 ## Site feedback: "Zgłoś błąd" on the site card (18.12.2026)
 

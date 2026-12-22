@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import Path as PathParam
 from shapely import wkb
 from sqlalchemy import RowMapping, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -27,11 +29,13 @@ from dclh_api.schemas import (
     FeedbackOut,
     GridBadgeLabel,
     Level2Out,
+    NearbyGridOut,
     PowerEvidenceBody,
     PowerEvidenceOut,
     ProjectBody,
     ProjectState,
     SiteDetail,
+    SiteGroups,
     SiteMapOut,
     SitePrices,
     SitesPage,
@@ -107,19 +111,57 @@ def _unavailable() -> HTTPException:
     return HTTPException(503, "Baza danych jest niedostępna.")
 
 
-@router.get("/sites", response_model=SitesPage)
-def list_sites(
-    session: Annotated[Session, Depends(db_session)],
-    sort: Annotated[Literal["score", "upside", "completeness", "area", "mw"], Query()] = "score",
-    order: Annotated[Literal["asc", "desc"], Query()] = "desc",
+SiteGroup = Literal["promising", "manual", "red"]
+
+
+def _promising_sql(profile: Literal["built", "container", "pse100"] | None) -> str:
+    # `profile` is a Literal, so the column names never come from the query string.
+    columns = [f"verdict_{profile}"] if profile else ["verdict_built", "verdict_container"]
+    return " OR ".join(f"{c} IN ('green', 'yellow')" for c in columns)
+
+
+def _group_sql(profile: Literal["built", "container", "pse100"] | None) -> str:
+    """SQL for a site's group in the profile: green and yellow together are the sites worth a call.
+
+    Without a profile the better of the two data-centre verdicts counts, so a site is rejected only when both
+    reject it. A site stored before profiles existed has no verdict: nobody has judged it, so it is "manual".
+    """
+    columns = [f"verdict_{profile}"] if profile else ["verdict_built", "verdict_container"]
+    red = " AND ".join(f"{c} = 'red'" for c in columns)
+    return f"CASE WHEN {_promising_sql(profile)} THEN 'promising' WHEN {red} THEN 'red' ELSE 'manual' END"
+
+
+@dataclass(frozen=True)
+class SiteFilter:
+    """The filters the list and the map tiles share, as SQL: both must show the same sites."""
+
+    where: str  # every filter except the group, so the group counts can ignore it
+    group_sql: str
+    promising_sql: str
+    group: SiteGroup | None
+    params: dict[str, Any]
+
+    @property
+    def where_group(self) -> str:
+        # Spelled out, not `CASE ... = 'promising'`: only then can the verdict indexes find these few hundred
+        # sites among 100k. The CASE read thousands of rows for the first list page
+        # and the whole table for a wide tile.
+        if self.group == "promising":
+            return f"{self.where} AND ({self.promising_sql})"
+        return f"{self.where} AND {self.group_sql} = '{self.group}'" if self.group else self.where
+
+
+def site_filter(
     min_mw: Annotated[float, Query(ge=0)] = 0,
     min_ha: Annotated[float, Query(ge=0)] = 0,
     include_excluded: bool = False,
     powiat: Annotated[str | None, Query(pattern=r"^\d{4}$")] = None,
     voivodeship: Annotated[str | None, Query(pattern=r"^\d{2}$")] = None,
     profile: Annotated[Literal["built", "container", "pse100"] | None, Query()] = None,
-    hide_red: bool = False,
-    bbox: Annotated[str | None, Query(max_length=100, description="west,south,east,north, WGS84")] = None,
+    group: Annotated[
+        SiteGroup | None,
+        Query(description="promising = green or yellow; without a profile, in either DC profile"),
+    ] = None,
     grid_badge: GridBadgeLabel | None = None,
     large_campus: Annotated[bool, Query(description="Only sites flagged 'duży kampus'")] = False,
     split_suggested: Annotated[bool, Query(description="Only sites that should be split")] = False,
@@ -130,10 +172,7 @@ def list_sites(
         float | None,
         Query(gt=0, le=200, description="Only sites with a 220/400 kV node within this many km"),
     ] = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    cursor: Annotated[str | None, Query(max_length=512)] = None,
-) -> SitesPage:
+) -> SiteFilter:
     # Small plots (`kind = 'small'`) get their own list later (PLAN.md, "Small plots with 60 MW grid").
     where = "WHERE kind = 'standard' AND estimated_mw >= :min_mw AND area_ha >= :min_ha"
     # Spelled out, not `(:flag OR NOT excluded)`: only a literal `NOT excluded` lets the planner use the
@@ -147,20 +186,6 @@ def list_sites(
     if voivodeship is not None:
         where += " AND left(powiat, 2) = :voivodeship"
         params["voivodeship"] = voivodeship
-    if hide_red:
-        if profile is None:
-            raise HTTPException(422, "Ukrywanie odrzuconych wymaga wybranego profilu.")
-        # `profile` is a Literal, so the column name never comes from the query string.
-        where += f" AND verdict_{profile} IS DISTINCT FROM 'red'"
-    if bbox is not None:
-        # A site is in view when its polygon touches the box; the box is densified before it is projected, so
-        # its north and south edges follow the parallels in EPSG:2180 instead of cutting straight across.
-        west, south, east, north = _parse_bbox(bbox)
-        where += (
-            " AND ST_Intersects(geom, ST_Transform(ST_Segmentize("
-            "ST_MakeEnvelope(:bbox_w, :bbox_s, :bbox_e, :bbox_n, 4326), 0.01), 2180))"
-        )
-        params |= {"bbox_w": west, "bbox_s": south, "bbox_e": east, "bbox_n": north}
     if grid_badge is not None:
         where += " AND grid_badge = :grid_badge"
         params["grid_badge"] = grid_badge
@@ -175,6 +200,38 @@ def list_sites(
         # The generated column (migration 0022) is NULL without the fact, so such sites drop out.
         where += " AND dist_node_km <= :max_node_km"
         params["max_node_km"] = max_node_km
+    return SiteFilter(
+        where=where,
+        group_sql=_group_sql(profile),
+        promising_sql=_promising_sql(profile),
+        group=group,
+        params=params,
+    )
+
+
+@router.get("/sites", response_model=SitesPage)
+def list_sites(
+    session: Annotated[Session, Depends(db_session)],
+    chosen: Annotated[SiteFilter, Depends(site_filter)],
+    sort: Annotated[Literal["score", "upside", "completeness", "area", "mw"], Query()] = "score",
+    order: Annotated[Literal["asc", "desc"], Query()] = "desc",
+    bbox: Annotated[str | None, Query(max_length=100, description="west,south,east,north, WGS84")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+) -> SitesPage:
+    in_view = ""
+    params = dict(chosen.params)
+    if bbox is not None:
+        # A site is in view when its polygon touches the box; the box is densified before it is projected, so
+        # its north and south edges follow the parallels in EPSG:2180 instead of cutting straight across.
+        west, south, east, north = _parse_bbox(bbox)
+        in_view = (
+            " AND ST_Intersects(geom, ST_Transform(ST_Segmentize("
+            "ST_MakeEnvelope(:bbox_w, :bbox_s, :bbox_e, :bbox_n, 4326), 0.01), 2180))"
+        )
+        params |= {"bbox_w": west, "bbox_s": south, "bbox_e": east, "bbox_n": north}
+    where = chosen.where_group + in_view
     column = SORT_COLUMNS[sort]
     direction = "ASC" if order == "asc" else "DESC"
     # Keyset: the rows strictly after the cursor's row in this order; site_id (always ascending) breaks ties.
@@ -194,7 +251,13 @@ def list_sites(
         )
         params |= {"cursor_value": after.value, "cursor_site_id": after.site_id}
     try:
-        total = session.execute(text(f"SELECT count(*) FROM sites {where}"), params).scalar_one()
+        # One pass counts every group; the total is the picked one's, or all of them.
+        counted = session.execute(
+            text(f"SELECT {chosen.group_sql} AS g, count(*) FROM sites {chosen.where}{in_view} GROUP BY 1"),
+            params,
+        )
+        groups = SiteGroups(**{str(g): int(n) for g, n in counted})
+        total = groups.total if chosen.group is None else getattr(groups, chosen.group)
         rows = session.execute(
             text(
                 f"SELECT p.*, {_PLACE_COLUMNS} FROM ("
@@ -214,7 +277,105 @@ def list_sites(
         last = page[-1]
         next_cursor = encode_cursor(sort, order, float(last[column]), last["site_id"])
     items = [_summary(row) for row in page]
-    return SitesPage(total=total, offset=offset, limit=limit, items=items, next_cursor=next_cursor)
+    return SitesPage(
+        total=total, groups=groups, offset=offset, limit=limit, items=items, next_cursor=next_cursor
+    )
+
+
+# Below this zoom a site is a few pixels wide, so the tile holds points; from it on, the outlines.
+SITE_OUTLINE_ZOOM = 11
+# More points than this in one tile would cover each other: they are counted on a grid of 8 x 8 cells instead.
+MAX_TILE_POINTS = 800
+# Up to this zoom a tile covers a large part of Poland. Walking the spatial index then reads each table page
+# many times over (240k page reads for a table of 26k), so the box is compared without it (`{in_box}`).
+WIDE_TILE_ZOOM = 6
+_IN_BOX = "s.geom && env.area"
+_IN_BOX_WIDE = (
+    "ST_XMax(s.geom) >= ST_XMin(env.area) AND ST_XMin(s.geom) <= ST_XMax(env.area) "
+    "AND ST_YMax(s.geom) >= ST_YMin(env.area) AND ST_YMin(s.geom) <= ST_YMax(env.area)"
+)
+
+# The tile, and where to look for its sites in EPSG:2180: the tile (with a margin for outlines that cross its
+# edge) cut to a box around Poland, because EPSG:2180 is not defined far away from it. The edges are densified
+# before they are projected: a parallel is a curve in EPSG:2180, and the box of its two ends would miss the
+# sites in the middle.
+_TILE_ENV = """
+    WITH tile AS (SELECT ST_TileEnvelope(:z, :x, :y) AS g),
+    env AS (
+        SELECT g, ST_Transform(ST_Segmentize(ST_Intersection(
+            ST_Expand(g, (ST_XMax(g) - ST_XMin(g)) / 64),
+            ST_Transform(ST_MakeEnvelope(12, 47, 27, 57, 4326), 3857)
+        ), 20000), 2180) AS area
+        FROM tile
+    )
+"""
+
+_TILE_OUTLINES = f"""{_TILE_ENV}
+    SELECT ST_AsMVT(t, 'sites', 4096, 'geom') FROM (
+        SELECT s.site_id, s.tone, ST_AsMVTGeom(ST_Transform(s.geom, 3857), env.g, 4096, 64, true) AS geom
+        FROM env, (SELECT site_id, geom, {{tone}} AS tone FROM sites {{where}}) s
+        WHERE s.geom && env.area
+    ) t
+"""
+
+# Every site lands in exactly one tile of a zoom (half-open edges). A cell with one site still names it.
+_TILE_POINTS = f"""{_TILE_ENV},
+    pts AS MATERIALIZED (
+        SELECT s.site_id, s.area_ha, s.tone, ST_X(c.p) AS px, ST_Y(c.p) AS py
+        FROM env, (SELECT site_id, area_ha, geom, {{tone}} AS tone FROM sites {{where}}) s,
+             LATERAL (SELECT ST_Transform(ST_Centroid(s.geom), 3857) AS p) c
+        WHERE {{in_box}}
+          AND ST_X(c.p) >= ST_XMin(env.g) AND ST_X(c.p) < ST_XMax(env.g)
+          AND ST_Y(c.p) >= ST_YMin(env.g) AND ST_Y(c.p) < ST_YMax(env.g)
+    ),
+    shown AS (
+        SELECT site_id, area_ha, tone, 1 AS n, px, py
+        FROM pts WHERE (SELECT count(*) FROM pts) <= :max_points
+        UNION ALL
+        SELECT CASE WHEN count(*) = 1 THEN min(site_id) END, sum(area_ha),
+               CASE WHEN bool_or(tone = 'promising') THEN 'promising'
+                    WHEN bool_or(tone = 'manual') THEN 'manual' ELSE 'red' END,
+               count(*)::integer, avg(px), avg(py)
+        FROM pts, env WHERE (SELECT count(*) FROM pts) > :max_points
+        GROUP BY floor(8 * (px - ST_XMin(env.g)) / (ST_XMax(env.g) - ST_XMin(env.g))),
+                 floor(8 * (py - ST_YMin(env.g)) / (ST_YMax(env.g) - ST_YMin(env.g)))
+    )
+    SELECT ST_AsMVT(t, 'site_points', 4096, 'geom') FROM (
+        SELECT site_id, area_ha, tone, n,
+               ST_AsMVTGeom(ST_SetSRID(ST_MakePoint(px, py), 3857), env.g, 4096, 0, false) AS geom
+        FROM shown, env ORDER BY area_ha DESC
+    ) t
+"""
+
+
+@router.get("/site-tiles/{z}/{x}/{y}", response_class=Response)
+def site_tile(
+    session: Annotated[Session, Depends(db_session)],
+    chosen: Annotated[SiteFilter, Depends(site_filter)],
+    z: Annotated[int, PathParam(ge=0, le=20)],
+    x: Annotated[int, PathParam(ge=0)],
+    y: Annotated[int, PathParam(ge=0)],
+) -> Response:
+    """The list's sites as a vector tile. Not from Martin: the map must follow every filter of the list."""
+    if x >= 2**z or y >= 2**z:
+        raise HTTPException(404, "Nie ma takiego kafla.")
+    params = {**chosen.params, "z": z, "x": x, "y": y}
+    template = _TILE_OUTLINES
+    if z < SITE_OUTLINE_ZOOM:
+        template = _TILE_POINTS.replace("{in_box}", _IN_BOX_WIDE if z <= WIDE_TILE_ZOOM else _IN_BOX)
+        params["max_points"] = MAX_TILE_POINTS
+    # `replace`, not `format`: a filter's SQL may hold braces (the frozen gmina's JSON).
+    sql = template.replace("{tone}", chosen.group_sql).replace("{where}", chosen.where_group)
+    try:
+        tile = session.execute(text(sql), params).scalar_one()
+    except SQLAlchemyError as exc:
+        raise _unavailable() from exc
+    return Response(
+        content=bytes(tile),
+        media_type="application/vnd.mapbox-vector-tile",
+        # Short, so an approved report or a new search shows up soon; long enough to pan back and forth.
+        headers={"Cache-Control": "private, max-age=120"},
+    )
 
 
 def _mw_fact(row: Mapping[str, Any]) -> FactOut:
@@ -352,6 +513,7 @@ def get_site(
         )
         detail.power_evidence = load_power_evidence(session, site_id)
         detail.level2 = _with_job(detail.level2, session, site_id)
+        detail.nearby_grid = NearbyGridOut(**session.execute(_NEARBY_GRID, {"s": site_id}).mappings().one())
         detail.feedback_open, detail.feedback_top_reason = open_summary(session, site_id)  # type: ignore[assignment]
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
@@ -613,6 +775,25 @@ def _level2(detail: Mapping[str, Any]) -> Level2Out:
     depth, deepened_at = depth_of(dict(detail))
     return Level2Out(depth=2 if depth >= 2 else 1, deepened_at=deepened_at)
 
+
+_NEARBY_GRID = text(
+    """
+    SELECT node_km AS pse_km, node2_km AS pse_second_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'operator_gpz'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS operator_gpz_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'unknown'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS unknown_station_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'customer'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS customer_station_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'generator'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS generator_station_km
+    FROM sites s WHERE site_id = :s
+    """
+)
 
 _DEEPEN_JOB = text(
     """

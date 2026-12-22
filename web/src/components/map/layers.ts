@@ -5,10 +5,11 @@ import type {
   LayerSpecification,
   Map as MapLibreMap,
   SourceSpecification,
+  VectorTileSource,
 } from "maplibre-gl";
 
 import { COVERAGE_BAND_EDGES, coverageBandLabel, type CoverageCollection } from "@/lib/coverage";
-import type { MapFocus } from "@/lib/sites";
+import { SITE_GROUPS, type MapFocus, type SiteGroup } from "@/lib/sites";
 
 import type { TileProps } from "./popup";
 
@@ -28,46 +29,28 @@ export interface LayerGroup {
 
 const tileUrl = (name: string) => `${globalThis.location?.origin ?? ""}/tiles/${name}/{z}/{x}/{y}`;
 
-/** Single sites are drawn from this zoom; below it they are too small, so counted bubbles stand in for them. */
-export const SITE_MIN_ZOOM = 8;
+/** Outlines are drawn from this zoom; below it a site is a dot, or part of a counted bubble (`SITE_OUTLINE_ZOOM` in the API). */
+export const SITE_MIN_ZOOM = 11;
+/** The site tiles come from the API, not from Martin: they follow the filters of the list. */
+export const SITES_SOURCE_ID = "sites";
+export const siteTiles = (query: string): string[] => [`${globalThis.location?.origin ?? ""}/api/site-tiles/{z}/{x}/{y}?${query}`];
 
 const SOURCES: Record<string, SourceSpecification> = {
   aoi: { type: "vector", tiles: [tileUrl("aoi")], maxzoom: 12 },
   lines: { type: "vector", tiles: [tileUrl("lines")], minzoom: 4 },
   substations: { type: "vector", tiles: [tileUrl("substations")], minzoom: 5 },
-  sites: { type: "vector", tiles: [tileUrl("sites")], minzoom: SITE_MIN_ZOOM },
-  site_clusters: { type: "vector", tiles: [tileUrl("site_clusters")], maxzoom: SITE_MIN_ZOOM - 1 },
 };
 
-/** Site colours by tone. Hex, because MapLibre cannot read the oklch tokens in index.css (ok, warn, bad, muted-foreground). */
-export const SITE_COLORS = { ok: "#187c49", warn: "#814d00", bad: "#ba3630", muted: "#555c63" } as const;
-export type SiteTone = keyof typeof SITE_COLORS;
-/** The same thresholds as the score badge in the list (ScoreBadge.tsx). */
-export const SITE_SCORE_OK = 70;
-export const SITE_SCORE_WARN = 40;
-
-/** Which colour a site gets: excluded sites are grey whatever their score; the rest follow the list's badge. */
-export function siteTone(score: number, excluded: boolean): SiteTone {
-  if (excluded) return "muted";
-  if (score >= SITE_SCORE_OK) return "ok";
-  if (score >= SITE_SCORE_WARN) return "warn";
-  return "bad";
-}
-
-// Tiles may carry the boolean as true, "true" or 1 (see popup.ts), so match all three.
+/** Site colours by verdict group, the same three as on "Stacje PSE". Hex, because MapLibre cannot read oklch tokens. */
+export const SITE_COLORS: Record<SiteGroup, string> = { promising: "#d8921f", manual: "#6b737c", red: "#ba3630" };
 const SITE_TONE_EXPRESSION: ExpressionSpecification = [
-  "case",
-  ["in", ["to-string", ["get", "excluded"]], ["literal", ["true", "1"]]],
-  SITE_COLORS.muted,
-  [
-    "step",
-    ["to-number", ["get", "score"]],
-    SITE_COLORS.bad,
-    SITE_SCORE_WARN,
-    SITE_COLORS.warn,
-    SITE_SCORE_OK,
-    SITE_COLORS.ok,
-  ],
+  "match",
+  ["get", "tone"],
+  "promising",
+  SITE_COLORS.promising,
+  "red",
+  SITE_COLORS.red,
+  SITE_COLORS.manual,
 ];
 
 /** Coverage bands, from low to high coverage: a sequential blue-green scale that stays readable on both basemaps. */
@@ -93,23 +76,10 @@ export const SITE_HOVER_ID = "sites-hover";
 export const SITE_CLUSTER_ID = "site-clusters";
 export const SITE_CLUSTER_LABEL_ID = "site-clusters-count";
 
-/**
- * A bubble takes the colour of the best score among its candidates (excluded sites do not count; the tile omits
- * `best` when every site in the bubble is excluded, so a missing value reads as -1 and goes grey).
- */
-const CLUSTER_TONE_EXPRESSION: ExpressionSpecification = [
-  "step",
-  ["to-number", ["get", "best"], -1],
-  SITE_COLORS.muted,
-  0,
-  SITE_COLORS.bad,
-  SITE_SCORE_WARN,
-  SITE_COLORS.warn,
-  SITE_SCORE_OK,
-  SITE_COLORS.ok,
-];
+/** One site, sized by its area; a bubble (`n` sites) is sized by their number and says it. */
+export const SITE_DOT_ID = "site-dots";
 
-/** Where a click on a bubble zooms to: two levels in, but no further than just past the zoom that shows sites. */
+/** Where a click on a bubble zooms to: two levels in, but no further than just past the zoom that shows outlines. */
 export function clusterZoomTarget(zoom: number): number {
   return Math.min(zoom + 2, SITE_MIN_ZOOM + 1);
 }
@@ -130,8 +100,8 @@ export function siteFocus(props: TileProps, at: { lng: number; lat: number }): M
   return typeof props.site_id === "string" && props.site_id ? { siteId: props.site_id, lon: at.lng, lat: at.lat } : null;
 }
 
-/** Ids of the sources served by Martin; any other source error belongs to the basemap. */
-export const OWN_SOURCES: ReadonlySet<string> = new Set(Object.keys(SOURCES));
+/** Ids of our own sources (Martin and the API); any other source error belongs to the basemap. */
+export const OWN_SOURCES: ReadonlySet<string> = new Set([...Object.keys(SOURCES), SITES_SOURCE_ID]);
 
 // Voltage colours: distinct in hue and lightness so they stay apart for common colour-vision deficiencies.
 export const VOLTAGE_COLORS = { v110: "#2b6cb0", v220: "#d97706", v400: "#b91c1c" } as const;
@@ -201,14 +171,14 @@ export const LAYERS: LayerSpecification[] = [
   {
     id: SITE_FILL_ID,
     type: "fill",
-    source: "sites",
+    source: SITES_SOURCE_ID,
     "source-layer": "sites",
     paint: { "fill-color": SITE_TONE_EXPRESSION, "fill-opacity": 0.45 },
   },
   {
     id: "sites-line",
     type: "line",
-    source: "sites",
+    source: SITES_SOURCE_ID,
     "source-layer": "sites",
     paint: { "line-color": SITE_TONE_EXPRESSION, "line-width": 1.5 },
   },
@@ -250,11 +220,12 @@ export const LAYERS: LayerSpecification[] = [
   {
     id: SITE_CLUSTER_ID,
     type: "circle",
-    source: "site_clusters",
-    "source-layer": "site_clusters",
+    source: SITES_SOURCE_ID,
+    "source-layer": "site_points",
     maxzoom: SITE_MIN_ZOOM,
+    filter: [">", ["get", "n"], 1] satisfies FilterSpecification,
     paint: {
-      "circle-color": CLUSTER_TONE_EXPRESSION,
+      "circle-color": SITE_TONE_EXPRESSION,
       "circle-opacity": 0.9,
       "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "n"]], 1, 12, 70, 34],
       "circle-stroke-color": "#ffffff",
@@ -264,9 +235,10 @@ export const LAYERS: LayerSpecification[] = [
   {
     id: SITE_CLUSTER_LABEL_ID,
     type: "symbol",
-    source: "site_clusters",
-    "source-layer": "site_clusters",
+    source: SITES_SOURCE_ID,
+    "source-layer": "site_points",
     maxzoom: SITE_MIN_ZOOM,
+    filter: [">", ["get", "n"], 1] satisfies FilterSpecification,
     layout: {
       "text-field": ["to-string", ["get", "n"]],
       // Both OpenFreeMap styles ship this font; the fallback style has no glyphs, so there the bubbles have no number.
@@ -275,12 +247,37 @@ export const LAYERS: LayerSpecification[] = [
       "text-allow-overlap": true,
       "text-ignore-placement": true,
     },
-    paint: { "text-color": "#ffffff" },
+    // White on the amber of the promising sites is below 3:1.
+    paint: { "text-color": ["match", ["get", "tone"], "promising", "#1f1500", "#ffffff"] },
+  },
+  {
+    id: SITE_DOT_ID,
+    type: "circle",
+    source: SITES_SOURCE_ID,
+    "source-layer": "site_points",
+    maxzoom: SITE_MIN_ZOOM,
+    filter: ["==", ["get", "n"], 1] satisfies FilterSpecification,
+    paint: {
+      "circle-color": SITE_TONE_EXPRESSION,
+      "circle-opacity": 0.9,
+      // Bigger land, bigger dot; smaller on the whole country, so neighbours stay apart.
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        5,
+        ["interpolate", ["linear"], ["sqrt", ["get", "area_ha"]], 2, 3.5, 12, 10],
+        9,
+        ["interpolate", ["linear"], ["sqrt", ["get", "area_ha"]], 2, 6, 12, 16],
+      ],
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 1.5,
+    },
   },
   {
     id: SITE_HIGHLIGHT_ID,
     type: "line",
-    source: "sites",
+    source: SITES_SOURCE_ID,
     "source-layer": "sites",
     filter: siteHighlightFilter(null),
     paint: { "line-color": "#ffffff", "line-width": 3 },
@@ -288,19 +285,14 @@ export const LAYERS: LayerSpecification[] = [
   {
     id: SITE_HOVER_ID,
     type: "line",
-    source: "sites",
+    source: SITES_SOURCE_ID,
     "source-layer": "sites",
     filter: siteHighlightFilter(null),
     paint: { "line-color": "#2563eb", "line-width": 4 },
   },
 ];
 
-const SITE_LEGEND: NonNullable<LayerGroup["legend"]> = [
-  { color: SITE_COLORS.ok, label: `Wynik ${SITE_SCORE_OK} lub więcej` },
-  { color: SITE_COLORS.warn, label: `Wynik ${SITE_SCORE_WARN}–${SITE_SCORE_OK - 1}` },
-  { color: SITE_COLORS.bad, label: `Wynik poniżej ${SITE_SCORE_WARN}` },
-  { color: SITE_COLORS.muted, label: "Wykluczone" },
-];
+const SITE_LEGEND: NonNullable<LayerGroup["legend"]> = SITE_GROUPS.map((g) => ({ color: SITE_COLORS[g.value], label: g.label }));
 
 const COVERAGE_LEGEND: NonNullable<LayerGroup["legend"]> = COVERAGE_COLORS.map((color, band) => ({
   color,
@@ -313,7 +305,7 @@ export const LAYER_GROUPS: LayerGroup[] = [
     id: "sites",
     label: "Kandydaci (działki)",
     defaultOn: true,
-    layerIds: [SITE_FILL_ID, "sites-line", SITE_HIGHLIGHT_ID, SITE_HOVER_ID, SITE_CLUSTER_ID, SITE_CLUSTER_LABEL_ID],
+    layerIds: [SITE_FILL_ID, "sites-line", SITE_HIGHLIGHT_ID, SITE_HOVER_ID, SITE_DOT_ID, SITE_CLUSTER_ID, SITE_CLUSTER_LABEL_ID],
     legend: SITE_LEGEND,
   },
   {
@@ -367,12 +359,15 @@ export function addGridLayers(
   darkBasemap = true,
   selectedSiteId: string | null = null,
   coverage: CoverageCollection = EMPTY_COVERAGE,
+  siteQuery = "",
 ) {
   // Only the dark basemap needs lighter buildings; the light style already draws them light.
   if (darkBasemap) brightenBuildings(map);
   for (const [id, spec] of Object.entries(SOURCES)) {
     if (!map.getSource(id)) map.addSource(id, spec);
   }
+  // Overzoomed past 14: an outline is exact to a metre there.
+  if (!map.getSource(SITES_SOURCE_ID)) map.addSource(SITES_SOURCE_ID, { type: "vector", tiles: siteTiles(siteQuery), maxzoom: 14 });
   if (!map.getSource(COVERAGE_SOURCE_ID)) map.addSource(COVERAGE_SOURCE_ID, { type: "geojson", data: coverage });
   for (const layer of LAYERS) {
     if (!map.getLayer(layer.id)) map.addLayer(layer);
@@ -384,6 +379,11 @@ export function addGridLayers(
 /** Replaces the coverage shapes; the source may not exist yet (before the style loads), then nothing happens. */
 export function setCoverageData(map: MapLibreMap, collection: CoverageCollection) {
   (map.getSource(COVERAGE_SOURCE_ID) as GeoJSONSource | undefined)?.setData(collection);
+}
+
+/** The list's filters changed: the map asks for the tiles of the new ones. Before the style loads there is no source yet. */
+export function setSiteQuery(map: MapLibreMap, query: string) {
+  (map.getSource(SITES_SOURCE_ID) as VectorTileSource | undefined)?.setTiles(siteTiles(query));
 }
 
 /** Outlines the selected site's polygon; null clears the outline. */

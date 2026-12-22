@@ -563,7 +563,7 @@ is always safe (searches download again); `data/raw` holds the evidence behind s
 
 ## Site feedback ("Zgłoś błąd")
 
-Reports are in Ustawienia → "Zgłoszenia błędów" (button "Eksportuj CSV", UTF-8 with BOM, `;` separator, opens in Excel).
+Reports are on the "Zgłoszenia" screen (flag icon; an admin approves or rejects them there; button "Eksportuj CSV", UTF-8 with BOM, `;` separator, opens in Excel).
 From the shell: `docker exec dclh-db-1 psql -U dclh -d dclh -c "SELECT reason, status, count(*) FROM site_feedback GROUP BY 1, 2"`.
 The free text is personal data: delete a report from the card (author or admin) or with `DELETE FROM site_feedback WHERE id = ...`.
 

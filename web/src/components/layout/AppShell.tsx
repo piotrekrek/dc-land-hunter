@@ -5,6 +5,7 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { useWaitingReports } from "@/lib/feedback";
 import { unseenAttention, useJobsSeen } from "@/lib/jobsSeen";
 import { useOpsJobs } from "@/lib/ops";
 import { useTheme } from "@/lib/theme";
@@ -59,7 +60,9 @@ export function AppShell() {
   const items = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
   const labelled = items.filter((item) => !item.iconOnly);
   const icons = items.filter((item) => item.iconOnly);
-  const attention = (to: string) => (to === "/zadania" ? unseenAttention(ops, seen) : 0);
+  const waitingReports = useWaitingReports(isAdmin);
+  const attention = (to: string) =>
+    to === "/zadania" ? unseenAttention(ops, seen) : to === "/zgloszenia" ? waitingReports : 0;
 
   return (
     <div className="flex h-full flex-col">

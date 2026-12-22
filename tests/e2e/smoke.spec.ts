@@ -53,7 +53,7 @@ test("home shows the Polish shell, the map and an empty list", async ({ page, is
   await expect(page).toHaveTitle("Mapa i lista · DC Land Hunter");
   if (isMobile) {
     await expect(page.getByText("Brak lokalizacji dla tych filtrów")).toBeVisible();
-    await page.getByRole("button", { name: "Mapa" }).click();
+    await page.getByRole("button", { name: "Pokaż mapę" }).click();
   } else {
     await expect(page.getByRole("navigation", { name: "Główna nawigacja" })).toContainText("Kolejka");
     await expect(page.getByText("Brak lokalizacji dla tych filtrów")).toBeVisible();
@@ -73,13 +73,13 @@ test("the list can follow the map, and the layers panel remembers how it was lef
   await expect(page.getByLabel("Duży kampus")).not.toBeChecked();
   if (isMobile) {
     await page.getByRole("button", { name: "Zamknij filtry" }).click(); // on a phone the filters cover the screen
-    await page.getByRole("button", { name: "Mapa" }).click();
+    await page.getByRole("button", { name: "Pokaż mapę" }).click();
   }
   const panel = page.getByRole("button", { name: "Warstwy mapy" });
   const wasOpen = (await panel.getAttribute("aria-expanded")) === "true";
   await panel.click();
   await page.reload();
-  if (isMobile) await page.getByRole("button", { name: "Mapa" }).click();
+  if (isMobile) await expect(page.getByRole("button", { name: "Pokaż listę" })).toBeVisible(); // still on the map
   await expect(page.getByRole("button", { name: "Warstwy mapy" })).toHaveAttribute("aria-expanded", String(!wasOpen));
   if (!wasOpen) await expect(page.getByLabel("Sieć energetyczna")).toBeVisible();
 });

@@ -71,6 +71,20 @@ describe("App shell", () => {
     expect(await screen.findByRole("heading", { name: "Źródła danych" })).toBeInTheDocument();
   });
 
+  it("keeps Claude in Ustawienia: no nav entry, a tab on the page, and the old /claude address leads there", async () => {
+    mockFetch({
+      "/api/auth/me": { email: "ala@example.org", role: "member" },
+      "/api/oauth/connections": { connector_url: "https://dclh.example/mcp", items: [] },
+    });
+    renderWithProviders(<AppRoutes />, { route: "/claude" });
+    expect(await screen.findByRole("heading", { name: "Ustawienia" })).toBeInTheDocument();
+    expect(await screen.findByText("https://dclh.example/mcp")).toBeInTheDocument();
+    const tabs = within(screen.getByRole("navigation", { name: "Ustawienia" }));
+    expect(tabs.getByRole("link", { name: "Claude" })).toHaveAttribute("aria-current", "page");
+    expect(tabs.getByRole("link", { name: "Punktacja i źródła" })).not.toHaveAttribute("aria-current");
+    expect(NAV_ITEMS.map((i) => i.label)).not.toContain("Claude");
+  });
+
   it("routes to a placeholder screen", async () => {
     mockFetch({ "/api/auth/me": { email: "ala@example.org", role: "member" } });
     renderWithProviders(<AppRoutes />, { route: "/projekty" });
@@ -101,10 +115,11 @@ describe("pageTitle", () => {
     ["/", "Mapa i lista · DC Land Hunter"],
     ["/kolejka", "Kolejka · DC Land Hunter"],
     ["/kolejka/", "Kolejka · DC Land Hunter"],
-    ["/claude", "Claude · DC Land Hunter"],
+    ["/ustawienia/claude", "Ustawienia · DC Land Hunter"],
     ["/sprawdz-dzialke/abc", "Sprawdź działkę · DC Land Hunter"],
     ["/lokalizacje/12", "Karta lokalizacji · DC Land Hunter"],
     ["/logowanie", "Logowanie · DC Land Hunter"],
+    ["/zgloszenia", "Zgłoszenia · DC Land Hunter"],
     ["/ustawienia", "Ustawienia · DC Land Hunter"],
     ["/nie-ma", "Nie znaleziono strony · DC Land Hunter"],
   ])("%s", (path, title) => {

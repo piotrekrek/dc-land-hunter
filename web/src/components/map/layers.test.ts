@@ -11,14 +11,13 @@ import {
   LINE_BANDS,
   LINE_LAYER_IDS,
   SITE_COLORS,
+  SITE_DOT_ID,
   SITE_FILL_ID,
   SITE_HIGHLIGHT_ID,
-  SITE_SCORE_OK,
-  SITE_SCORE_WARN,
   groupOn,
   siteFocus,
   siteHighlightFilter,
-  siteTone,
+  siteTiles,
 } from "./layers";
 
 // Distinct line voltages in the real OSM snapshot (lines of 110 kV and above; counts in the loader's report).
@@ -63,33 +62,22 @@ describe("candidate site layers", () => {
       "sites-line",
       SITE_HIGHLIGHT_ID,
       "sites-hover",
+      SITE_DOT_ID,
       SITE_CLUSTER_ID,
       SITE_CLUSTER_LABEL_ID,
     ]);
   });
 
-  it("has a legend entry for every tone, in Polish", () => {
-    expect(sitesGroup?.legend?.map((item) => item.color)).toEqual([
-      SITE_COLORS.ok,
-      SITE_COLORS.warn,
-      SITE_COLORS.bad,
-      SITE_COLORS.muted,
-    ]);
-    expect(sitesGroup?.legend?.map((item) => item.label)).toEqual([
-      "Wynik 70 lub więcej",
-      "Wynik 40–69",
-      "Wynik poniżej 40",
-      "Wykluczone",
+  it("has a legend entry for every verdict group, in the words of the tabs", () => {
+    expect(sitesGroup?.legend).toEqual([
+      { color: SITE_COLORS.promising, label: "rokujące" },
+      { color: SITE_COLORS.manual, label: "do weryfikacji" },
+      { color: SITE_COLORS.red, label: "odpada" },
     ]);
   });
 
-  it("colours a site by its score, and excluded sites grey whatever the score", () => {
-    expect(siteTone(SITE_SCORE_OK, false)).toBe("ok");
-    expect(siteTone(SITE_SCORE_OK - 0.1, false)).toBe("warn");
-    expect(siteTone(SITE_SCORE_WARN, false)).toBe("warn");
-    expect(siteTone(SITE_SCORE_WARN - 0.1, false)).toBe("bad");
-    expect(siteTone(95, true)).toBe("muted");
-    expect(siteTone(0, true)).toBe("muted");
+  it("asks the API for tiles with the filters of the list", () => {
+    expect(siteTiles("group=manual&powiat=1421")).toEqual([`${location.origin}/api/site-tiles/{z}/{x}/{y}?group=manual&powiat=1421`]);
   });
 
   it("highlights only the selected site, and nothing when no site is selected", () => {
@@ -132,7 +120,8 @@ describe("zoomed-out site bubbles", () => {
   it("hands over to single sites at exactly the zoom where bubbles stop", () => {
     expect(layer(SITE_CLUSTER_ID)?.maxzoom).toBe(SITE_MIN_ZOOM);
     expect(layer(SITE_CLUSTER_LABEL_ID)?.maxzoom).toBe(SITE_MIN_ZOOM);
-    expect(layer(SITE_FILL_ID)?.minzoom).toBeUndefined(); // the sites source carries minzoom, so none per layer
+    expect(layer(SITE_DOT_ID)?.maxzoom).toBe(SITE_MIN_ZOOM);
+    expect(layer(SITE_FILL_ID)?.minzoom).toBeUndefined(); // tiles below it carry points only, so none per layer
   });
 
   it("switches with the candidates checkbox, so one box hides both views", () => {
@@ -142,7 +131,7 @@ describe("zoomed-out site bubbles", () => {
 
   it("zooms two levels into a bubble, but stops just past the zoom that shows sites", () => {
     expect(clusterZoomTarget(5.5)).toBe(7.5);
-    expect(clusterZoomTarget(7.5)).toBe(SITE_MIN_ZOOM + 1);
+    expect(clusterZoomTarget(10.5)).toBe(SITE_MIN_ZOOM + 1);
     expect(clusterZoomTarget(SITE_MIN_ZOOM + 1)).toBe(SITE_MIN_ZOOM + 1);
   });
 });

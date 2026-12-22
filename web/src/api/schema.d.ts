@@ -146,6 +146,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/site-tiles/{z}/{x}/{y}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Site Tile
+         * @description The list's sites as a vector tile. Not from Martin: the map must follow every filter of the list.
+         */
+        get: operations["site_tile_api_site_tiles__z___x___y__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}": {
         parameters: {
             query?: never;
@@ -1018,6 +1038,8 @@ export interface components {
              *     }
              */
             level2: components["schemas"]["Level2Out"];
+            /** @default {} */
+            nearby_grid: components["schemas"]["NearbyGridOut"];
             /**
              * Feedback Open
              * @default 0
@@ -1661,6 +1683,27 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * NearbyGridOut
+         * @description Stations nearest to the site in the current station table, in km (straight line, OSM: an estimate).
+         *
+         *     The stored features keep the distances of the site's last search; a site searched before stations had
+         *     classes counts a customer's station there as a GPZ. These follow the classes of today.
+         */
+        NearbyGridOut: {
+            /** Operator Gpz Km */
+            operator_gpz_km?: number | null;
+            /** Unknown Station Km */
+            unknown_station_km?: number | null;
+            /** Customer Station Km */
+            customer_station_km?: number | null;
+            /** Generator Station Km */
+            generator_station_km?: number | null;
+            /** Pse Km */
+            pse_km?: number | null;
+            /** Pse Second Km */
+            pse_second_km?: number | null;
         };
         /** NextStepOut */
         NextStepOut: {
@@ -2729,6 +2772,8 @@ export interface components {
              *     }
              */
             level2: components["schemas"]["Level2Out"];
+            /** @default {} */
+            nearby_grid: components["schemas"]["NearbyGridOut"];
             /**
              * Feedback Open
              * @default 0
@@ -2736,6 +2781,27 @@ export interface components {
             feedback_open: number;
             /** Feedback Top Reason */
             feedback_top_reason?: ("built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other") | null;
+        };
+        /**
+         * SiteGroups
+         * @description How many sites match the filters in each group; `promising` is green and yellow together.
+         */
+        SiteGroups: {
+            /**
+             * Promising
+             * @default 0
+             */
+            promising: number;
+            /**
+             * Manual
+             * @default 0
+             */
+            manual: number;
+            /**
+             * Red
+             * @default 0
+             */
+            red: number;
         };
         /**
          * SiteMapOut
@@ -2827,6 +2893,7 @@ export interface components {
         SitesPage: {
             /** Total */
             total: number;
+            groups: components["schemas"]["SiteGroups"];
             /** Offset */
             offset: number;
             /** Limit */
@@ -3414,15 +3481,19 @@ export interface operations {
             query?: {
                 sort?: "score" | "upside" | "completeness" | "area" | "mw";
                 order?: "asc" | "desc";
+                /** @description west,south,east,north, WGS84 */
+                bbox?: string | null;
+                limit?: number;
+                offset?: number;
+                cursor?: string | null;
                 min_mw?: number;
                 min_ha?: number;
                 include_excluded?: boolean;
                 powiat?: string | null;
                 voivodeship?: string | null;
                 profile?: ("built" | "container" | "pse100") | null;
-                hide_red?: boolean;
-                /** @description west,south,east,north, WGS84 */
-                bbox?: string | null;
+                /** @description promising = green or yellow; without a profile, in either DC profile */
+                group?: ("promising" | "manual" | "red") | null;
                 grid_badge?: ("Opublikowana moc" | "Bliskość sieci" | "Brak danych") | null;
                 /** @description Only sites flagged 'duży kampus' */
                 large_campus?: boolean;
@@ -3432,9 +3503,6 @@ export interface operations {
                 frozen_gmina?: boolean;
                 /** @description Only sites with a 220/400 kV node within this many km */
                 max_node_km?: number | null;
-                limit?: number;
-                offset?: number;
-                cursor?: string | null;
             };
             header?: never;
             path?: never;
@@ -3450,6 +3518,55 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SitesPage"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    site_tile_api_site_tiles__z___x___y__get: {
+        parameters: {
+            query?: {
+                min_mw?: number;
+                min_ha?: number;
+                include_excluded?: boolean;
+                powiat?: string | null;
+                voivodeship?: string | null;
+                profile?: ("built" | "container" | "pse100") | null;
+                /** @description promising = green or yellow; without a profile, in either DC profile */
+                group?: ("promising" | "manual" | "red") | null;
+                grid_badge?: ("Opublikowana moc" | "Bliskość sieci" | "Brak danych") | null;
+                /** @description Only sites flagged 'duży kampus' */
+                large_campus?: boolean;
+                /** @description Only sites that should be split */
+                split_suggested?: boolean;
+                /** @description Only sites with no MPZP found in a gmina without a plan ogólny */
+                frozen_gmina?: boolean;
+                /** @description Only sites with a 220/400 kV node within this many km */
+                max_node_km?: number | null;
+            };
+            header?: never;
+            path: {
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

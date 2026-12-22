@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from hypothesis import given, settings
@@ -135,6 +136,15 @@ def test_proximity_uses_the_better_of_line_and_gpz() -> None:
 
 def _target(**over: float) -> ScoringConfig:
     return CFG.model_copy(update={"target": CFG.target.model_copy(update=over)})
+
+
+def test_a_station_without_a_class_is_not_called_the_operators() -> None:
+    def text_of(**kw: Any) -> str:
+        score = score_site(full_features(dist_line110_km=F(0.2), dist_gpz110_km=F(1.0), **kw), CFG)
+        return next(i for i in score.items if i.key == "grid_proximity").explanation_pl
+
+    assert "właściciel nieustalony" in text_of() and "GPZ operatora" not in text_of()
+    assert "GPZ operatora 110 kV: 1,0 km" in text_of(dist_gpz110_operator_km=F(1.0))
 
 
 def test_big_land_is_a_60_mw_project_with_spare_land_not_a_large_campus() -> None:

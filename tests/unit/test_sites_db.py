@@ -142,6 +142,33 @@ def test_site_card_has_breakdown_provenance_and_geometry(seeded: None, client: T
     assert card["scored_at"].startswith("2026-10-10")
 
 
+def test_card_names_the_nearest_station_of_each_class(seeded: None, client: TestClient) -> None:
+    """A customer's station closer than the operator's must not stand in for it."""
+    top = client.get("/api/sites").json()["items"][0]["site_id"]
+    assert set(client.get(f"/api/sites/{top}").json()["nearby_grid"]) == {
+        "operator_gpz_km", "unknown_station_km", "customer_station_km", "generator_station_km", "pse_km", "pse_second_km",
+    }  # fmt: skip
+    with session_scope() as session:
+        for osm_id, station_class, east_m in ((8801, "customer", 1000), (8802, "operator_gpz", 8000)):
+            session.execute(
+                text(
+                    "INSERT INTO substations (osm_id, cls, station_class, confidence, geom) "
+                    "SELECT :id, 'GPZ_110_SN', :cls, 'estimated', "
+                    "ST_SetSRID(ST_MakePoint(ST_XMax(geom) + :east, ST_Y(ST_Centroid(geom))), 2180) "
+                    "FROM sites WHERE site_id = :s"
+                ),
+                {"id": osm_id, "cls": station_class, "east": east_m, "s": top},
+            )
+        session.execute(
+            text("UPDATE sites SET node_km = 1.5, node2_km = NULL WHERE site_id = :s"), {"s": top}
+        )
+    grid = client.get(f"/api/sites/{top}").json()["nearby_grid"]
+    assert grid["customer_station_km"] == pytest.approx(1.0, abs=0.2)
+    assert grid["operator_gpz_km"] == pytest.approx(8.0, abs=0.2)
+    assert grid["unknown_station_km"] is None and grid["generator_station_km"] is None
+    assert grid["pse_km"] == 1.5 and grid["pse_second_km"] is None
+
+
 def test_unknown_site_is_404(seeded: None, client: TestClient) -> None:
     assert client.get("/api/sites/site-nope").status_code == 404
 
@@ -366,20 +393,45 @@ def test_written_sites_carry_profile_verdicts(seeded: None, client: TestClient) 
     assert set(detail["profiles"]) == {"built", "container", "pse100"}
 
 
-def test_hide_red_drops_the_sites_the_profile_rejects(seeded: None, client: TestClient) -> None:
-    everything = client.get("/api/sites", params={"include_excluded": "true"}).json()["items"]
-    victim = everything[0]["site_id"]
+def test_group_picks_sites_by_verdict_and_counts_every_group(seeded: None, client: TestClient) -> None:
+    everything = client.get("/api/sites", params={"include_excluded": "true"}).json()
+    first, second, third = (i["site_id"] for i in everything["items"])
+    assert sum(everything["groups"].values()) == everything["total"] == 3
     with session_scope() as session:
-        # The seeded sites get their own verdicts; make them all green so only the victim is red.
-        session.execute(text("UPDATE sites SET verdict_built = 'green', verdict_container = 'green'"))
-        session.execute(text("UPDATE sites SET verdict_built = 'red' WHERE site_id = :id"), {"id": victim})
-    params = {"include_excluded": "true", "profile": "built", "hide_red": "true"}
-    kept = [i["site_id"] for i in client.get("/api/sites", params=params).json()["items"]]
-    assert victim not in kept and len(kept) == len(everything) - 1
-    # The other profile is untouched, and without a profile the switch has nothing to apply to.
-    other = client.get("/api/sites", params={**params, "profile": "container"}).json()["items"]
-    assert victim in [i["site_id"] for i in other]
-    assert client.get("/api/sites", params={"hide_red": "true"}).status_code == 422
+        for site_id, built, container in (
+            (first, "red", "yellow"),
+            (second, "manual", "red"),
+            (third, "red", "red"),
+        ):
+            session.execute(
+                text("UPDATE sites SET verdict_built = :b, verdict_container = :c WHERE site_id = :id"),
+                {"b": built, "c": container, "id": site_id},
+            )
+
+    def ids(**params: str) -> tuple[list[str], dict[str, int], int]:
+        body = client.get("/api/sites", params={"include_excluded": "true", **params}).json()
+        return [i["site_id"] for i in body["items"]], body["groups"], body["total"]
+
+    # One profile: its own verdict. The counts cover every group, the total only the picked one.
+    built = {"promising": 0, "manual": 1, "red": 2}
+    assert ids(profile="built", group="manual") == ([second], built, 1)
+    assert ids(profile="built", group="promising") == ([], built, 0)
+    assert ids(profile="container", group="promising")[0] == [first]
+    # No profile: the better of the two; rejected only when both reject.
+    either = {"promising": 1, "manual": 1, "red": 1}
+    assert [ids(group=g) for g in ("promising", "manual", "red")] == [
+        ([first], either, 1),
+        ([second], either, 1),
+        ([third], either, 1),
+    ]
+    # A site stored before profiles existed was never judged, so it still needs a look.
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE sites SET verdict_built = NULL, verdict_container = NULL WHERE site_id = :id"),
+            {"id": third},
+        )
+    assert set(ids(group="manual")[0]) == {second, third}
+    assert client.get("/api/sites", params={"group": "best"}).status_code == 422
 
 
 def test_small_plots_are_stored_with_their_tier_but_stay_out_of_the_list_and_the_map(

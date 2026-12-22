@@ -6,6 +6,7 @@ import { api, unwrap } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import type { SiteDetail } from "@/lib/sites";
 import { STAGES, type ProjectStage } from "@/lib/stages";
+import { useWatch } from "@/lib/watch";
 
 type Props = Pick<SiteDetail, "site_id" | "watched" | "stage" | "project_note"> & { children?: ReactNode };
 
@@ -14,10 +15,7 @@ export function ProjectActions({ site_id, watched = false, stage = null, project
   const client = useQueryClient();
   const path = { params: { path: { site_id } } };
   const refresh = () => client.invalidateQueries({ queryKey: ["site", site_id] });
-  const watch = useMutation({
-    mutationFn: () => unwrap(watched ? api.DELETE("/api/sites/{site_id}/watch", path) : api.PUT("/api/sites/{site_id}/watch", path)),
-    onSuccess: refresh,
-  });
+  const watch = useWatch(site_id, watched);
   const put = useMutation({
     mutationFn: (body: { stage: ProjectStage; owner_note?: string | null }) =>
       unwrap(api.PUT("/api/sites/{site_id}/project", { ...path, body })),
@@ -35,25 +33,22 @@ export function ProjectActions({ site_id, watched = false, stage = null, project
   const failed = watch.isError || put.isError || remove.isError;
 
   return (
-    <div className="mt-3" data-testid="project-actions">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" aria-pressed={watched} disabled={watch.isPending} onClick={() => watch.mutate()}>
-          {watched ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          {watched ? "Przestań obserwować" : "Obserwuj"}
-        </Button>
+    <div className="mt-4" data-testid="project-actions">
+      {/* On a phone the actions stay at the bottom of the screen, one thumb away, wherever the card is scrolled. */}
+      <div className="flex items-center gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:bg-surface max-lg:px-4 max-lg:py-2.5 lg:flex-wrap">
         {stage === null ? (
-          <Button size="sm" disabled={put.isPending} onClick={() => put.mutate({ stage: "new" })}>
+          <Button className="max-sm:flex-1" disabled={put.isPending} onClick={() => put.mutate({ stage: "new" })}>
             <FolderPlus aria-hidden />
             Dodaj do projektu
           </Button>
         ) : (
-          <label className="flex items-center gap-2 text-sm">
-            Etap projektu
+          <label className="flex items-center gap-2 text-sm max-sm:flex-1">
+            <span className="max-sm:sr-only">Etap projektu</span>
             <select
               value={stage}
               disabled={put.isPending}
               onChange={(e) => put.mutate({ stage: e.target.value as ProjectStage })}
-              className="h-8 rounded-md border bg-surface px-2 text-sm"
+              className="h-9 min-w-0 rounded-md max-sm:flex-1 border bg-surface px-2 text-sm"
             >
               {STAGES.map((s) => (
                 <option key={s.value} value={s.value}>
@@ -63,6 +58,10 @@ export function ProjectActions({ site_id, watched = false, stage = null, project
             </select>
           </label>
         )}
+        <Button variant="outline" className="max-sm:px-3" aria-pressed={watched} disabled={watch.isPending} onClick={() => watch.mutate()}>
+          {watched ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          <span className="max-sm:sr-only">{watched ? "Przestań obserwować" : "Obserwuj"}</span>
+        </Button>
         {children}
       </div>
       {failed && (

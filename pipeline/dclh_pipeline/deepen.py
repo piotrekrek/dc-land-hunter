@@ -26,6 +26,7 @@ from shapely import wkb
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from dclh_pipeline import built_up
 from dclh_pipeline.config import load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
@@ -297,7 +298,9 @@ def apply_sample(
             node_km=r.node_km,
             node2_km=r.node2_km,
         )
-        new = score_columns(sc) | verdict_columns(verdicts)
+        new = built_up.hold_columns(
+            score_columns(sc) | verdict_columns(verdicts), built_up.held_at(r.stored_score)
+        )
         updates.append(
             {
                 "site_id": r.site_id,
@@ -317,7 +320,9 @@ def apply_sample(
                 "estimated_mw": sc.estimated_mw if sc.estimated_mw is not None else r.estimated_mw,
             }
         )
-        changed += abs(r.score - sc.score) >= 0.05 or any(getattr(r, v) != new[v] for v in history.VERDICTS)
+        changed += abs(r.score - new["score"]) >= 0.05 or any(
+            getattr(r, v) != new[v] for v in history.VERDICTS
+        )
     history.record_changes(session, history_rows, scored_at=now)  # before the rows change
     if updates:
         session.execute(_UPDATE, updates)

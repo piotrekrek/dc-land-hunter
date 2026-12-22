@@ -1,12 +1,14 @@
-import { List, Map as MapIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
 
+import { MapLegend } from "@/components/map/MapLegend";
 import { MapView } from "@/components/map/MapView";
 import { SiteList } from "@/components/sites/SiteList";
-import { Button } from "@/components/ui/button";
+import { SitePanel } from "@/components/sites/SitePanel";
+import { formatNumber } from "@/lib/format";
 import { loadHomeView, saveHomeView, type Camera, type HomeView } from "@/lib/homeView";
-import { focusFromParams, type MapFocus } from "@/lib/sites";
+import { tileQuery, useSites } from "@/lib/siteQuery";
+import { focusFromParams, parseFilters, uniqueBySiteId, type MapFocus } from "@/lib/sites";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,12 +27,10 @@ function useRestoredView(): HomeView | null {
   return restored;
 }
 
-const VIEWS = [
-  { view: "list", label: "Lista", icon: List },
-  { view: "map", label: "Mapa", icon: MapIcon },
-] as const;
-
-/** "Mapa i lista": ranked list on the left, map on the right; a list/map toggle on phones. */
+/**
+ * "Mapa i lista": from the whole country to a few sites whose cards are worth opening. The ranked list, the picked
+ * site and the map lie side by side; on a phone the list folds away behind a bar and the site lies under the map.
+ */
 export function HomePage() {
   // A link from "Stacje PSE" opens the map on a point: ?lat=..&lon=..&zoom=..&site=..
   const [params] = useSearchParams();
@@ -51,44 +51,40 @@ export function HomePage() {
   useEffect(() => saveHomeView({ focus, focusIsNew: focus !== null && !focus.keepCamera }), [focus]);
   const viewChanged = useCallback((next: string, camera: Camera) => {
     setBbox(next);
-    saveHomeView({ camera, focusIsNew: false });
+    saveHomeView({ camera, bbox: next, focusIsNew: false });
   }, []);
 
-  // Picking a site flies the map to it; on a phone the map is a separate view, so switch to it.
+  // Picking a site flies the map to it; on a phone the list folds away to show both.
   const select = (site: { site_id: string; lon: number; lat: number }) => {
     setFocus({ siteId: site.site_id, lon: site.lon, lat: site.lat });
     setMobileView("map");
   };
 
+  const filters = useMemo(() => parseFilters(params), [params]);
+  // The list's own query (shared), for the picked site's place in it.
+  const listBbox = searchInView ? bbox : null;
+  const pages = useSites(filters, listBbox, !searchInView || bbox !== null).data?.pages;
+  const siteId = focus?.siteId || null;
+  const place = siteId && pages ? uniqueBySiteId(pages.flatMap((p) => p.items)).findIndex((s) => s.site_id === siteId) + 1 : 0;
+  const total = pages?.[0]?.total;
+  const listOpen = mobileView === "list";
+  const where = place > 0 && total !== undefined ? `${place}. z ${formatNumber(total, 0)} na liście` : siteId ? "Spoza listy" : "Mapa";
+
   return (
     <div className="flex h-full flex-col lg:flex-row">
-      <div className="border-b bg-surface px-3 py-2 lg:hidden">
-        <div className="inline-flex overflow-hidden rounded-md border" role="group" aria-label="Widok">
-          {VIEWS.map(({ view, label, icon: Icon }) => (
-            <Button
-              key={view}
-              variant="ghost"
-              aria-pressed={mobileView === view}
-              className={cn("rounded-none px-3.5 focus-visible:-outline-offset-2", mobileView === view && "bg-accent-soft text-accent-soft-foreground hover:bg-accent-soft")}
-              onClick={() => setMobileView(view)}
-            >
-              <Icon /> {label}
-            </Button>
-          ))}
-        </div>
+      <div className="flex shrink-0 items-center justify-between bg-rail px-4 py-1.5 text-rail-foreground lg:hidden">
+        <span className="text-sm">{listOpen ? "Lista" : where}</span>
+        <button type="button" className="py-2 font-semibold" aria-expanded={listOpen} onClick={() => setMobileView(listOpen ? "map" : "list")}>
+          {listOpen ? "Pokaż mapę" : siteId ? "Zmień lokalizację" : "Pokaż listę"}
+        </button>
       </div>
 
       <section
         aria-label="Lista lokalizacji"
-        className={cn(
-          "flex min-h-0 flex-col border-r bg-surface lg:flex lg:w-[400px] lg:shrink-0",
-          mobileView === "list" ? "flex flex-1 lg:flex-none" : "hidden",
-        )}
+        className={cn("min-h-0 flex-col bg-rail text-rail-foreground lg:flex lg:w-[344px] lg:flex-none", listOpen ? "flex flex-1" : "hidden")}
       >
-        {/* The nav already says where the user is; the heading stays for screen readers. */}
-        <h1 className="sr-only">Lokalizacje</h1>
         <SiteList
-          selectedId={focus?.siteId}
+          selectedId={siteId}
           hoveredId={hover?.siteId}
           viewSearch={{ on: searchInView, bbox, onChange: setSearchInView }}
           onSelect={select}
@@ -98,14 +94,33 @@ export function HomePage() {
         />
       </section>
 
-      <section aria-label="Mapa" className={cn("relative min-h-0 flex-1 lg:block", mobileView === "map" ? "block" : "hidden")}>
-        <MapView focus={focus} hover={hover} onSiteClick={setFocus} onSiteHover={setHover} onViewChange={viewChanged} frame={frame} initialCamera={restored?.camera} />
-        {/* On a phone the top of the map belongs to "Warstwy mapy" and the zoom buttons, so the box sits at the bottom. */}
-        <label className="absolute bottom-20 left-1/2 flex h-9 -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border bg-surface px-4 text-sm font-medium shadow-sm lg:top-3 lg:bottom-auto">
-          <input type="checkbox" className="accent-[var(--accent)]" checked={searchInView} onChange={(e) => setSearchInView(e.target.checked)} />
-          Szukaj w tym obszarze
-        </label>
-      </section>
+      <div className={cn("min-h-0 min-w-0 flex-1 flex-col-reverse lg:flex lg:flex-row", listOpen ? "hidden" : "flex")}>
+        {siteId && (
+          <SitePanel
+            siteId={siteId}
+            onClose={() => setFocus(null)}
+            className="relative min-h-0 border-t bg-surface max-lg:h-[55%] lg:w-[320px] lg:shrink-0 lg:border-r lg:border-t-0 xl:w-[400px]"
+          />
+        )}
+        <section aria-label="Mapa" className="relative min-h-0 min-w-0 flex-1">
+          <MapView
+            focus={focus}
+            hover={hover}
+            onSiteClick={setFocus}
+            onSiteHover={setHover}
+            onViewChange={viewChanged}
+            frame={frame}
+            initialCamera={restored?.camera}
+            siteQuery={tileQuery(filters)}
+          />
+          {/* On a narrow map the top belongs to "Warstwy mapy" and the zoom buttons, so the box sits at the bottom. */}
+          <label className="absolute bottom-10 left-1/2 flex h-9 -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border bg-surface px-4 text-sm font-medium shadow-sm xl:top-3 xl:bottom-auto">
+            <input type="checkbox" className="accent-[var(--accent)]" checked={searchInView} onChange={(e) => setSearchInView(e.target.checked)} />
+            Szukaj w tym obszarze
+          </label>
+          <MapLegend group={filters.group} />
+        </section>
+      </div>
     </div>
   );
 }

@@ -98,8 +98,21 @@ class SiteSummary(BaseModel):
     ) = None
 
 
+class SiteGroups(BaseModel):
+    """How many sites match the filters in each group; `promising` is green and yellow together."""
+
+    promising: int = 0
+    manual: int = 0
+    red: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.promising + self.manual + self.red
+
+
 class SitesPage(BaseModel):
     total: int
+    groups: SiteGroups  # under the same filters, whichever group is picked
     offset: int
     limit: int
     items: list[SiteSummary]
@@ -223,6 +236,21 @@ class Level2Out(BaseModel):
     job_status: Literal["pending", "running", "done", "failed"] | None = None
 
 
+class NearbyGridOut(BaseModel):
+    """Stations nearest to the site in the current station table, in km (straight line, OSM: an estimate).
+
+    The stored features keep the distances of the site's last search; a site searched before stations had
+    classes counts a customer's station there as a GPZ. These follow the classes of today.
+    """
+
+    operator_gpz_km: float | None = None
+    unknown_station_km: float | None = None  # 110 kV/SN, owner not known
+    customer_station_km: float | None = None
+    generator_station_km: float | None = None
+    pse_km: float | None = None  # nearest PSE 220/400 kV station
+    pse_second_km: float | None = None  # second, independent one
+
+
 class SiteDetail(SiteSummary):
     parcel_ids: list[str]
     scored_at: datetime
@@ -239,6 +267,7 @@ class SiteDetail(SiteSummary):
     project_note: str | None = None
     power_evidence: PowerEvidenceOut = PowerEvidenceOut()
     level2: Level2Out = Level2Out()
+    nearby_grid: NearbyGridOut = NearbyGridOut()
     # Open ("new") problem reports and the most frequent reason among them, for the card's warning badge.
     feedback_open: int = 0
     feedback_top_reason: FeedbackReason | None = None

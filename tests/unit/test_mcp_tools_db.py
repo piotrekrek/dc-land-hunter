@@ -210,9 +210,8 @@ async def test_the_old_call_returns_what_the_web_list_returns(seeded: None, mcp:
 
     with session_scope() as session:
         expected = sites_router.list_sites(
-            session=session, sort="score", order="desc", min_mw=0, min_ha=0, include_excluded=False,
-            powiat=None, voivodeship=None, profile=None, hide_red=False, limit=50, offset=0, cursor=None,
-        )  # fmt: skip
+            session=session, chosen=sites_router.site_filter(), sort="score", order="desc", limit=50, offset=0
+        )
     result = await call(mcp, "search_sites", min_mw=0)
     assert result["total"] == expected.total
     assert [s["site_id"] for s in result["sites"]] == [s.site_id for s in expected.items]

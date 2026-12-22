@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from dclh_pipeline import built_up
 from dclh_pipeline.check_job import run_check_job
 from dclh_pipeline.config import SourceSpec, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
@@ -203,6 +204,13 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
     except OperationalError as exc:  # a lock fight with a backfill must not cost the night's searches
         log.warning("sites outside the AOI not hidden this time: %s", exc.orig or exc)
         hidden = None
+    # Confirmed "Teren zabudowany" reports: normally in line already; catches a decision made during a search.
+    try:
+        with session.begin_nested():
+            built_up_changed: int | None = built_up.sync(session, skip_locked=True)
+    except OperationalError as exc:
+        log.warning("confirmed built-up sites not synced this time: %s", exc.orig or exc)
+        built_up_changed = None
     teryts = [t for t in powiats_from_prg(snapshot) if t not in busy and t not in outside]
     runs = list(session.scalars(select(SearchRunRow)))
     last = {row.teryt: row.last_attempt_at for row in runs}
@@ -235,6 +243,7 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
         "not_after": deadline.isoformat(),
         "already_queued": sorted(busy),
         "hidden_outside_aoi": hidden,
+        "built_up_synced": built_up_changed,
         "deepen_job": deepen_job,
     }
 
