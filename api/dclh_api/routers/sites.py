@@ -286,14 +286,6 @@ def list_sites(
 SITE_OUTLINE_ZOOM = 11
 # More points than this in one tile would cover each other: they are counted on a grid of 8 x 8 cells instead.
 MAX_TILE_POINTS = 800
-# Up to this zoom a tile covers a large part of Poland. Walking the spatial index then reads each table page
-# many times over (240k page reads for a table of 26k), so the box is compared without it (`{in_box}`).
-WIDE_TILE_ZOOM = 6
-_IN_BOX = "s.geom && env.area"
-_IN_BOX_WIDE = (
-    "ST_XMax(s.geom) >= ST_XMin(env.area) AND ST_XMin(s.geom) <= ST_XMax(env.area) "
-    "AND ST_YMax(s.geom) >= ST_YMin(env.area) AND ST_YMin(s.geom) <= ST_YMax(env.area)"
-)
 
 # The tile, and where to look for its sites in EPSG:2180: the tile (with a margin for outlines that cross its
 # edge) cut to a box around Poland, because EPSG:2180 is not defined far away from it. The edges are densified
@@ -319,14 +311,15 @@ _TILE_OUTLINES = f"""{_TILE_ENV}
 """
 
 # Every site lands in exactly one tile of a zoom (half-open edges). A cell with one site still names it.
-_TILE_POINTS = f"""{_TILE_ENV},
+# `map_x`, `map_y`: the site's centroid in Web Mercator, stored (migration 0031). With the default filters the
+# tile is read from `sites_map_ix` alone, never from the outlines: name only columns that index holds.
+_TILE_POINTS = """
+    WITH env AS (SELECT ST_TileEnvelope(:z, :x, :y) AS g),
     pts AS MATERIALIZED (
-        SELECT s.site_id, s.area_ha, s.tone, ST_X(c.p) AS px, ST_Y(c.p) AS py
-        FROM env, (SELECT site_id, area_ha, geom, {{tone}} AS tone FROM sites {{where}}) s,
-             LATERAL (SELECT ST_Transform(ST_Centroid(s.geom), 3857) AS p) c
-        WHERE {{in_box}}
-          AND ST_X(c.p) >= ST_XMin(env.g) AND ST_X(c.p) < ST_XMax(env.g)
-          AND ST_Y(c.p) >= ST_YMin(env.g) AND ST_Y(c.p) < ST_YMax(env.g)
+        SELECT site_id, area_ha, {tone} AS tone, map_x AS px, map_y AS py
+        FROM sites {where}
+          AND map_x >= ST_XMin(ST_TileEnvelope(:z, :x, :y)) AND map_x < ST_XMax(ST_TileEnvelope(:z, :x, :y))
+          AND map_y >= ST_YMin(ST_TileEnvelope(:z, :x, :y)) AND map_y < ST_YMax(ST_TileEnvelope(:z, :x, :y))
     ),
     shown AS (
         SELECT site_id, area_ha, tone, 1 AS n, px, py
@@ -362,7 +355,7 @@ def site_tile(
     params = {**chosen.params, "z": z, "x": x, "y": y}
     template = _TILE_OUTLINES
     if z < SITE_OUTLINE_ZOOM:
-        template = _TILE_POINTS.replace("{in_box}", _IN_BOX_WIDE if z <= WIDE_TILE_ZOOM else _IN_BOX)
+        template = _TILE_POINTS
         params["max_points"] = MAX_TILE_POINTS
     # `replace`, not `format`: a filter's SQL may hold braces (the frozen gmina's JSON).
     sql = template.replace("{tone}", chosen.group_sql).replace("{where}", chosen.where_group)
