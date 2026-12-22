@@ -272,6 +272,8 @@ describe("MapView theme", () => {
     act(() => emit("style.load"));
     // Dark only: the grid layers lighten the buildings of the dark basemap.
     expect(h.paint.some((args) => args[0] === "building")).toBe(true);
+    // And the area outline, which is too dark for that basemap.
+    expect(h.paint).toContainEqual(["aoi-line", "line-color", "#b9cfda"]);
     expect(h.layout.some((args) => args[1] === "visibility")).toBe(true);
 
     h.paint = [];
