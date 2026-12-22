@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from mcp.server.fastmcp import FastMCP
 from sqlalchemy import text
 
+from dclh_pipeline.config import load_scoring
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.plan_refresh import reprofile_sites
 from dclh_pipeline.station_link import backfill_node_ids
@@ -438,7 +439,6 @@ async def test_top_stations_tool_carries_the_same_res_and_notes(
 
 def test_choczewo_distance_needs_the_voivodeship_and_the_range(stations: None) -> None:
     from dclh_api.routers.rtb import choczewo_distance_km
-    from dclh_pipeline.config import load_scoring
 
     cfg = load_scoring()
     with session_scope() as session:
@@ -552,3 +552,31 @@ def test_rows_name_the_voivodeship_the_gmina_and_the_second_station_point(
     assert site["gmina"] is not None and site["gmina"] == units[(site["site_id"], "gmina")]
     assert site["second_station_lat"] == pytest.approx(rows[NEAR]["lat"])
     assert site["second_station_lon"] == pytest.approx(rows[NEAR]["lon"])
+
+
+def test_the_station_list_reads_the_config_once(
+    stations: None,
+    client: TestClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Parsing scoring.yaml takes about 20 ms; once per station made the list a second slower (22.12.2026).
+    _two_stations_in_range()
+    _store_res_and_notes()
+    calls = []
+
+    def counted() -> Any:
+        calls.append(1)
+        return load_scoring()
+
+    monkeypatch.setattr("dclh_api.stations.load_scoring", counted)
+    rows = _rows(client, min_mw=0)["items"]
+    assert len(rows) == 2 and any(r["res"] for r in rows)
+    assert len(calls) == 1
+
+
+def test_list_and_site_list_use_the_stored_distance(stations: None, client: TestClient) -> None:  # noqa: F811
+    _two_stations_in_range()
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET node_km = 25 WHERE node_osm_id = :n"), {"n": NEAR})
+    assert [r["station_id"] for r in _rows(client, min_mw=0)["items"]] == [FAR]
+    assert client.get(f"/api/stations/{NEAR}/sites", params={"min_mw": 0}).json()["total"] == 0
