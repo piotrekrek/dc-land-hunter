@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from dclh_pipeline.config import Pse100, load_scoring
 
 Profile = Literal["built", "container", "pse100"]
+VerdictGroup = Literal["promising", "manual", "red"]
 VERDICTS = ("green", "yellow", "red", "manual")
 CAPACITY_NOTE = "brak danych o mocy (PSE nie publikuje dla odbiorów)"
 
@@ -30,7 +31,11 @@ _IN_RANGE = """
     SELECT s.node_osm_id AS station_id, s.site_id, s.score, s.area_ha, s.estimated_mw,
            s.verdict_{profile} AS verdict, ST_Distance(s.geom, n.geom) / 1000.0 AS dist_km,
            s.verdict_{profile} IS DISTINCT FROM 'red' AS qualifying,
+           CASE WHEN s.verdict_{profile} IN ('green', 'yellow') THEN 'promising'
+                WHEN s.verdict_{profile} = 'red' THEN 'red' ELSE 'manual' END AS verdict_group,
            s.node2_km AS second_km, s.node2_osm_id AS second_id, n2.name AS second_name,
+           ST_X(ST_Transform(n2.geom, 4326)) AS second_lon,
+           ST_Y(ST_Transform(n2.geom, 4326)) AS second_lat,
            coalesce(s.node2_km <= :max_km, false) AS two_stations,
            ST_X(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lon,
            ST_Y(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lat
@@ -58,6 +63,8 @@ def _in_range(profile: Profile, station: bool = False) -> str:
 
 _STATIONS = """
     SELECT r.station_id, n.name, n.operator, n.voltages,
+           (SELECT v.name FROM admin_units v
+            WHERE v.level = 'voivodeship' AND ST_Covers(v.geom, n.geom) LIMIT 1) AS voivodeship,
            ST_X(ST_Transform(n.geom, 4326)) AS lon, ST_Y(ST_Transform(n.geom, 4326)) AS lat,
            count(*) AS sites, count(*) FILTER (WHERE r.verdict = 'green') AS green,
            count(*) FILTER (WHERE r.verdict = 'yellow') AS yellow,
@@ -67,6 +74,7 @@ _STATIONS = """
            coalesce(sum(r.area_ha) FILTER (WHERE r.two_stations), 0) AS two_station_ha,
            count(*) FILTER (WHERE r.qualifying) AS qualifying_sites,
            coalesce(sum(r.area_ha) FILTER (WHERE r.qualifying), 0) AS qualifying_ha,
+           coalesce(sum(r.area_ha) FILTER (WHERE r.verdict_group = 'manual'), 0) AS to_verify_ha,
            min(r.dist_km) FILTER (WHERE r.qualifying) AS nearest_km,
            max(r.score) FILTER (WHERE r.qualifying) AS best_score
     FROM ({in_range}) r JOIN substations n ON n.osm_id = r.station_id
@@ -124,10 +132,30 @@ def _site(row: Any) -> dict[str, Any]:
         "second_station_id": row["second_id"],
         "second_station_name": row["second_name"],
         "second_station_km": None if row["second_km"] is None else round(row["second_km"], 2),
+        "second_station_lat": row["second_lat"],
+        "second_station_lon": row["second_lon"],
         "qualifying": row["qualifying"],
+        "gmina": None,
         "lat": row["lat"],
         "lon": row["lon"],
     }
+
+
+# The gmina of a site, by a point on its surface (the same join as the site list).
+_GMINAS = text(
+    """
+    SELECT s.site_id, g.name FROM sites s
+    JOIN admin_units g ON g.level = 'gmina' AND ST_Covers(g.geom, ST_PointOnSurface(s.geom))
+    WHERE s.site_id = ANY(:ids)
+    """
+)
+
+
+def _add_gminas(session: Session, sites: list[dict[str, Any]]) -> None:
+    rows = session.execute(_GMINAS, {"ids": [s["site_id"] for s in sites]}).mappings()
+    names = {r["site_id"]: r["name"] for r in rows}
+    for site in sites:
+        site["gmina"] = names.get(site["site_id"])
 
 
 def _res(row: Any) -> dict[str, Any] | None:
@@ -197,6 +225,7 @@ def top_stations(
         text(_BEST.format(in_range=_in_range(profile))), params | {"best": rules.best_sites}
     ).mappings():
         best.setdefault(b["station_id"], []).append(_site(b))
+    _add_gminas(session, [s for sites in best.values() for s in sites])
     items: list[dict[str, Any]] = []
     for r in rows:
         n_lines = int(lines[r["station_id"]]["lines"])
@@ -205,6 +234,7 @@ def top_stations(
                 "station_id": r["station_id"],
                 "name": r["name"],
                 "operator": r["operator"],
+                "voivodeship": r["voivodeship"],
                 "voltages_kv": sorted({round(v / 1000) for v in r["voltages"] or []}, reverse=True),
                 "lat": r["lat"],
                 "lon": r["lon"],
@@ -218,6 +248,8 @@ def top_stations(
                 "verdicts": {v: r[v] for v in VERDICTS},
                 "two_station_sites": r["two_station_sites"],
                 "two_station_ha": round(float(r["two_station_ha"]), 1),
+                "promising_sites": r["green"] + r["yellow"],
+                "to_verify_ha": round(float(r["to_verify_ha"]), 1),
                 "qualifying_sites": r["qualifying_sites"],
                 "qualifying_ha": round(float(r["qualifying_ha"]), 1),
                 "nearest_km": None if r["nearest_km"] is None else round(r["nearest_km"], 2),
@@ -230,6 +262,8 @@ def top_stations(
     def key(item: dict[str, Any]) -> tuple[list[float], int]:
         best = -1.0 if item["best_score"] is None else float(item["best_score"])
         value = {
+            "promising_sites": item["promising_sites"],
+            "to_verify_ha": item["to_verify_ha"],
             "two_station_ha": item["two_station_ha"],
             "qualifying_ha": item["qualifying_ha"],
             "best_score": best,
@@ -252,14 +286,23 @@ def station_sites(
     max_km: float | None = None,
     min_mw: float | None = None,
     profile: Profile = "pse100",
+    group: VerdictGroup | None = None,
     limit: int = 200,
+    offset: int = 0,
 ) -> dict[str, Any]:
-    """The sites in range of one station, nearest first (red ones included, flagged `qualifying: false`)."""
+    """The sites in range of one station. Without `group`: all of them, nearest first (red ones included,
+    flagged `qualifying: false`). With it: that group only, green before yellow, then by score."""
     rules = load_scoring().pse100
     max_km = rules.max_km if max_km is None else max_km
     min_mw = rules.min_mw if min_mw is None else min_mw
-    sql = f"SELECT * FROM ({_in_range(profile, station=True)}) r ORDER BY r.dist_km, r.site_id"
+    where = "" if group is None else " WHERE r.verdict_group = :group"
+    order = "r.dist_km" if group is None else "(r.verdict = 'green') DESC NULLS LAST, r.score DESC"
+    sql = f"SELECT * FROM ({_in_range(profile, station=True)}) r{where} ORDER BY {order}, r.site_id"
     rows = list(
-        session.execute(text(sql), _params(rules, max_km, min_mw) | {"station_id": station_id}).mappings()
+        session.execute(
+            text(sql), _params(rules, max_km, min_mw) | {"station_id": station_id, "group": group}
+        ).mappings()
     )
-    return {"station_id": station_id, "total": len(rows), "items": [_site(r) for r in rows[:limit]]}
+    items = [_site(r) for r in rows[offset : offset + limit]]
+    _add_gminas(session, items)
+    return {"station_id": station_id, "total": len(rows), "items": items}

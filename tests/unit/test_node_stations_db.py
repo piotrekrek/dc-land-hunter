@@ -17,7 +17,7 @@ from dclh_pipeline.station_link import backfill_node_ids
 from tests.unit.test_mcp_tools import call
 from tests.unit.test_mcp_tools_db import anyio_backend, mcp  # noqa: F401 - fixtures
 from tests.unit.test_scoring_run import X0, Y0
-from tests.unit.test_sites_db import client, seeded  # noqa: F401 - fixtures
+from tests.unit.test_sites_db import client, places, seeded  # noqa: F401 - fixtures
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
 
@@ -465,3 +465,90 @@ def test_choczewo_distance_needs_the_voivodeship_and_the_range(stations: None) -
         assert choczewo_distance_km(session, site_id, far) is None
         gone = aimed.model_copy(update={"rtb": aimed.rtb.model_copy(update={"choczewo_station_osm_id": 1})})
         assert choczewo_distance_km(session, site_id, gone) is None
+
+
+def _two_stations_in_range() -> None:
+    """FAR moves to 8 km west: the 32 ha site belongs to FAR, the 15 ha one to NEAR, both see two stations."""
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE substations SET geom = ST_SetSRID(ST_MakePoint(:x, :y), 2180) WHERE osm_id = :id"),
+            {"x": X0 - 8_000, "y": Y0, "id": FAR},
+        )
+    backfill_node_ids()
+
+
+def _set_verdict(node: int, verdict: str | None) -> None:
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE sites SET verdict_pse100 = :v WHERE node_osm_id = :n AND kind = 'standard'"),
+            {"v": verdict, "n": node},
+        )
+
+
+def test_rejected_land_never_lifts_a_station(stations: None, client: TestClient) -> None:  # noqa: F811
+    _two_stations_in_range()
+    # FAR has twice the land, but it is rejected; NEAR has a site to act on.
+    _set_verdict(FAR, "red")
+    _set_verdict(NEAR, "yellow")
+    rows = _rows(client, min_mw=0)["items"]
+    assert [r["station_id"] for r in rows] == [NEAR, FAR]
+    assert [(r["promising_sites"], r["to_verify_ha"]) for r in rows] == [(1, 0), (0, 0)]
+    # Land to verify beats rejected land, a promising site beats land to verify; no verdict means "manual".
+    _set_verdict(NEAR, "red")
+    _set_verdict(FAR, None)
+    rows = _rows(client, min_mw=0)["items"]
+    assert [r["station_id"] for r in rows] == [FAR, NEAR] and rows[0]["to_verify_ha"] == pytest.approx(
+        32, abs=1
+    )
+    _set_verdict(NEAR, "yellow")
+    assert [r["station_id"] for r in _rows(client, min_mw=0)["items"]] == [NEAR, FAR]
+
+
+def test_station_sites_by_verdict_group_and_page(stations: None, client: TestClient) -> None:  # noqa: F811
+    backfill_node_ids()  # both sites belong to NEAR
+    url = f"/api/stations/{NEAR}/sites"
+
+    def ids(**params: Any) -> tuple[int, list[str]]:
+        body = client.get(url, params={"min_mw": 0, **params}).json()
+        return body["total"], [s["site_id"] for s in body["items"]]
+
+    _set_verdict(NEAR, "yellow")
+    with session_scope() as session:
+        best, other = session.scalars(
+            text("SELECT site_id FROM sites WHERE NOT excluded ORDER BY score DESC, site_id")
+        ).all()
+    assert ids(group="promising") == (2, [best, other])
+    # A green site goes before a yellow one with a higher score.
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET verdict_pse100 = 'green' WHERE site_id = :s"), {"s": other})
+    assert ids(group="promising") == (2, [other, best])
+    assert ids(group="promising", limit=1, offset=1) == (2, [best])  # the total stays the whole group
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET verdict_pse100 = NULL WHERE site_id = :s"), {"s": other})
+    assert ids(group="manual") == (1, [other]) and ids(group="red") == (0, [])
+    assert ids()[0] == 2
+    assert client.get(url, params={"group": "blue"}).status_code == 422
+
+
+def test_rows_name_the_voivodeship_the_gmina_and_the_second_station_point(
+    stations: None,
+    places: None,  # noqa: F811
+    client: TestClient,  # noqa: F811
+) -> None:
+    _two_stations_in_range()
+    with session_scope() as session:
+        units = {
+            (r.site_id, r.level): r.name
+            for r in session.execute(
+                text(
+                    "SELECT s.site_id, a.level, a.name FROM sites s JOIN admin_units a "
+                    "ON ST_Covers(a.geom, ST_PointOnSurface(s.geom)) WHERE NOT s.excluded"
+                )
+            )
+        }
+    rows = {r["station_id"]: r for r in _rows(client, min_mw=0)["items"]}
+    assert {r["voivodeship"] for r in rows.values()} & set(units.values())
+    (site,) = client.get(f"/api/stations/{FAR}/sites", params={"min_mw": 0}).json()["items"]
+    assert site["gmina"] is not None and site["gmina"] == units[(site["site_id"], "gmina")]
+    assert site["second_station_lat"] == pytest.approx(rows[NEAR]["lat"])
+    assert site["second_station_lon"] == pytest.approx(rows[NEAR]["lon"])

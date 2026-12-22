@@ -45,11 +45,12 @@ def register(mcp: FastMCP, public_url: str) -> None:
         ] = "pse100",
     ) -> dict[str, Any]:
         """PSE 220/400 kV stations worth checking for a 100 MW+ data centre ("które stacje PSE warto
-        sprawdzić?"): stations with sites of `min_mw` or more within `max_km`, best first (land of sites that
-        have a second independent station in range, then qualifying land, then the best site's score). Each
-        row has `two_station_sites`/`two_station_ha`, the sites by verdict, the lines count (OSM, an
-        estimate, for information only), `res` (wind and PV MW nearby, OSM estimate), `notes` (the owner's
-        hand note) and the best sites with `url`, second station and its distance."""
+        sprawdzić?"): stations with sites of `min_mw` or more within `max_km`, best first (number of green
+        and yellow sites, then land still to verify, then the best site's score; rejected land never counts).
+        Each row has `promising_sites`, `to_verify_ha`, `two_station_sites`/`two_station_ha` (rejected sites
+        included), the sites by verdict, the lines count (OSM, an estimate, for information only), `res` (wind
+        and PV MW nearby, OSM estimate), `notes` (the owner's hand note) and the best sites with `url`, second
+        station and its distance."""
 
         def query(session: Any, _user: Any) -> dict[str, Any]:
             return stations.top_stations(

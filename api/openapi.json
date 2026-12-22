@@ -2230,6 +2230,29 @@
             }
           },
           {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "promising",
+                    "manual",
+                    "red"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these verdicts, best first; without it all sites, nearest first",
+              "title": "Group"
+            },
+            "description": "Only these verdicts, best first; without it all sites, nearest first"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2239,6 +2262,17 @@
               "minimum": 1,
               "default": 200,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           }
         ],
@@ -5480,6 +5514,8 @@
             "items": {
               "type": "string",
               "enum": [
+                "promising_sites",
+                "to_verify_ha",
                 "two_station_ha",
                 "qualifying_ha",
                 "best_score"
@@ -5488,8 +5524,8 @@
             "type": "array",
             "title": "Ranking",
             "default": [
-              "two_station_ha",
-              "qualifying_ha",
+              "promising_sites",
+              "to_verify_ha",
               "best_score"
             ]
           }
@@ -6517,8 +6553,8 @@
               ],
               "best_sites": 5,
               "ranking": [
-                "two_station_ha",
-                "qualifying_ha",
+                "promising_sites",
+                "to_verify_ha",
                 "best_score"
               ]
             }
@@ -7793,6 +7829,17 @@
             ],
             "title": "Operator"
           },
+          "voivodeship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voivodeship"
+          },
           "voltages_kv": {
             "items": {
               "type": "integer"
@@ -7859,6 +7906,14 @@
             "type": "number",
             "title": "Two Station Ha"
           },
+          "promising_sites": {
+            "type": "integer",
+            "title": "Promising Sites"
+          },
+          "to_verify_ha": {
+            "type": "number",
+            "title": "To Verify Ha"
+          },
           "qualifying_sites": {
             "type": "integer",
             "title": "Qualifying Sites"
@@ -7902,6 +7957,7 @@
           "station_id",
           "name",
           "operator",
+          "voivodeship",
           "voltages_kv",
           "lat",
           "lon",
@@ -7915,6 +7971,8 @@
           "verdicts",
           "two_station_sites",
           "two_station_ha",
+          "promising_sites",
+          "to_verify_ha",
           "qualifying_sites",
           "qualifying_ha",
           "nearest_km",
@@ -7993,9 +8051,42 @@
             ],
             "title": "Second Station Km"
           },
+          "second_station_lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Station Lat"
+          },
+          "second_station_lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Station Lon"
+          },
           "qualifying": {
             "type": "boolean",
             "title": "Qualifying"
+          },
+          "gmina": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gmina"
           },
           "lat": {
             "type": "number",
@@ -8018,7 +8109,10 @@
           "second_station_id",
           "second_station_name",
           "second_station_km",
+          "second_station_lat",
+          "second_station_lon",
           "qualifying",
+          "gmina",
           "lat",
           "lon"
         ],
