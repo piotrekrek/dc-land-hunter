@@ -21,12 +21,13 @@ from sqlalchemy.orm import Session
 
 from dclh_api.mcp import areas
 from dclh_api.mcp.context import run_db
-from dclh_api.mcp.search import PROFILES, Profile, _rows, site_line
+from dclh_api.mcp.search import Profile, _rows, site_line
 
 READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
 
+ALL_PROFILES: tuple[Profile, ...] = ("built", "container", "pse100")
 SCORE_JUMP = 5.0  # points; a smaller move of the score is not reported
 DEFAULT_DAYS = 7
 MAX_DAYS = 90
@@ -91,6 +92,7 @@ def _net(events: list[dict[str, Any]]) -> dict[str, Any] | None:
             "score": e["score"],
             "built": e["verdict_built"],
             "container": e["verdict_container"],
+            "pse100": e["verdict_pse100"],
         }
 
     before: dict[str, Any] | None = None
@@ -99,6 +101,7 @@ def _net(events: list[dict[str, Any]]) -> dict[str, Any] | None:
             "score": first["prev_score"],
             "built": first["prev_verdict_built"],
             "container": first["prev_verdict_container"],
+            "pse100": first["prev_verdict_pse100"],
         }
     elif first["event"] == "dropped":
         before = state(first)
@@ -112,8 +115,8 @@ def _verdict_changes(net: dict[str, Any], profile: Profile | None) -> dict[str, 
     before, after = net["before"], net["after"]
     return {
         p: {"from": before[p], "to": after[p]}
-        for p in ((profile,) if profile else PROFILES)
-        if before[p] != after[p]
+        for p in ((profile,) if profile else ALL_PROFILES)
+        if before[p] != after[p] and None not in (before[p], after[p])  # no PSE 100+ verdict before 0029
     }
 
 
@@ -282,7 +285,10 @@ def changes(
 
 def _verdicts(e: dict[str, Any]) -> dict[str, str] | None:
     built, container = e["verdict_built"], e["verdict_container"]
-    return {"built": built, "container": container} if built and container else None
+    if not (built and container):
+        return None
+    pse = {"pse100": e["verdict_pse100"]} if e["verdict_pse100"] else {}
+    return {"built": built, "container": container} | pse
 
 
 def _current_lines(

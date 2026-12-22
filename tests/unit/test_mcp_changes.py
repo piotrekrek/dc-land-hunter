@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
-from dclh_api.mcp.tools_changes import CLAMPED_NOTE, MAX_DAYS, _net, parse_since
+from dclh_api.mcp.tools_changes import CLAMPED_NOTE, MAX_DAYS, _net, _verdict_changes, parse_since
 from dclh_pipeline.scoring.history import diff
 
 NOW = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
@@ -24,6 +24,7 @@ def row(
         "score": score,
         "verdict_built": built,
         "verdict_container": container,
+        "verdict_pse100": "red",
         "kind": "standard",
         "excluded": False,
     } | kw
@@ -87,9 +88,11 @@ def ev(kind: str, score: float, built: str = "yellow", **kw: object) -> dict:
         "score": score,
         "verdict_built": built,
         "verdict_container": "yellow",
+        "verdict_pse100": "red",
         "prev_score": None,
         "prev_verdict_built": None,
         "prev_verdict_container": None,
+        "prev_verdict_pse100": None,
     } | kw
 
 
@@ -113,3 +116,17 @@ def test_net_two_changes_report_the_first_from_and_the_last_to() -> None:
 def test_net_dropped_then_back_is_a_change_from_the_dropped_state() -> None:
     net = _net([ev("dropped", 50, "yellow"), ev("new", 70, "green")])
     assert net is not None and net["before"]["built"] == "yellow" and net["after"]["built"] == "green"
+
+
+def test_a_changed_pse100_verdict_is_an_event() -> None:
+    (event,), dropped = diff({"a": row("a")}, [row("a", verdict_pse100="manual")])
+    assert dropped == [] and event["event"] == "changed"
+    assert (event["prev_verdict_pse100"], event["verdict_pse100"]) == ("red", "manual")
+
+
+def test_rows_from_before_the_pse100_column_report_no_pse100_change() -> None:
+    before = {"built": "red", "container": "red", "pse100": None}
+    net = {"event": {}, "before": before, "after": {"built": "red", "container": "yellow", "pse100": "red"}}
+    assert _verdict_changes(net, None) == {"container": {"from": "red", "to": "yellow"}}
+    net["before"] = before | {"pse100": "manual"}
+    assert _verdict_changes(net, "pse100") == {"pse100": {"from": "manual", "to": "red"}}

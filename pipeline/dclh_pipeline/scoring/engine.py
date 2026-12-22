@@ -50,6 +50,9 @@ SOIL_III_PENALTY_THRESHOLD_PCT = 30.0
 # A kept site with a home closer than this is penalised (TAK Partners checklist v1.6: 150-400 m is conditional,
 # noise screens needed). Below `residential_within_m` the hard filter decides on the clear area. Was 300 m.
 RESIDENTIAL_PENALTY_M = 400.0
+# Criteria no source feeds yet (Baza OOŚ, KOWR, NID, soil classes I-II). Missing on every site, they say nothing
+# about one: until a fact arrives they add no upside and do not lower the completeness.
+NO_SOURCE_ITEMS = frozenset({"bonus_env", "bonus_seller"})
 
 
 def ramp_down(value: float, full: float, zero: float) -> float:
@@ -615,17 +618,18 @@ def _bonus_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
         _scored(
             "bonus_env", "bonus", "Decyzja środowiskowa", f.env_decision_found, b.env_decision_found,
             lambda yes: ((b.env_decision_found, "Znaleziono decyzję środowiskową dla terenu.") if yes else (0.0, "Nie znaleziono decyzji środowiskowej.")),
-            "decyzje środowiskowe",
+            "decyzje środowiskowe", missing_upside=0.0,
         ),
         _scored(
             "bonus_seller", "bonus", "Sprzedający publiczny", f.public_seller, b.public_seller,
             lambda yes: ((b.public_seller, "Sprzedający to podmiot publiczny (prostsza transakcja).") if yes else (0.0, "Sprzedający nie jest podmiotem publicznym.")),
-            "informacja o sprzedającym",
+            "informacja o sprzedającym", missing_upside=0.0,
         ),
     ]  # fmt: skip
 
 
-def _penalty_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
+def _penalty_items(f: SiteFeatures, cfg: ScoringConfig, *, housing_filter: bool = False) -> list[_Draft]:
+    """`housing_filter`: the housing hard filter already takes its points, so the band takes none on top."""
     p = cfg.penalties
 
     def flag(
@@ -663,8 +667,8 @@ def _penalty_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
             missing_upside=0.0,
         )
 
-    # Below `residential_within_m` the hard filter decides on the clear area; a site it keeps is penalised like
-    # one in the 150-400 m band.
+    # Below `residential_within_m` the hard filter decides on the clear area; a site it does not touch
+    # is penalised like one in the 150-400 m band. One rule takes points for housing, never both.
     hi = RESIDENTIAL_PENALTY_M
     return [
         share("pen_flood_02", "Strefa zalewowa 0,2%", f.flood_0_2_pct, p.flood_0_2pct, 0.0, "{v}% terenu w strefie zagrożenia powodziowego 0,2%.", "Teren poza strefą 0,2%.", "mapy zagrożenia powodziowego"),
@@ -675,7 +679,9 @@ def _penalty_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
         _scored(
             "pen_residential", "penalty", f"Zabudowa mieszkaniowa do {_n(hi, 0)} m", f.residential_min_m, 0.0,
             lambda m: (
-                (-p.residential_near, f"Zabudowa mieszkaniowa w odległości {_n(m, 0)} m (poniżej {_n(hi, 0)} m): ryzyko sprzeciwu mieszkańców.")
+                (0.0, "Kara za bliskość zabudowy jest już policzona w filtrze zabudowy mieszkaniowej.")
+                if housing_filter
+                else (-p.residential_near, f"Zabudowa mieszkaniowa w odległości {_n(m, 0)} m (poniżej {_n(hi, 0)} m): ryzyko sprzeciwu mieszkańców.")
                 if m < hi
                 else (0.0, f"Najbliższa zabudowa mieszkaniowa: {_n(m, 0)} m.")
             ),
@@ -855,7 +861,9 @@ def score_site(features: SiteFeatures, cfg: ScoringConfig) -> SiteScore:
                 )
             )
 
-    penalties = _penalty_items(f, cfg)
+    exclusions, hf_known = evaluate_hard_filters(f, cfg)
+    housing_filter = any(e.key == "residential_within_m" and e.mode == "penalty" for e in exclusions)
+    penalties = _penalty_items(f, cfg, housing_filter=housing_filter)
     pen_total = sum(d.raw for d in penalties)  # negative or zero
     items.extend(
         ScoreItem(
@@ -874,7 +882,6 @@ def score_site(features: SiteFeatures, cfg: ScoringConfig) -> SiteScore:
         for d in penalties
     )
 
-    exclusions, hf_known = evaluate_hard_filters(f, cfg)
     soft = sum(e.penalty_points for e in exclusions if e.mode == "penalty")
     excluded = any(e.mode == "exclude" for e in exclusions)
 
@@ -884,7 +891,14 @@ def score_site(features: SiteFeatures, cfg: ScoringConfig) -> SiteScore:
         # Without an area the site cannot be sized, so no upside beyond the score is claimed (it was 100 before).
         upside = score
 
-    known_flags = [it.confidence is not Confidence.MISSING for it in items] + hf_known
+    known_flags = [
+        it.confidence is not Confidence.MISSING
+        for it in items
+        if it.key not in NO_SOURCE_ITEMS or it.confidence is not Confidence.MISSING
+    ] + hf_known
+    for no_source in (f.soil_class_i_ii_pct, f.on_heritage_register):
+        if no_source is None:
+            known_flags.remove(False)  # that filter's own gap
     completeness = sum(known_flags) / len(known_flags) if known_flags else 0.0
 
     if f.published_gpz_headroom_mw is not None:

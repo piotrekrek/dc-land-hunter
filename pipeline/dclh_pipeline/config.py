@@ -562,6 +562,7 @@ class ProfileWeights(_Model):
     gpz110: float = Field(ge=0)
     headroom: float = Field(ge=0)
     soil: float = Field(ge=0)
+    pse_station: float = Field(default=0.0, ge=0)  # PSE 100+ only; a weight of 0 leaves the input out
 
 
 class ProfileSpec(_Model):
@@ -571,6 +572,8 @@ class ProfileSpec(_Model):
     housing_m: HousingBuffer
     gpz110_km: Span
     headroom_mw: Span
+    pse_km: Span | None = None  # distance to the nearest PSE station, for `weights.pse_station`
+    min_mw: float | None = None  # PSE 100+: min_area_ha is this power over the density, also in an area zone
     weights: ProfileWeights
 
     @model_validator(mode="after")
@@ -579,6 +582,10 @@ class ProfileSpec(_Model):
             raise ValueError("gpz110_km.full must be below gpz110_km.zero")
         if self.headroom_mw.full <= self.headroom_mw.zero:
             raise ValueError("headroom_mw.full must be above headroom_mw.zero")
+        if self.weights.pse_station and self.pse_km is None:
+            raise ValueError("weights.pse_station needs pse_km")
+        if self.pse_km is not None and self.pse_km.full >= self.pse_km.zero:
+            raise ValueError("pse_km.full must be below pse_km.zero")
         return self
 
 
@@ -638,6 +645,7 @@ def load_profiles(path: Path | None = None) -> ProfilesConfig:
         # of its own. The scoring file sits next to the profiles file.
         scoring = load_scoring(path.with_name("scoring.yaml"))
         pse["min_area_ha"] = scoring.pse100.min_mw / scoring.target.mw_per_ha
+        pse["min_mw"] = scoring.pse100.min_mw
     return ProfilesConfig.model_validate(data)
 
 

@@ -37,7 +37,7 @@ from dclh_pipeline.parcel_check import (
 )
 from dclh_pipeline.parcel_input import ParcelInput, ParsedInputs
 from dclh_pipeline.response_cache import ResponseCache
-from dclh_pipeline.scoring.run import to_jsonable
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.settings import Settings, get_settings
 from dclh_pipeline.snapshots import SnapshotStore
 

@@ -1,20 +1,17 @@
 # Status
 
-## "Stacje PSE": new layout and station order (22.12.2026)
+## Audit fixes 2: one rating path, PSE 100+ and housing (22.12.2026)
 
-- **Why:** a UX audit of `/stacje`: rejected land decided the station order, the site list started with rejected sites
-  and was cut at 200 without a word, and the column headings stood over the wrong columns.
-- **Order (owner, 22.12.2026, replaces 19.12.2026):** `pse100.ranking` is `promising_sites` (green and yellow), then
-  `to_verify_ha` (land of "Do weryfikacji"), then `best_score`. Rejected land counts in none of them. The old keys stay valid.
-  The MCP tool `top_stations` follows the same order.
-- **API:** station rows gain `promising_sites`, `to_verify_ha`, `voivodeship`; site rows gain `gmina` and the second station's
-  point. `GET /api/stations/{id}/sites` takes `group` (`promising` | `manual` | `red`, best first) and `offset`.
-- **Page:** station list with search on the left; the chosen station with its sites by verdict (20 at a time) and a 20 km
-  diagram on the right. The station and the group live in the URL (`?stacja=..&ocena=..`), so "back" keeps them. "Na mapie"
-  opens the map in the PSE 100+ profile.
-- **Known issues:** `/api/stations` took 3-10 s from the owner's browser on 22.12.2026; not changed here. The list has no filters
-  beyond the search box. The diagram places a site by a point on its surface, while the distance in the list is to its edge.
-- **Demo:** open `/stacje`, pick a station, switch "rokujące / do weryfikacji / odpada", open a site, go back.
+- **One rating module** (`scoring/rating.py`): search, deepening, `rescore-all` and `reprofile` pick rules, verdicts and
+  columns in one place. `rescore-all` now redoes the verdicts with the scores, and its dry run lists both. Deepening uses
+  the latest act list and keeps the "outside the search area" exclusion (it dropped both before).
+- **PSE 100+:** the soft score reads the distance to the PSE station, not 110 kV GPZs and DSO headroom; the land minimum
+  near Warsaw is 8,3 ha (100 MW), not 5 ha. The verdict is in `site_history` and `what_changed` (migration 0029).
+- **Housing** costs points once: the hard filter or the 400 m band, not both. The 150 m limit (TAK) is unchanged.
+- **Criteria without a source** no longer raise the upside or lower the completeness.
+- Migration 0029 drops the unused tables `buildings` and `settings` when they are empty.
+- **To do after the deploy:** a dry run of `rescore-all`, then `--write` once the owner agrees. Until then stored sites
+  keep the old scores and a re-searched powiat gets the new ones.
 
 ## Audit fixes 1: queue, fresh grid data, on-demand jobs (22.12.2026)
 
@@ -40,6 +37,22 @@
 - **Fixed on the way:** PSE 100+ rows were badged "Kontenerowe"; "Wyczyść filtry" also dropped the profile; "W widoku: N z M"
   counted M without the profile and "Ukryj odrzucone".
 - **Known limit:** the filters still do not apply to the map tiles, only to the list. A fifth profile tab would not fit.
+
+## "Stacje PSE": new layout and station order (22.12.2026)
+
+- **Why:** a UX audit of `/stacje`: rejected land decided the station order, the site list started with rejected sites
+  and was cut at 200 without a word, and the column headings stood over the wrong columns.
+- **Order (owner, 22.12.2026, replaces 19.12.2026):** `pse100.ranking` is `promising_sites` (green and yellow), then
+  `to_verify_ha` (land of "Do weryfikacji"), then `best_score`. Rejected land counts in none of them. The old keys stay valid.
+  The MCP tool `top_stations` follows the same order.
+- **API:** station rows gain `promising_sites`, `to_verify_ha`, `voivodeship`; site rows gain `gmina` and the second station's
+  point. `GET /api/stations/{id}/sites` takes `group` (`promising` | `manual` | `red`, best first) and `offset`.
+- **Page:** station list with search on the left; the chosen station with its sites by verdict (20 at a time) and a 20 km
+  diagram on the right. The station and the group live in the URL (`?stacja=..&ocena=..`), so "back" keeps them. "Na mapie"
+  opens the map in the PSE 100+ profile.
+- **Known issues:** `/api/stations` took 3-10 s from the owner's browser on 22.12.2026; not changed here. The list has no filters
+  beyond the search box. The diagram places a site by a point on its surface, while the distance in the list is to its edge.
+- **Demo:** open `/stacje`, pick a station, switch "rokujące / do weryfikacji / odpada", open a site, go back.
 
 ## Search funnel levels 1-2: first deferred night (22.12.2026)
 

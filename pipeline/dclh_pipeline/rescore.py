@@ -21,7 +21,8 @@ bury the weekly "what changed" feed.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, replace
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from shapely import wkb
@@ -31,10 +32,19 @@ from sqlalchemy import text
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import Layer, airport_facts, telecom_node_km_fact
-from dclh_pipeline.powiat_search import OUTSIDE_AOI_KEY
 from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.engine import score_site
-from dclh_pipeline.scoring.run import small_site_config, to_jsonable
+from dclh_pipeline.scoring.history import VERDICTS
+from dclh_pipeline.scoring.rating import (
+    UPDATE_RATING,
+    RatingRules,
+    score_columns,
+    small_site_config,
+    stored_stations,
+    to_jsonable,
+    verdict_columns,
+    with_outside_aoi,
+)
 from dclh_pipeline.scoring.types import SiteScore
 from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
 from dclh_pipeline.settings import get_settings
@@ -168,9 +178,7 @@ def rescore_telecom(previous: tuple[float, float] | None = None) -> int:
                 site_cfg = small_cfg if kind == "small" else zoned_config(cfg, zone)
                 site_old = old_small if kind == "small" else (old and zoned_config(old, zone))
                 site_profiles = zoned_profiles(profiles, zone)
-                stations = StationDistances(
-                    rules.max_km, node_km is not None, node_km, node2_km, rules.min_stations
-                )
+                stations = stored_stations(rules, node_km, node2_km)
                 patch = patch_site(features, score, shape, layer, site_cfg, site_profiles, site_old, stations)
                 updates.append({"site_id": site_id} | patch)
             if updates:
@@ -186,20 +194,9 @@ def rescore_telecom(previous: tuple[float, float] | None = None) -> int:
 # `rescore-telecom` above deliberately keeps older rules' points. A full rescore is the owner's explicit
 # choice to bring every stored score up to today's rules from the stored features, without a new search
 # (owner decision 07.12.2026: stale "Duży kampus" flags from before 12.11, the grid_node drift, B1's
-# wording). Features, profile verdicts (which `dclh reprofile` may have refreshed beyond the stored
-# features) and `scored_at` are kept; only the score columns and `detail.score` change. Nothing goes to
-# `site_history`, for the reason given above.
-
-_FULL_UPDATE = text(
-    """
-    UPDATE sites SET
-        score = :score, upside_score = :upside_score, completeness = :completeness, excluded = :excluded,
-        grid_badge = :grid_badge, large_campus = :large_campus, split_suggested = :split_suggested,
-        flags = :flags, estimated_mw = COALESCE(:estimated_mw, estimated_mw),
-        detail = jsonb_set(detail, '{score}', CAST(:score_json AS jsonb))
-    WHERE site_id = :site_id
-    """
-)
+# wording). The profile verdicts read the score's red flags, so both are redone together (until 22.12.2026 a
+# separate `dclh reprofile` had to follow). Features and `scored_at` are kept. Nothing goes to `site_history`,
+# for the reason given above.
 
 MOVED = 0.005  # a score change below this is float noise, not a change
 
@@ -216,7 +213,9 @@ class RescoreStats:
     excluded_after: int = 0
     fell_below_60: int = 0
     rose_to_60: int = 0
-    written: int = 0  # sites whose stored score detail differs (wording included), the only ones written
+    written: int = 0  # sites whose stored score or verdicts differ (wording included), the only ones written
+    verdicts_before: Counter[str] = field(default_factory=Counter)  # "built green" etc.
+    verdicts_after: Counter[str] = field(default_factory=Counter)
 
     def add(self, old: tuple[float, bool, bool], new: dict[str, Any]) -> None:
         score, large, excluded = old
@@ -243,21 +242,7 @@ def rescored_row(
     every site east of the Vistula back on the lists.
     """
     sc = score_site(features_from_detail(stored_features), cfg)
-    detail = to_jsonable(sc)
-    hidden = [e for e in (stored_score or {}).get("exclusions", []) if e["key"] == OUTSIDE_AOI_KEY]
-    detail["exclusions"] += hidden
-    return {
-        "score": sc.score,
-        "upside_score": sc.upside_score,
-        "completeness": sc.completeness,
-        "excluded": sc.excluded or bool(hidden),
-        "grid_badge": sc.grid_badge.value,
-        "large_campus": sc.large_campus,
-        "split_suggested": sc.split_suggested,
-        "flags": sc.flags_pl,
-        "estimated_mw": sc.estimated_mw,
-        "score_json": json.dumps(detail, ensure_ascii=False),
-    }
+    return score_columns(with_outside_aoi(sc, stored_score))
 
 
 def needs_write(stored_score: Any, new: dict[str, Any], old: tuple[float, bool, bool]) -> bool:
@@ -276,36 +261,49 @@ def rescore_all(*, dry_run: bool, limit: int | None = None) -> RescoreStats:
     `dry_run`: count what would change, write nothing. `limit`: stop after the page where this many sites were
     written, so a large rewrite can run in batches with a vacuum between them (a rerun skips written sites).
     """
-    cfg = load_scoring()
-    small_cfg = small_site_config(cfg)
+    rating = RatingRules.load()
     stats, last = RescoreStats(), ""
     while True:
         with session_scope() as session:
             rows = session.execute(
                 text(
-                    "SELECT site_id, kind, detail -> 'features', detail -> 'score', score, large_campus, "
-                    "excluded, ST_AsBinary(ST_Centroid(geom)) FROM sites WHERE site_id > :last "
-                    "ORDER BY site_id LIMIT :n"
+                    "SELECT site_id, kind, score, large_campus, excluded, node_km, node2_km, profiles, "
+                    "verdict_built, verdict_container, verdict_pse100, parcel_ids[1] AS parcel_id, "
+                    "detail -> 'features' AS features, detail -> 'score' AS stored_score, "
+                    "ST_AsBinary(ST_Centroid(geom)) AS centroid "
+                    "FROM sites WHERE site_id > :last ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": PAGE},
             ).all()
             updates = []
-            for site_id, kind, features, stored_score, score, large, excluded, centroid in rows:
-                if kind == "small":
-                    site_cfg = small_cfg
-                else:
-                    site_cfg = zoned_config(cfg, area_zone(cfg, centroid and wkb.loads(bytes(centroid))))
-                new = rescored_row(features, site_cfg, stored_score)
-                stats.add((score, large, excluded), new)
+            for r in rows:
+                rules = rating.of(r.kind, r.centroid and wkb.loads(bytes(r.centroid)))
+                new = rescored_row(r.features, rules.scoring, r.stored_score)
+                verdicts = verdict_columns(
+                    rating.verdicts(
+                        features_from_detail(r.features),
+                        json.loads(new["score_json"])["exclusions"],
+                        rules,
+                        parcel_id=r.parcel_id,
+                        node_km=r.node_km,
+                        node2_km=r.node2_km,
+                    )
+                )
+                old = (r.score, r.large_campus, r.excluded)
+                stats.add(old, new)
+                if not new["excluded"]:  # what the lists show
+                    for name in VERDICTS:
+                        stats.verdicts_before[f"{name} {getattr(r, name)}"] += 1
+                        stats.verdicts_after[f"{name} {verdicts[name]}"] += 1
                 # Unchanged rows are skipped: rewriting all 225k (3.4 GB with TOAST) could fill the disk.
-                if needs_write(stored_score, new, (score, large, excluded)):
+                if needs_write(r.stored_score, new, old) or r.profiles != json.loads(verdicts["profiles"]):
                     stats.written += 1
-                    updates.append({"site_id": site_id} | new)
+                    updates.append({"site_id": r.site_id} | new | verdicts)
             if updates and not dry_run:
-                session.execute(_FULL_UPDATE, updates)
+                session.execute(UPDATE_RATING, updates)
         if not rows or (limit is not None and stats.written >= limit):
             break
-        last = rows[-1][0]
+        last = rows[-1].site_id
     return stats
 
 
