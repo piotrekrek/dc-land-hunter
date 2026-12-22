@@ -5,11 +5,15 @@ is served for `ttl`, so a monthly refresh reuses the last month's downloads. A c
 first refresh after the answer expires. Only plain 200 answers are kept: an error, an empty body or a WFS
 ExceptionReport is always asked again.
 
+Bodies are gzipped: WFS answers are XML or JSON and shrink several times, so the same size cap keeps the pages
+of many more powiats and an RU catch-up finds its earlier pages. Answers from before 22.12.2026 are plain.
+
 Nothing is deleted on read, so `prune` keeps the folder in bounds: each search calls it before it starts.
 """
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import threading
@@ -52,10 +56,11 @@ class ResponseCache:
         if self._clock() - float(meta["fetched_at"]) > self.ttl_s:
             self._count(hit=False)
             return None
+        body = body_path.read_bytes()
         self._count(hit=True)
         return httpx.Response(
             200,
-            content=body_path.read_bytes(),
+            content=gzip.decompress(body) if meta.get("gzip") else body,
             headers={"content-type": meta["content_type"]},
             request=httpx.Request("GET", url),
         )
@@ -74,10 +79,11 @@ class ResponseCache:
             return
         body_path, meta_path = self._paths(key)
         body_path.parent.mkdir(parents=True, exist_ok=True)
-        body_path.write_bytes(body)
+        body_path.write_bytes(gzip.compress(body))
         meta = {
             "fetched_at": self._clock(),
             "content_type": response.headers.get("content-type", "application/octet-stream"),
+            "gzip": True,
         }
         meta_path.write_text(json.dumps(meta), encoding="utf-8")
 

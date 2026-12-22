@@ -44,7 +44,7 @@ from dclh_pipeline.check_sheet import build_sheet
 from dclh_pipeline.config import load_scoring
 from dclh_pipeline.db.models import UserRow
 from dclh_pipeline.deepen import fresh_site_ids
-from dclh_pipeline.jobs import enqueue
+from dclh_pipeline.jobs import DEEPEN_SITE, enqueue
 from dclh_pipeline.orthophoto import OrthophotoUnavailable, fetch_orthophoto, request_for_sheet
 from dclh_pipeline.scoring.engine import project_capacity
 from dclh_pipeline.scoring.level2 import depth_of
@@ -617,7 +617,7 @@ def _level2(detail: Mapping[str, Any]) -> Level2Out:
 _DEEPEN_JOB = text(
     """
     SELECT id, status FROM jobs
-    WHERE kind = 'deepen' AND payload -> 'site_ids' @> to_jsonb(CAST(:s AS text))
+    WHERE kind IN ('deepen', 'deepen_site') AND payload -> 'site_ids' @> to_jsonb(CAST(:s AS text))
     ORDER BY id DESC LIMIT 1
     """
 )
@@ -658,7 +658,8 @@ def deepen_site(
         day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         used = session.execute(
             text(
-                "SELECT count(*) FROM jobs WHERE kind = 'deepen' AND requested_by = :u AND created_at >= :d"
+                "SELECT count(*) FROM jobs WHERE kind IN ('deepen', 'deepen_site') "
+                "AND requested_by = :u AND created_at >= :d"
             ),
             {"u": user.email, "d": day_start},
         ).scalar_one()
@@ -667,7 +668,7 @@ def deepen_site(
                 429,
                 f"Dzienny limit sprawdzeń gleby i planu ({cap} na osobę) został wykorzystany. Spróbuj jutro.",
             )
-        job = enqueue(session, "deepen", {"site_ids": [site_id]}, requested_by=user.email)
+        job = enqueue(session, DEEPEN_SITE, {"site_ids": [site_id]}, requested_by=user.email)
         session.commit()
     except SQLAlchemyError as exc:
         raise _unavailable() from exc

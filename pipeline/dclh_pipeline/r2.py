@@ -212,6 +212,12 @@ class ObjectMirror:
         except Exception as exc:
             log.warning("R2 upload of the %s manifest failed: %s", source_id, exc)
 
+    def delete(self, path: Path) -> None:
+        """Delete an object from R2 for good (a superseded extract); the caller deletes the local file."""
+        key = key_for(path)
+        if key is not None:
+            self.remote.delete(key)
+
     # --- cache bound --------------------------------------------------------------------------------------
 
     def _note_added(self, path: Path) -> None:

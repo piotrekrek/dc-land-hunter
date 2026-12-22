@@ -97,13 +97,13 @@ services:
       timeout: 5s
       retries: 10
 
-  # Two workers split the queue by job kind: a check is asked for by a person and must not wait behind a nightly
-  # search that runs for hours. The general worker takes everything except checks, so a new kind is never orphaned.
+  # Two workers split the queue by job kind: a check (or "Sprawdź glebę i plan") is asked for by a person and must
+  # not wait behind a nightly search that runs for hours. The general worker takes everything except checks, so a new kind is never orphaned.
   # Both exit after a quiet spell and `restart: unless-stopped` starts them lean: a Python process keeps the memory
   # a job used (a search leaves about 800 MB), and the next job needs it.
   worker:
     <<: *python
-    command: ["dclh", "worker", "--exclude-kinds", "check_parcel", "--exit-after-idle", "900"]
+    command: ["dclh", "worker", "--exclude-kinds", "check_parcel,deepen_site", "--exit-after-idle", "900"]
     environment:
       <<: *python-env
       DCLH_LOG_FILE: /data/logs/worker.log
@@ -112,7 +112,7 @@ services:
 
   check-worker:
     <<: *python
-    command: ["dclh", "worker", "--kinds", "check_parcel", "--interval", "2", "--exit-after-idle", "600"]
+    command: ["dclh", "worker", "--kinds", "check_parcel,deepen_site", "--interval", "2", "--exit-after-idle", "600"]
     environment:
       <<: *python-env
       DCLH_LOG_FILE: /data/logs/check-worker.log
