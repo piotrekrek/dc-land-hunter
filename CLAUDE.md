@@ -15,6 +15,7 @@ The phase plan is in `docs/PLAN.md` and the current state is in `docs/STATUS.md`
 - All geometry work happens in EPSG:2180 (PUWG 1992). Store WGS84 (EPSG:4326) only for display and tiles.
 - Every derived value carries `source_id`, `as_of` and `confidence` (`verified` | `estimated` | `missing`).
 - Code, comments and docs are in English. All user-facing UI text is in Polish.
+- UI wording follows `GLOSSARY.md` (terms) and `docs/design/TONE_OF_VOICE.md` (voice).
 - Polish formatting in the UI: `12,5 ha`, `8 MW`, `2,3 km`, dates `dd.mm.rrrr` (helpers in `web/src/lib/format.ts`).
 - Source endpoints are unverified until `docs/SOURCES.md` marks them ✓. Many Polish public services block
   non-Polish IPs, so the discovery command (`uv run dclh discover`) must run from a machine in Poland.
