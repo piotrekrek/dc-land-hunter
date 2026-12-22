@@ -60,9 +60,12 @@ function Facts({ site }: { site: SiteDetail }) {
   const free = freeLand(site);
   const line = site.features.dist_line110_km?.value;
   const n = (value: number, digits = 1) => formatNumber(value, digits);
+  // Once every gap is filled, or too small to show, there is nothing left to gain.
+  const upside = n(site.upside_score, 0);
+  const gain = site.upside_score > site.score && upside !== n(site.score, 0);
   return (
     <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4">
-      <Fact value={n(site.score, 0)} unit="/ 100" label={`punktów, do ${n(Math.max(site.score, site.upside_score), 0)} po uzupełnieniu danych`} testId="score" />
+      <Fact value={n(site.score, 0)} unit="/ 100" label={gain ? `punktów, do ${upside} po uzupełnieniu danych` : "punktów"} testId="score" />
       {free ? (
         <Fact value={n(free.ha)} unit="ha" label="największa część wolna od zabudowy" warn={free.tooSmall} testId="free-ha" />
       ) : (

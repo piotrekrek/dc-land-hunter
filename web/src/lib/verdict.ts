@@ -20,6 +20,8 @@ export function shortHeadline(p: ProfileVerdict): string {
   const open = p.category === "manual" ? p.to_check.find((c) => c.blocking) : undefined;
   if (open?.key === "built_up") return "zależy od tego, czy zakład działa";
   if (open?.key.startsWith("zoning")) return "zależy od przeznaczenia terenu";
+  // A "Warunkowo" without a red flag leads with its caveat, not with its best sign.
+  if (p.category === "yellow" && p.red_flags.length === 0 && p.to_check.some((c) => c.key === "built_up")) return "na terenie stoją budynki";
   return headline(p);
 }
 
