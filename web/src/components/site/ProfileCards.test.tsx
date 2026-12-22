@@ -45,7 +45,7 @@ describe("ProfileCards", () => {
   it("explains in 'Dlaczego?' with source and date, and says what the result hangs on", () => {
     render(<ProfileCards profiles={profiles} />);
     const built = screen.getByTestId("profile-built");
-    expect(built).toHaveTextContent("źródło: isok, stan na 01.10.2026");
+    expect(built).toHaveTextContent("źródło: mapy zagrożenia powodziowego (ISOK), stan na 01.10.2026");
     expect(screen.getByTestId("profile-container")).toHaveTextContent("od tego zależy wynik");
   });
 

@@ -142,6 +142,33 @@ def test_site_card_has_breakdown_provenance_and_geometry(seeded: None, client: T
     assert card["scored_at"].startswith("2026-10-10")
 
 
+def test_card_names_the_nearest_station_of_each_class(seeded: None, client: TestClient) -> None:
+    """A customer's station closer than the operator's must not stand in for it."""
+    top = client.get("/api/sites").json()["items"][0]["site_id"]
+    assert set(client.get(f"/api/sites/{top}").json()["nearby_grid"]) == {
+        "operator_gpz_km", "unknown_station_km", "customer_station_km", "generator_station_km", "pse_km", "pse_second_km",
+    }  # fmt: skip
+    with session_scope() as session:
+        for osm_id, station_class, east_m in ((8801, "customer", 1000), (8802, "operator_gpz", 8000)):
+            session.execute(
+                text(
+                    "INSERT INTO substations (osm_id, cls, station_class, confidence, geom) "
+                    "SELECT :id, 'GPZ_110_SN', :cls, 'estimated', "
+                    "ST_SetSRID(ST_MakePoint(ST_XMax(geom) + :east, ST_Y(ST_Centroid(geom))), 2180) "
+                    "FROM sites WHERE site_id = :s"
+                ),
+                {"id": osm_id, "cls": station_class, "east": east_m, "s": top},
+            )
+        session.execute(
+            text("UPDATE sites SET node_km = 1.5, node2_km = NULL WHERE site_id = :s"), {"s": top}
+        )
+    grid = client.get(f"/api/sites/{top}").json()["nearby_grid"]
+    assert grid["customer_station_km"] == pytest.approx(1.0, abs=0.2)
+    assert grid["operator_gpz_km"] == pytest.approx(8.0, abs=0.2)
+    assert grid["unknown_station_km"] is None and grid["generator_station_km"] is None
+    assert grid["pse_km"] == 1.5 and grid["pse_second_km"] is None
+
+
 def test_unknown_site_is_404(seeded: None, client: TestClient) -> None:
     assert client.get("/api/sites/site-nope").status_code == 404
 
