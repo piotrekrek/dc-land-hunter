@@ -15,7 +15,7 @@ This file holds the current state and the entries since 13.12.2026, newest first
   "to check" and change no score.
 - **Known limits:** the plan register (RU) has gaps, so a missing plan means "unknown"; the grid is 45% of the score and
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
-- **Waiting for the owner:** `rescore-all --write` by the rules of "Audit fixes 2", after its dry run, the review of the top 30 sites, the golden set.
+- **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
 ## Audit fixes 3: one backfill loop, shorter docs (22.12.2026)
 
@@ -38,8 +38,10 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Housing** costs points once: the hard filter or the 400 m band, not both. The 150 m limit (TAK) is unchanged.
 - **Criteria without a source** no longer raise the upside or lower the completeness.
 - Migration 0029 drops the unused tables `buildings` and `settings` when they are empty.
-- **To do after the deploy:** a dry run of `rescore-all`, then `--write` once the owner agrees. Until then stored sites
-  keep the old scores and a re-searched powiat gets the new ones.
+- **Production (22.12.2026):** b3695c02 deployed, then `rescore-all --write` in batches of 50,000 with `VACUUM sites`
+  after each: 407,938 rows in 73 minutes. Mean score 30.25 → 33.59, 139,641 scores changed, 126 sites newly at 60+, none
+  dropped below. Built and container verdicts unchanged; PSE 100+ yellow 79 → 97, manual 5,374 → 5,269. A second dry run
+  found nothing to write. Backup before it: `dclh-nightly-20261222-1204.dump`.
 
 ## Audit fixes 1: queue, fresh grid data, on-demand jobs (22.12.2026)
 
@@ -50,7 +52,9 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Scheduled refresh** (`source_refresh.py`, job `refresh_sources`): OSM grid on Sundays 08:00, GDOŚ, Tauron and Energa on
   the 2nd of the month. A snapshot that does not parse, or a grid that lost over 10% of its stations or lines, is
   dropped and the last good one stays. The two newest OSM extracts are kept (disk and R2), older ones are deleted.
-  Not measured yet: time and memory of a full run on the VPS. Stored sites get the new grid at their next search.
+  First OSM run on the VPS (22.12.2026): 8 min 4 s, worker peak about 2.4 GB with file cache, lowest available memory
+  357 MB, so do not run it next to another heavy job. Stations 13,200 → 13,487, lines 16,105 → 16,333. Stored sites
+  get the new grid at their next search.
 - **On demand:** "Sprawdź glebę i plan" is its own job kind (`deepen_site`) on the check worker, so it does not wait for
   the night's searches. A manual search (`search_now`) is claimed before the planned ones.
 
