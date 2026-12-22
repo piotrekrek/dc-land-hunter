@@ -1,5 +1,8 @@
 # DC Land Hunter: MVP brief for Claude Code
 
+> Written in October 2026 and kept as the original brief. What changed since is listed in `CLAUDE.md`, "What changed since
+> the brief"; the rules in force are in `docs/SCORING.md`.
+
 Paste this file into an empty repo as `PROJECT_BRIEF.md` and also copy sections 1–3 into `CLAUDE.md`.
 It is the full starting context for building the app from scratch.
 

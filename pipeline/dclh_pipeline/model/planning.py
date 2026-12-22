@@ -5,7 +5,7 @@ decision, so the only route is an MPZP or a ZPI (12–24 months). Inside an OUZ 
 facts come from the Rejestr Urbanistyczny (`sources/ru.py`, verified live for gm. Rzepin 11.11.2026).
 
 A gmina with no plan ogólny in the register gives no fact at all: that is "do sprawdzenia", never "bad" (the
-register is incomplete until 30.11.2026).
+register is still incomplete after its deadline of 30.11.2026).
 
 Facts are scalars so they fit `FactOut`: `in_ouz` is yes | no | partial; `planning_path` is one of the
 `PATH_*` values; the zone parameters are one fact each.

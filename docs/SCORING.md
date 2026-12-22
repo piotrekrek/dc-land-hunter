@@ -86,7 +86,7 @@ The brief gives distances and bonus sizes but not how sub-criteria share a categ
   score, completeness or upside.
 - **Zoning is the one exception**, because the config gives "unknown" its own value: no plan found scores
   30% of the zoning points (still counted as missing for completeness; upside assumes MPZP). The register is
-  incomplete until 30.11.2026, so "no plan" means unknown, not bad, and must not rank below a known non-industrial plan.
+  incomplete (deadline 30.11.2026, but see `docs/SOURCES.md`), so "no plan" means unknown, not bad, and must not rank below a known non-industrial plan.
 - Criteria no source feeds yet (environmental decision, public seller, soil I–II, heritage register) are listed as not
   checked but, while missing, add no upside and do not lower completeness.
 - Housing takes points once: when the hard filter (`residential_within_m`) fires, `pen_residential` is 0.
@@ -171,7 +171,7 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   act list): when no plan was found for a site, the "to check" text says which case it is. `none`: the gmina has no plan
   ogólny, so without an MPZP in force there is no WZ decision and no new or changed MPZP until the gmina adopts one
   (the plot is frozen). `in_force`: the gmina has a plan, only the site's zone was not read. Both stay "do
-  weryfikacji": an old MPZP may be missing from the register (incomplete until 30.11.2026), so "none" is `estimated`
+  weryfikacji": an old MPZP may be missing from the register (still incomplete), so "none" is `estimated`
   and never a blocker. The gmina is taken from the site's first parcel id (six TERYT digits).
 - **Kampus PSE 100+ (beta)** (`pse100`, 19.12.2026, PLAN.md E5; replaces the planned D2 profile). The same blockers
   and thresholds as DC budowane, with three differences:

@@ -10,11 +10,11 @@ from pyproj import Transformer
 from shapely.geometry import Point, box
 
 from dclh_api.mcp.search import airport_line
+from dclh_pipeline.airport_backfill import airport_patch
 from dclh_pipeline.config import ScoringConfig, load_scoring
 from dclh_pipeline.model.features import SiteLayers, airport_facts, build_site_features
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Site
-from dclh_pipeline.rescore import airport_patch
 from dclh_pipeline.rtb_facts import facts_table
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.rating import to_jsonable
