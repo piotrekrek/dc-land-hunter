@@ -1410,6 +1410,11 @@ export interface components {
              */
             max_age_days: number;
             /**
+             * Night Hours
+             * @default 2
+             */
+            night_hours: number;
+            /**
              * On Demand Per User Per Day
              * @default 10
              */
@@ -2462,6 +2467,7 @@ export interface components {
              *       "verified": false,
              *       "min_score": 50,
              *       "max_age_days": 180,
+             *       "night_hours": 2,
              *       "on_demand_per_user_per_day": 10
              *     }
              */

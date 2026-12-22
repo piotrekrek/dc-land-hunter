@@ -360,18 +360,13 @@ where over half of the KIUG points got no answer is refused (an outage must not 
 failed chunks in a row fail the job. Sites deepened get today's scoring rules (not only the soil effect).
 A re-search of a powiat keeps the soil and KIMPZP facts of a site whose `site_id` did not change.
 
-`search.sampling` in `config/scoring.yaml` picks where level 2 happens. `inline` (until 21.12.2026): the search asks KIUG
-and KIMPZP for every kept site. `deferred` (default since 21.12.2026): the search stops at level 1 (about 40% of the time); `plan_searches`
-(21:00) then queues one `deepen` job `{"all": true, "not_after": <07:00>}` behind the night's searches, which
-takes the qualifying sites of the whole AOI, highest score first, until the window closes (one such job at a
-time; a night's leftovers wait for the next). Config is read at job start, so flipping it needs a deploy of the
-file only (no restart of the database). To go back, set `inline`: sites stay as they are.
-
-Known issue (first night, 21/22.12.2026): the searches fill the whole window, so the planned `deepen` job starts
-after its deadline and does nothing (`runs.summary`: `deepened` 0, `stopped_before` "the night window closed").
-Until that is fixed, run it by hand when no search is due, with a `limit` (about 2-6 s per site):
-`dclh enqueue deepen --payload '{"all": true, "limit": 1000}'`. The general worker runs one job at a time, so the
-job delays whatever is queued behind it.
+`search.sampling` in `config/scoring.yaml` picks where level 2 happens. `inline` (until 21.12.2026): the search asks
+KIUG and KIMPZP for every kept site. `deferred` (default): the search stops at level 1, and `plan_searches` (21:00)
+queues one `deepen` job `{"all": true, "not_after": ...}` **before** the night's searches. It takes the qualifying
+sites of the whole AOI, highest score first, for at most `funnel.night_hours` (2); the searches get the rest of the
+window, and leftovers wait for the next night (one such job at a time). On 21/22.12.2026 the job stood behind the
+searches and got no time. Config is read at job start, so changing it needs a deploy of the file only (no restart of
+the database). To go back, set `inline`: sites stay as they are.
 
 ## Existing buildings on stored sites (`backfill-buildings`)
 

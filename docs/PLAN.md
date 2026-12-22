@@ -2310,6 +2310,8 @@ Goal: the whole AOI searched in about two weeks, with soil and point zoning for 
 - F0 is independent (own session). F1 and F2 change the same search and job code: one session, F2's job and
   carry-over first, then F1 switches the default to `deferred` once F2 can fill the gap.
 - Risk: sites just under `min_score` never get soil; mitigated by on-demand and by soil weighing at most 8 points.
+- Change after the first night (22.12.2026): behind the searches the deepen job got no time (8 searches ran until
+  07:07). It is now queued before them, for at most `funnel.night_hours` (2); the searches get the rest.
 - Risk: a re-search that changes the parcel set loses level 2 for that site; it is re-qualified at the next deepen.
 - Risk: deepening for 6 500 sites at about 8 requests each is about 15 hours of KIUG at 1 request/s; spread over
   nights after the overview, most valuable first (score order).

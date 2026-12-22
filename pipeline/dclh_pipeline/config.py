@@ -214,6 +214,8 @@ class Funnel(_Model):
     # sites and sites asked for on demand qualify whatever they score).
     min_score: float = Field(default=50.0, ge=0, le=100)
     max_age_days: int = Field(default=180, ge=1)  # a site deepened more recently than this is skipped
+    # The nightly `deepen` job runs first, for at most this long; the searches get the rest of the window
+    night_hours: float = Field(default=2.0, gt=0, le=8)
     on_demand_per_user_per_day: int = Field(
         default=10, ge=1
     )  # "Sprawdź glebę i plan" clicks per user and day
