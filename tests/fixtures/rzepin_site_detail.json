@@ -98,7 +98,7 @@
     "value": false,
     "points": 0.0,
     "category": "grid",
-    "label_pl": "Teren poprzemysłowy z własną stacją",
+    "label_pl": "Teren przemysłowy z własną stacją 110 kV",
     "source_id": "osm_power",
     "confidence": "estimated",
     "max_points": 6.75,

@@ -10,6 +10,7 @@ from dclh_pipeline.model.grid import (
     classify_substation,
     derive_operator,
     is_foreign_operator,
+    is_plant_operator,
     parse_voltages,
 )
 from dclh_pipeline.model.provenance import Confidence
@@ -117,6 +118,31 @@ def test_rail_traction_is_not_a_powered_brownfield_owner(operator: str) -> None:
     assert not is_foreign_operator(operator)
     assert not is_foreign_operator(None)
     assert not is_foreign_operator("  ")
+
+
+@pytest.mark.parametrize(
+    "operator",
+    [
+        "Wodociągi Toruńskie;Energa",
+        "MPWiK Warszawa",
+        "Górnośląskie Przedsiębiorstwo Wodociągów",
+        "PERN",
+        "Port Gdańsk",
+        "ESV",
+        "Opolwap",
+    ],
+)
+def test_utilities_are_foreign_but_not_plant_operators(operator: str) -> None:
+    # Still a customer's station for the grid (not offered to a new load), but not a plant that might close.
+    assert is_foreign_operator(operator)
+    assert not is_plant_operator(operator)
+
+
+@pytest.mark.parametrize(
+    "operator", ["ArcelorMittal Warszawa", "KGHM Polska Miedź", "Zakłady Papiernicze", "PKN Orlen"]
+)
+def test_plant_owners_are_plant_operators(operator: str) -> None:
+    assert is_plant_operator(operator)
 
 
 def test_generation_subsidiaries_are_foreign_operators() -> None:

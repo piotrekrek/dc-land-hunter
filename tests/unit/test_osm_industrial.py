@@ -126,11 +126,14 @@ def test_the_layer_is_estimated_and_feeds_powered_brownfield_and_zoning(pbf: Pat
         operator="Zakłady Chemiczne",
     )
     grid = build_grid_index([own], [])
-    site_near_plant = Point(*_xy(200, 1_550)).buffer(100)  # 50 m north of r10
+    site_on_plant = Point(*_xy(50, 1_050)).buffer(40)  # inside r10
+    site_near_plant = Point(*_xy(200, 1_550)).buffer(100)  # 50 m north of r10: next to it, not on it
     site_far = Point(*_xy(5_000, 5_000)).buffer(100)
+    on = powered_brownfield(site_on_plant, layer, grid)
     near = powered_brownfield(site_near_plant, layer, grid)
     far = powered_brownfield(site_far, layer, grid)
-    assert near is not None and near.value is True
+    assert on is not None and on.value is True
+    assert near is not None and near.value is False
     assert far is not None and far.value is False
     on_huta = Point(*_xy(150, 150)).buffer(50)
     zoning = zoning_fact(on_huta, [], layer)

@@ -239,7 +239,10 @@ def test_a_built_over_powered_brownfield_is_to_verify_not_red(name: str) -> None
     assert v.blockers == [] and v.category is Category.MANUAL
     check = next(c for c in v.to_check if c.key == "built_up")
     assert check.blocking
-    assert "Teren poprzemysłowy z zabudową" in check.text_pl and "czy zakład działa" in check.text_pl
+    assert (
+        "Teren przemysłowy z własną stacją i zabudową" in check.text_pl
+        and "czy zakład działa" in check.text_pl
+    )
 
 
 @pytest.mark.parametrize("name", ["built", "container"])

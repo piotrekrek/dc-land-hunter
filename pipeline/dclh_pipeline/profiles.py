@@ -439,8 +439,9 @@ def _built_up(
         to_check.append(
             ToCheck(
                 "built_up",
-                f"Teren poprzemysłowy z zabudową ({_pct(pct.value)} powierzchni, wolne od zabudowy "
-                f"{_n(free.value)} ha): sprawdź, czy zakład działa i czy hale są do rozbiórki",
+                f"Teren przemysłowy z własną stacją i zabudową ({_pct(pct.value)} powierzchni, "
+                f"wolne od zabudowy {_n(free.value)} ha): "
+                "sprawdź, czy zakład działa i czy hale są do rozbiórki",
                 True,
             )
         )

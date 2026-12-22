@@ -364,7 +364,7 @@
   },
   {
    "key": "powered_brownfield",
-   "label_pl": "Teren poprzemysłowy z własną stacją",
+   "label_pl": "Teren przemysłowy z własną stacją 110 kV",
    "value": false,
    "unit": null,
    "source_id": "osm_power",

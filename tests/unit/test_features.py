@@ -187,22 +187,50 @@ def test_build_grid_index_classifies_by_substation_class() -> None:
 # --- powered brownfields --------------------------------------------------------------------------------------------
 
 
-def test_powered_brownfield_needs_110kv_substation_in_nearby_industrial_area() -> None:
-    industrial_next_door = layer([box(600, 0, 1_200, 400)])  # 100 m east of the site
-    steelworks = "Huta Zawiercie S.A."
+STEELWORKS = "Huta Zawiercie S.A."
+
+
+def test_powered_brownfield_needs_the_site_on_an_industrial_area_with_its_own_110kv_substation() -> None:
+    plant = layer([box(-100, -100, 1_200, 600)])  # covers the whole site
     grid_with_station = build_grid_index(
-        [sub(1, 900, 200, SubstationClass.GPZ_110_SN, operator=steelworks)], []
+        [sub(1, 900, 200, SubstationClass.GPZ_110_SN, operator=STEELWORKS)], []
     )
-    grid_without = build_grid_index([sub(1, 5_000, 200, SubstationClass.GPZ_110_SN, operator=steelworks)], [])
-    assert powered_brownfield(SITE, industrial_next_door, grid_with_station).value is True  # type: ignore[union-attr]
-    assert powered_brownfield(SITE, industrial_next_door, grid_without).value is False  # type: ignore[union-attr]
+    grid_without = build_grid_index([sub(1, 5_000, 200, SubstationClass.GPZ_110_SN, operator=STEELWORKS)], [])
+    assert powered_brownfield(SITE, plant, grid_with_station).value is True  # type: ignore[union-attr]
+    assert powered_brownfield(SITE, plant, grid_without).value is False  # type: ignore[union-attr]
+
+
+def test_a_site_next_to_a_plant_is_not_a_powered_brownfield() -> None:
+    # Housing or fields beside a steelworks (Warszawa, Łasin, Siechnice in production): near is not on.
+    next_door = layer([box(600, 0, 1_200, 400)])  # 100 m east of the site
+    grid = build_grid_index([sub(1, 900, 200, SubstationClass.GPZ_110_SN, operator=STEELWORKS)], [])
+    assert powered_brownfield(SITE, next_door, grid).value is False  # type: ignore[union-attr]
+
+
+def test_a_plant_must_cover_half_of_the_site() -> None:
+    grid = build_grid_index([sub(1, 900, 200, SubstationClass.GPZ_110_SN, operator=STEELWORKS)], [])
+    a_strip = layer([box(400, 0, 1_200, 500)])  # 20 % of the site
+    most = layer([box(200, 0, 1_200, 500)])  # 60 % of the site
+    assert powered_brownfield(SITE, a_strip, grid).value is False  # type: ignore[union-attr]
+    assert powered_brownfield(SITE, most, grid).value is True  # type: ignore[union-attr]
 
 
 def test_utility_and_unlabelled_substations_do_not_make_a_powered_brownfield() -> None:
-    industrial_next_door = layer([box(600, 0, 1_200, 400)])
-    for operator in ("Enea Operator S.A.", "PSE S.A.", "Tauron Dystrybucja", None):
+    plant = layer([box(-100, -100, 1_200, 600)])
+    for operator in (
+        "Enea Operator S.A.",
+        "PSE S.A.",
+        "Tauron Dystrybucja",
+        None,
+        "Wodociągi Toruńskie;Energa",
+        "MPWiK Warszawa",
+        "PERN",
+        "Port Gdańsk",
+        "ESV",
+        "Opolwap",
+    ):
         grid = build_grid_index([sub(1, 900, 200, SubstationClass.GPZ_110_SN, operator=operator)], [])
-        fact = powered_brownfield(SITE, industrial_next_door, grid)
+        fact = powered_brownfield(SITE, plant, grid)
         assert fact is not None
         assert fact.value is False, operator
 

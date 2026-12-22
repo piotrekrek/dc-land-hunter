@@ -461,7 +461,7 @@ def test_a_110_kv_operator_strengthens_a_powered_brownfield() -> None:
         for r in _power({**base, "powered_brownfield": _fact(True, "osm_power")}).reasons
         if "Prywatny operator" in r.text_pl
     )
-    assert "z terenem poprzemysłowym z własną stacją wzmacnia ślad" in brown
+    assert "z terenem przemysłowym z własną stacją wzmacnia ślad" in brown
 
 
 def test_no_operator_means_no_line_and_the_facts_table_lists_the_fact() -> None:
