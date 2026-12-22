@@ -31,6 +31,7 @@ from sqlalchemy import text
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import Layer, airport_facts, telecom_node_km_fact
+from dclh_pipeline.powiat_search import OUTSIDE_AOI_KEY
 from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.run import small_site_config, to_jsonable
@@ -232,20 +233,30 @@ class RescoreStats:
         self.rose_to_60 += new["score"] >= 60 > score
 
 
-def rescored_row(stored_features: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
-    """The score columns of one stored site, recomputed by `cfg` from its stored features."""
+def rescored_row(
+    stored_features: dict[str, Any], cfg: ScoringConfig, stored_score: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The score columns of one stored site, recomputed by `cfg` from its stored features.
+
+    The "outside the search area" exclusion is not a scoring rule: the planner adds it to the stored score
+    (`hide_sites_outside_aoi`), so it is carried over from `stored_score`. Without it a rescore would put
+    every site east of the Vistula back on the lists.
+    """
     sc = score_site(features_from_detail(stored_features), cfg)
+    detail = to_jsonable(sc)
+    hidden = [e for e in (stored_score or {}).get("exclusions", []) if e["key"] == OUTSIDE_AOI_KEY]
+    detail["exclusions"] += hidden
     return {
         "score": sc.score,
         "upside_score": sc.upside_score,
         "completeness": sc.completeness,
-        "excluded": sc.excluded,
+        "excluded": sc.excluded or bool(hidden),
         "grid_badge": sc.grid_badge.value,
         "large_campus": sc.large_campus,
         "split_suggested": sc.split_suggested,
         "flags": sc.flags_pl,
         "estimated_mw": sc.estimated_mw,
-        "score_json": json.dumps(to_jsonable(sc), ensure_ascii=False),
+        "score_json": json.dumps(detail, ensure_ascii=False),
     }
 
 
@@ -284,7 +295,7 @@ def rescore_all(*, dry_run: bool, limit: int | None = None) -> RescoreStats:
                     site_cfg = small_cfg
                 else:
                     site_cfg = zoned_config(cfg, area_zone(cfg, centroid and wkb.loads(bytes(centroid))))
-                new = rescored_row(features, site_cfg)
+                new = rescored_row(features, site_cfg, stored_score)
                 stats.add((score, large, excluded), new)
                 # Unchanged rows are skipped: rewriting all 225k (3.4 GB with TOAST) could fill the disk.
                 if needs_write(stored_score, new, (score, large, excluded)):
