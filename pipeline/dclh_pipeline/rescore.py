@@ -28,6 +28,7 @@ from shapely import wkb
 from shapely.geometry.base import BaseGeometry
 from sqlalchemy import text
 
+from dclh_pipeline import built_up
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import Layer, airport_facts, telecom_node_km_fact
@@ -73,6 +74,10 @@ def patch_site(
     `previous`: the rules the stored telecom item was scored by, when only its thresholds changed since.
     `stations`: the site's PSE stations, so the PSE 100+ verdict is kept in step.
     """
+    built_up_at = built_up.held_at(
+        stored_score
+    )  # a confirmed "Teren zabudowany" report: patch what is below it
+    stored_score = built_up.release_score(stored_score)
     base = features_from_detail(stored_features)
     features = replace(base, dist_telecom_node_km=telecom_node_km_fact(geom, layer))
     after = score_site(features, cfg)
@@ -95,16 +100,20 @@ def patch_site(
     verdicts = profile_verdicts(
         features, profiles, penalty_flags(stored_score.get("exclusions", [])), stations
     )
+    verdicts_json = to_jsonable(verdicts)
+    if built_up_at is not None:
+        score = built_up.hold_score(score, built_up_at)
+        verdicts_json = built_up.hold_profiles(verdicts_json, built_up_at)
     return {
         "score": score["score"],
         "upside_score": score["upside_score"],
         "completeness": score["completeness"],
         "score_json": json.dumps(score, ensure_ascii=False),
         "features_json": json.dumps(to_jsonable(features), ensure_ascii=False),
-        "profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
-        "verdict_built": verdicts["built"].category.value,
-        "verdict_container": verdicts["container"].category.value,
-        "verdict_pse100": verdicts["pse100"].category.value if "pse100" in verdicts else None,
+        "profiles": json.dumps(verdicts_json, ensure_ascii=False),
+        "verdict_built": verdicts_json["built"]["category"],
+        "verdict_container": verdicts_json["container"]["category"],
+        "verdict_pse100": verdicts_json["pse100"]["category"] if "pse100" in verdicts_json else None,
     }
 
 
@@ -240,17 +249,21 @@ def rescored_row(
 
     The "outside the search area" exclusion is not a scoring rule: the planner adds it to the stored score
     (`hide_sites_outside_aoi`), so it is carried over from `stored_score`. Without it a rescore would put
-    every site east of the Vistula back on the lists.
+    every site east of the Vistula back on the lists. The hold of a confirmed "Teren zabudowany"
+    report is kept the same way.
     """
     sc = score_site(features_from_detail(stored_features), cfg)
     detail = to_jsonable(sc)
     hidden = [e for e in (stored_score or {}).get("exclusions", []) if e["key"] == OUTSIDE_AOI_KEY]
     detail["exclusions"] += hidden
+    built_up_at = built_up.held_at(stored_score)
+    if built_up_at is not None:
+        detail = built_up.hold_score(detail, built_up_at)
     return {
-        "score": sc.score,
-        "upside_score": sc.upside_score,
+        "score": detail["score"],
+        "upside_score": detail["upside_score"],
         "completeness": sc.completeness,
-        "excluded": sc.excluded or bool(hidden),
+        "excluded": sc.excluded or bool(hidden) or built_up_at is not None,
         "grid_badge": sc.grid_badge.value,
         "large_campus": sc.large_campus,
         "split_suggested": sc.split_suggested,

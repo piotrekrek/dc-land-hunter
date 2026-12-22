@@ -9,6 +9,7 @@ from typing import Any
 from shapely import wkb
 from sqlalchemy import text
 
+from dclh_pipeline import built_up
 from dclh_pipeline.config import load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
@@ -39,14 +40,14 @@ def reprofile_sites() -> int:
             rows = session.execute(
                 text(
                     "SELECT site_id, detail -> 'features', parcel_ids[1], kind, "
-                    "ST_AsBinary(ST_Centroid(geom)), detail -> 'score' -> 'exclusions', "
+                    "ST_AsBinary(ST_Centroid(geom)), detail -> 'score', "
                     "node_km, node2_km "
                     "FROM sites WHERE site_id > :last "
                     "ORDER BY site_id LIMIT :n"
                 ),
                 {"last": last, "n": REPROFILE_PAGE},
             ).all()
-            for site_id, stored, parcel_id, kind, centroid, exclusions, node_km, node2_km in rows:
+            for site_id, stored, parcel_id, kind, centroid, score, node_km, node2_km in rows:
                 features = features_from_detail(stored)
                 if register is not None:
                     features = replace(features, gmina_plan_ogolny=gmina_plan_fact(parcel_id or "", register))
@@ -59,18 +60,24 @@ def reprofile_sites() -> int:
                     rules.max_km, node_km is not None, node_km, node2_km, rules.min_stations
                 )
                 verdicts = profile_verdicts(
-                    features, zoned_profiles(cfg, zone), penalty_flags(exclusions or []), stations
+                    features,
+                    zoned_profiles(cfg, zone),
+                    penalty_flags((score or {}).get("exclusions", [])),
+                    stations,
                 )
+                verdicts_json = to_jsonable(verdicts)
+                if (built_up_at := built_up.held_at(score)) is not None:
+                    verdicts_json = built_up.hold_profiles(verdicts_json, built_up_at)
                 session.execute(
                     text(
                         "UPDATE sites SET profiles = CAST(:p AS jsonb), verdict_built = :b, "
                         "verdict_container = :c, verdict_pse100 = :q WHERE site_id = :id"
                     ),
                     {
-                        "p": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
-                        "b": verdicts["built"].category.value,
-                        "c": verdicts["container"].category.value,
-                        "q": verdicts["pse100"].category.value,
+                        "p": json.dumps(verdicts_json, ensure_ascii=False),
+                        "b": verdicts_json["built"]["category"],
+                        "c": verdicts_json["container"]["category"],
+                        "q": verdicts_json["pse100"]["category"],
                         "id": site_id,
                     },
                 )

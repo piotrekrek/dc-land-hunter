@@ -1,5 +1,19 @@
 # Status
 
+## Review of "Teren zabudowany" reports (22.12.2026)
+
+- **What:** a "Zgłoszenia" screen (flag icon in the bar, with a badge for admins) lists the "Zgłoś błąd" reports, new ones
+  first, with "Zatwierdź", "Odrzuć" and the site's outline on the orthophoto. An admin can also decide on the site card.
+  It replaces the table in Ustawienia.
+- **Effect:** a confirmed `built_up` report takes all points from the site (score 0, red in every profile) and removes it
+  from the list, the map, the PSE station ranking and MCP. "Cofnij decyzję" restores the exact values. Other reasons
+  change no score.
+- **How:** `pipeline/dclh_pipeline/built_up.py`; column `sites.built_up_confirmed` (migration `0029`) for the tiles. The
+  hold survives a new search (matched by parcels, because a re-cut site gets a new id), deepen, rescore and reprofile;
+  the planner syncs it every night.
+- **Known limits:** the map can show the site for up to 10 minutes (Martin's tile cache). "Sprawdź działkę" does not
+  know about the reports. A much larger site that contains the reported parcels as less than half of its area stays.
+
 ## Site list: profile tabs above the filters (22.12.2026)
 
 - **Why:** the profile switch and "Filtry" shared one row, which did not fit the 400 px list column: "Kampus PSE" was

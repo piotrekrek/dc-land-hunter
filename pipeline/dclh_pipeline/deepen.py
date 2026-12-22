@@ -26,6 +26,7 @@ from shapely import wkb
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from dclh_pipeline import built_up
 from dclh_pipeline.config import load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
@@ -220,7 +221,7 @@ _LOAD_SITES = text(
 _LOCK_SITES = text(
     """
     SELECT site_id, powiat, kind, area_ha, estimated_mw, ST_AsBinary(geom) AS geom,
-           detail -> 'features' AS features, node_km, node2_km
+           detail -> 'features' AS features, detail -> 'score' AS score, node_km, node2_km
     FROM sites WHERE site_id = ANY(:ids) ORDER BY site_id FOR UPDATE SKIP LOCKED
     """
 )
@@ -290,26 +291,30 @@ def apply_sample(
             features, zoned_profiles(profiles, zone), penalty_flags(sc.exclusions), stations
         )
         estimated_mw = sc.estimated_mw if sc.estimated_mw is not None else r.estimated_mw
+        score, verdicts_json = to_jsonable(sc), to_jsonable(verdicts)
+        if (built_up_at := built_up.held_at(r.score)) is not None:
+            score = built_up.hold_score(score, built_up_at)
+            verdicts_json = built_up.hold_profiles(verdicts_json, built_up_at)
         updates.append(
             {
                 "site_id": r.site_id,
-                "score": sc.score,
-                "upside_score": sc.upside_score,
+                "score": score["score"],
+                "upside_score": score["upside_score"],
                 "completeness": sc.completeness,
-                "excluded": sc.excluded,
+                "excluded": score["excluded"],
                 "grid_badge": sc.grid_badge.value,
                 "large_campus": sc.large_campus,
                 "split_suggested": sc.split_suggested,
                 "flags": sc.flags_pl,
                 "estimated_mw": sc.estimated_mw,
-                "score_json": json.dumps(to_jsonable(sc), ensure_ascii=False),
+                "score_json": json.dumps(score, ensure_ascii=False),
                 "features_json": json.dumps(to_jsonable(features), ensure_ascii=False),
                 "depth": str(DEPTH),
                 "deepened_at": now.isoformat(),
-                "profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
-                "verdict_built": verdicts["built"].category.value,
-                "verdict_container": verdicts["container"].category.value,
-                "verdict_pse100": verdicts["pse100"].category.value,
+                "profiles": json.dumps(verdicts_json, ensure_ascii=False),
+                "verdict_built": verdicts_json["built"]["category"],
+                "verdict_container": verdicts_json["container"]["category"],
+                "verdict_pse100": verdicts_json["pse100"]["category"],
             }
         )
         history_rows.append(
@@ -317,10 +322,10 @@ def apply_sample(
                 "site_id": r.site_id,
                 "powiat": r.powiat,
                 "kind": r.kind,
-                "excluded": sc.excluded,
+                "excluded": score["excluded"],
                 "area_ha": r.area_ha,
                 "estimated_mw": estimated_mw,
-                "score": sc.score,
+                "score": score["score"],
                 "verdict_built": updates[-1]["verdict_built"],
                 "verdict_container": updates[-1]["verdict_container"],
             }

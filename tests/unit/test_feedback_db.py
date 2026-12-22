@@ -11,9 +11,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from dclh_api.main import create_app
+from dclh_pipeline import built_up
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.db.models import UserRow
-from tests.unit.test_sites_db import _as, _site_id, _user, ann, bob, seeded  # noqa: F401  (fixtures)
+from dclh_pipeline.plan_refresh import reprofile_sites
+from dclh_pipeline.rescore import rescore_all
+from dclh_pipeline.scoring.run import score_candidates, write_sites
+from tests.unit.test_scoring_run import layers, parcel_sites
+from tests.unit.test_sites_db import CFG, SCORED_AT, _as, _site_id, _user, ann, bob, seeded  # noqa: F401  (fixtures)
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
 
@@ -26,6 +31,7 @@ def _no_feedback() -> Iterator[None]:
     with session_scope() as session:
         session.execute(text("DELETE FROM site_feedback"))
         session.execute(text("DELETE FROM sites"))
+        session.execute(text("DELETE FROM site_history"))
 
 
 @pytest.fixture
@@ -206,3 +212,133 @@ def test_author_deleted_keeps_the_report(seeded: None, ann: TestClient) -> None:
         session.execute(text("UPDATE site_feedback SET created_by = NULL WHERE id = :i"), {"i": fid})
     row = ann.get("/api/feedback").json()["items"][0]
     assert row["author_email"] is None and row["can_delete"] is False
+
+
+# --- a confirmed "Teren zabudowany" report holds the site (`dclh_pipeline/built_up.py`) ---
+
+
+def _decide(client: TestClient, fid: int, status: str) -> None:
+    assert client.patch(f"/api/feedback/{fid}", json={"status": status}).status_code == 200
+
+
+def _listed(client: TestClient) -> set[str]:
+    return {i["site_id"] for i in client.get("/api/sites").json()["items"]}
+
+
+def _on_map(sid: str) -> bool:
+    with session_scope() as session:
+        n = session.execute(text("SELECT count(*) FROM tiles.sites WHERE site_id = :s"), {"s": sid})
+        return bool(n.scalar_one())
+
+
+def _bubbles() -> int:
+    with session_scope() as session:
+        return int(
+            session.execute(
+                text("SELECT COALESCE(sum(n), 0) FROM public.tile_site_cluster_cells(0, 0, 0)")
+            ).scalar_one()
+        )
+
+
+def _stored(sid: str) -> dict[str, object]:
+    with session_scope() as session:
+        row = session.execute(
+            text(
+                "SELECT score, upside_score, excluded, verdict_built, verdict_container, verdict_pse100, "
+                "detail, profiles, built_up_confirmed FROM sites WHERE site_id = :s"
+            ),
+            {"s": sid},
+        )
+        return dict(row.mappings().one())
+
+
+def _events() -> list[tuple[str, str]]:
+    with session_scope() as session:
+        rows = session.execute(text("SELECT site_id, event FROM site_history ORDER BY id"))
+        return [(r.site_id, r.event) for r in rows]
+
+
+def test_confirming_built_up_removes_the_site_and_undoing_restores_it(
+    seeded: None, ann: TestClient, admin: TestClient
+) -> None:
+    sid = _site_id(ann)
+    before, bubbles = _stored(sid), _bubbles()
+    fid = _post(ann, sid, reason="built_up").json()["id"]
+    assert _stored(sid) == before  # a report alone changes nothing
+
+    _decide(admin, fid, "confirmed")
+    assert sid not in _listed(ann)
+    assert not _on_map(sid) and _bubbles() == bubbles - 1
+    card = ann.get(f"/api/sites/{sid}").json()
+    assert card["score"] == 0 and card["upside_score"] == 0 and card["excluded"] is True
+    assert "confirmed_built_up" in {e["key"] for e in card["exclusions"]}
+    assert {p["category"] for p in card["profiles"].values()} == {"red"}
+    assert _events()[-1] == (sid, "dropped")
+
+    _decide(admin, fid, "new")
+    assert _stored(sid) == before
+    assert sid in _listed(ann) and _on_map(sid)
+    assert _events()[-1] == (sid, "new")
+
+
+@pytest.mark.parametrize(
+    ("reason", "status"), [("built_up", "rejected"), ("built_up", "fixed"), ("land_use", "confirmed")]
+)
+def test_other_decisions_leave_the_score_alone(
+    seeded: None, ann: TestClient, admin: TestClient, reason: str, status: str
+) -> None:
+    sid = _site_id(ann)
+    before = _stored(sid)
+    _decide(admin, _post(ann, sid, reason=reason).json()["id"], status)
+    assert _stored(sid) == before
+
+
+def test_the_site_stays_held_while_one_of_two_reports_is_confirmed(
+    seeded: None, ann: TestClient, bob: TestClient, admin: TestClient
+) -> None:
+    sid = _site_id(ann)
+    one, two = (_post(c, sid, reason="built_up").json()["id"] for c in (ann, bob))
+    _decide(admin, one, "confirmed")
+    _decide(admin, two, "confirmed")
+    _decide(admin, one, "rejected")
+    assert _stored(sid)["excluded"] is True
+    assert admin.delete(f"/api/feedback/{two}").status_code == 204
+    assert _stored(sid)["excluded"] is False
+
+
+def test_a_new_search_keeps_the_site_held(seeded: None, ann: TestClient, admin: TestClient) -> None:
+    sid = _site_id(ann)
+    _decide(admin, _post(ann, sid, reason="built_up").json()["id"], "confirmed")
+    events = _events()
+    scored = score_candidates(parcel_sites(), layers(), CFG)
+    with session_scope() as session:
+        write_sites(session, scored, scored_at=SCORED_AT, powiat="1421")
+    stored = _stored(sid)
+    assert (stored["score"], stored["excluded"], stored["built_up_confirmed"]) == (0, True, True)
+    assert stored["verdict_built"] == "red"
+    assert _events() == events  # not reported as new or dropped every night
+
+
+def test_reprofile_and_rescore_keep_the_site_held(seeded: None, ann: TestClient, admin: TestClient) -> None:
+    sid = _site_id(ann)
+    fid = _post(ann, sid, reason="built_up").json()["id"]
+    _decide(admin, fid, "confirmed")
+    reprofile_sites()
+    rescore_all(dry_run=False)
+    stored = _stored(sid)
+    assert stored["score"] == 0 and stored["excluded"] is True and stored["verdict_built"] == "red"
+    _decide(admin, fid, "rejected")
+    assert _stored(sid)["score"] > 0 and _stored(sid)["excluded"] is False  # type: ignore[operator]
+
+
+def test_sync_catches_a_decision_the_search_missed(seeded: None, ann: TestClient) -> None:
+    """A search that read the reports just before the decision: the planner's nightly sync repairs it."""
+    sid = _site_id(ann)
+    _post(ann, sid, reason="built_up")
+    with session_scope() as session:
+        session.execute(text("UPDATE site_feedback SET status = 'confirmed', resolved_at = now()"))
+    with session_scope() as session:
+        assert built_up.sync(session, skip_locked=True) == 1
+    with session_scope() as session:
+        assert built_up.sync(session, skip_locked=True) == 0
+    assert _stored(sid)["built_up_confirmed"] is True

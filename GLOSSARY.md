@@ -6,7 +6,7 @@ UI term in Polish is given where it differs.
 ## Language
 
 **Site feedback** (UI: "zgłoszenie błędu", button "Zgłoś błąd"):
-A team member's statement, with one fixed reason and optional free text, that the search got a **site** wrong, for example the land is already built up. It is a signal for us, never a verdict: it does not change a score or a verdict.
+A team member's statement, with one fixed reason and optional free text, that the search got a **site** wrong, for example the land is already built up. On its own it changes no score or verdict; only a **confirmed built-up site** does.
 _Avoid_: ticket, complaint, flag
 
 **Site feedback snapshot**:
@@ -16,3 +16,7 @@ _Avoid_: backup, copy of the site
 **Site feedback status**:
 Where an admin's review of a **site feedback** stands: `new`, `confirmed`, `rejected` or `fixed`. Only `new` reports count on the site card.
 _Avoid_: resolution
+
+**Confirmed built-up site** (UI: "Potwierdzony teren zabudowany"):
+A **site** whose land is covered by a `built_up` **site feedback** an admin confirmed. It is held at 0 points, excluded and red in every profile until the confirmation is undone.
+_Avoid_: blocked site, blacklisted site

@@ -11,6 +11,7 @@ import pytest
 from shapely.geometry.base import BaseGeometry
 from sqlalchemy import text
 
+from dclh_pipeline import built_up
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.deepen import Level2Sample, qualifying_site_ids, run_deepen
 from dclh_pipeline.model.features import ZoningLayer
@@ -304,3 +305,25 @@ def test_an_all_job_deepens_the_qualifying_sites_of_every_powiat_best_score_firs
     with session_scope() as session:
         first = session.scalar(text("SELECT powiat FROM sites WHERE site_id = :s"), {"s": asked[0]})
     assert first == "1422"
+
+
+def test_deepening_keeps_a_confirmed_built_up_site_held() -> None:
+    a = kept_ids()[0]
+    with session_scope() as session:
+        session.execute(
+            text(
+                "INSERT INTO site_feedback (site_id, reason, snapshot, status, resolved_at) "
+                "SELECT site_id, 'built_up', jsonb_build_object('parcel_ids', parcel_ids, 'area_ha', area_ha, "
+                "'teryt', powiat), 'confirmed', now() FROM sites WHERE site_id = :s"
+            ),
+            {"s": a},
+        )
+        assert built_up.sync(session) == 1
+    try:
+        run_deepen({"site_ids": [a]}, sampler=fake_sampler(soil_pct=45.0))
+        after = stored(a)
+        assert after["detail"]["depth"] == 2  # the new facts are stored
+        assert (after["score"], after["excluded"], after["built"]) == (0, True, "red")
+    finally:
+        with session_scope() as session:
+            session.execute(text("DELETE FROM site_feedback"))
