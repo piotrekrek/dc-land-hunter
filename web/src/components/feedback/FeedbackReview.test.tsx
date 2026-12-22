@@ -50,29 +50,69 @@ describe("FeedbackReview", () => {
     expect(tr).toHaveTextContent("ann@example.org");
   });
 
+  it("starts with the reports that wait for a decision", async () => {
+    const fetchMock = serve("member");
+    renderWithProviders(<FeedbackReview />);
+    await screen.findByTestId("feedback-row");
+    expect(urls(fetchMock).some((u) => u.includes("status=new"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Nowe" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("is read-only for a member", async () => {
     serve("member");
     renderWithProviders(<FeedbackReview />);
     const tr = await screen.findByTestId("feedback-row");
-    expect(within(tr).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(within(tr).queryByRole("button", { name: "Zatwierdź" })).not.toBeInTheDocument();
+    expect(screen.getByText("Zgłoszenia zatwierdza i odrzuca administrator.")).toBeInTheDocument();
     expect(tr).toHaveTextContent("Nowe");
   });
 
-  it("lets an admin change the status", async () => {
+  it.each([
+    ["Zatwierdź", "confirmed", /zniknęła z wyników/],
+    ["Odrzuć", "rejected", /Punktacja bez zmian/],
+  ])("lets an admin decide: %s", async (name, status, notice) => {
     const fetchMock = serve("admin");
     renderWithProviders(<FeedbackReview />);
-    await userEvent.selectOptions(await screen.findByLabelText("Status zgłoszenia 7"), "confirmed");
-    await waitFor(() => expect(urls(fetchMock).some((u) => u.startsWith("PATCH") && u.endsWith("/api/feedback/7"))).toBe(true));
+    await userEvent.click(await screen.findByRole("button", { name }));
+    expect(await screen.findByText(notice)).toBeInTheDocument();
     const patch = fetchMock.mock.calls.map((c) => c[0] as Request).find((r) => r.method === "PATCH")!;
-    expect(await patch.json()).toEqual({ status: "confirmed" });
+    expect(patch.url).toMatch(/\/api\/feedback\/7$/);
+    expect(await patch.json()).toEqual({ status });
+  });
+
+  it("lets an admin undo, and offers 'naprawione' only where nothing is hidden", async () => {
+    const fetchMock = serve("admin", [row({ status: "confirmed" })]);
+    renderWithProviders(<FeedbackReview />);
+    await userEvent.click(await screen.findByRole("button", { name: "Cofnij decyzję" }));
+    const patch = () => fetchMock.mock.calls.map((c) => c[0] as Request).find((r) => r.method === "PATCH");
+    await waitFor(() => expect(patch()).toBeDefined());
+    expect(await patch()!.json()).toEqual({ status: "new" });
+    expect(screen.queryByRole("button", { name: "Oznacz jako naprawione" })).not.toBeInTheDocument();
+  });
+
+  it("says so when a decision was not saved", async () => {
+    const fetchMock = serve("admin");
+    renderWithProviders(<FeedbackReview />);
+    const approve = await screen.findByRole("button", { name: "Zatwierdź" });
+    fetchMock.mockImplementation(async () => json({}, 503));
+    await userEvent.click(approve);
+    expect(await screen.findByText(/Nie udało się zapisać decyzji/)).toBeInTheDocument();
+    expect(screen.queryByText(/zniknęła z wyników/)).not.toBeInTheDocument();
+  });
+
+  it("explains when the reported site is no longer in the results", async () => {
+    serve("admin"); // the site itself answers 404
+    renderWithProviders(<FeedbackReview />);
+    await userEvent.click(await screen.findByRole("button", { name: "Pokaż na zdjęciu" }));
+    expect(await screen.findByText(/nie ma już w wynikach/)).toBeInTheDocument();
   });
 
   it("filters by status and reason, and the CSV link follows the filters", async () => {
     const fetchMock = serve("member");
     renderWithProviders(<FeedbackReview />);
     await screen.findByTestId("feedback-row");
-    expect(screen.getByRole("link", { name: /Eksportuj CSV/ })).toHaveAttribute("href", "/api/feedback.csv");
-    await userEvent.selectOptions(screen.getByLabelText("Status"), "confirmed");
+    expect(screen.getByRole("link", { name: /Eksportuj CSV/ })).toHaveAttribute("href", "/api/feedback.csv?status=new");
+    await userEvent.click(screen.getByRole("button", { name: "Zatwierdzone" }));
     await userEvent.selectOptions(screen.getByLabelText("Powód"), "grid");
     await waitFor(() => expect(urls(fetchMock).some((u) => u.includes("status=confirmed") && u.includes("reason=grid"))).toBe(true));
     expect(screen.getByRole("link", { name: /Eksportuj CSV/ })).toHaveAttribute("href", "/api/feedback.csv?status=confirmed&reason=grid");
@@ -81,7 +121,7 @@ describe("FeedbackReview", () => {
   it("says so when there are no reports", async () => {
     serve("member", []);
     renderWithProviders(<FeedbackReview />);
-    expect(await screen.findByText("Brak zgłoszeń.")).toBeInTheDocument();
+    expect(await screen.findByText("Nie ma zgłoszeń do przejrzenia.")).toBeInTheDocument();
   });
 
   it("shows an error when the list cannot be read", async () => {

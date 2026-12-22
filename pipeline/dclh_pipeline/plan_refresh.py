@@ -8,6 +8,7 @@ from typing import Any
 from shapely import wkb
 from sqlalchemy import text
 
+from dclh_pipeline import built_up
 from dclh_pipeline.config import load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.http import PoliteClient
@@ -35,7 +36,7 @@ def reprofile_sites() -> int:
                 text(
                     "SELECT site_id, detail -> 'features' AS features, parcel_ids[1] AS parcel_id, kind, "
                     "ST_AsBinary(ST_Centroid(geom)) AS centroid, node_km, node2_km, profiles, "
-                    "detail -> 'score' -> 'exclusions' AS exclusions "
+                    "detail -> 'score' AS score "
                     "FROM sites WHERE site_id > :last "
                     "ORDER BY site_id LIMIT :n"
                 ),
@@ -45,13 +46,13 @@ def reprofile_sites() -> int:
             for r in rows:
                 verdicts = rating.verdicts(
                     features_from_detail(r.features),
-                    r.exclusions or [],
+                    (r.score or {}).get("exclusions", []),
                     rating.of(r.kind, r.centroid and wkb.loads(bytes(r.centroid))),
                     parcel_id=r.parcel_id,
                     node_km=r.node_km,
                     node2_km=r.node2_km,
                 )
-                new = verdict_columns(verdicts)
+                new = built_up.hold_columns(verdict_columns(verdicts), built_up.held_at(r.score))
                 if r.profiles != json.loads(new["profiles"]):  # an unchanged row is not rewritten
                     updates.append({"site_id": r.site_id} | new)
             if updates:

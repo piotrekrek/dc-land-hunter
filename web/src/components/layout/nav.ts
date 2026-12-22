@@ -1,5 +1,6 @@
 import {
   Activity,
+  Flag,
   Map,
   MapPinned,
   RadioTower,
@@ -24,6 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/kolejka", label: "Kolejka", icon: MapPinned },
   { to: "/stacje", label: "Stacje PSE (beta)", icon: RadioTower },
   { to: "/sprawdz-dzialke", label: "Sprawdź działkę", icon: Search },
+  { to: "/zgloszenia", label: "Zgłoszenia", icon: Flag, iconOnly: true },
   { to: "/ustawienia", label: "Ustawienia", icon: Settings, iconOnly: true },
   { to: "/zadania", label: "Zadania", icon: Activity, adminOnly: true, iconOnly: true },
 ];

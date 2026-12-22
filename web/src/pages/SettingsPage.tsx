@@ -3,7 +3,6 @@ import { Fragment } from "react";
 import { LoaderCircle, ServerCrash } from "lucide-react";
 
 import { api, unwrap } from "@/api/client";
-import { FeedbackReview } from "@/components/feedback/FeedbackReview";
 import { SettingsHeader } from "@/components/layout/SettingsHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { PageScroll } from "@/components/PageScroll";
@@ -94,7 +93,6 @@ export function SettingsPage() {
             </Card>
           </div>
         )}
-        <FeedbackReview />
       </div>
       <SourcesSection />
     </PageScroll>
