@@ -199,6 +199,13 @@ uv run alembic -c api/alembic.ini upgrade head
 uv run alembic -c api/alembic.ini revision -m "add substations"   # then edit the new file
 ```
 
+After migration 0031 (the map point of every site) vacuum the table once, so the map's tiles are read from their index
+alone; the map works without it, only slower:
+
+```bash
+docker exec dclh-db-1 psql -U dclh -d dclh -c "VACUUM (ANALYZE, PARALLEL 0) sites"
+```
+
 ## Investor profile verdicts (backfill)
 
 `dclh search` writes the profile verdicts with every site. Sites stored before migration 0013 have none until:

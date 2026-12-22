@@ -30,10 +30,10 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Map:** the sites come from `GET /api/site-tiles/{z}/{x}/{y}` with the list's filters, not from Martin. Below zoom 11 a
   site is a dot sized by its area; a tile with over 800 sites counts them in bubbles. Colours follow the verdict, not the
   score. A picked site opens at zoom 12, so the lines a few km around it show.
-- **Speed:** the first visit took about 6 s on production. The promising sites (471 of 101k) are now found through the
-  verdict indexes, and tiles up to zoom 6 skip the spatial index. On a local table of that size a z=5 tile went from
-  240k to 1k page reads and the first list page from 19k to 1k. "Do weryfikacji" and "odpada" still read the whole
-  table for a wide tile (0,2-1 s locally).
+- **Speed:** the promising sites (471 of 101k) are found through the verdict indexes, and a tile of points is read from
+  `sites_map_ix` alone: migration 0031 stores each site's map point (`map_x`, `map_y`, kept by a trigger). First visit on
+  production: about 6 s → 0,3 s. A country-wide tile "do weryfikacji": 3-8 s before 0031, on a local table of that size
+  1,4 s → 0,15 s. The index is read alone only after a VACUUM of `sites` (docs/RUNBOOK.md); without one 0,4 s.
 - **Left for later:** Martin's `tiles.sites` and `tiles.site_clusters` are no longer read by the web; dropping them needs a
   migration.
 

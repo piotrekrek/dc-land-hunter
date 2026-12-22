@@ -7,12 +7,12 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event, text
+from sqlalchemy import text
 
 from dclh_api.main import create_app
 from dclh_api.routers import sites
 from dclh_api.security import current_user
-from dclh_pipeline.db import get_engine, session_scope
+from dclh_pipeline.db import session_scope
 from dclh_pipeline.db.models import UserRow
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
@@ -181,19 +181,39 @@ def test_the_promising_sites_are_found_through_the_verdict_indexes(profile: str 
     assert all(name in plan for name in names), plan
 
 
-def test_a_wide_tile_does_not_walk_the_spatial_index(client: TestClient) -> None:
-    # It holds most sites, so the index would read each table page many times over.
+def test_the_map_point_follows_the_outline() -> None:
+    # A trigger keeps it, so no writer of `sites` can forget it: a site without the point would miss from the map.
     add_site("site-a", 15.57, 51.26)
-    seen: list[str] = []
+    off = text(
+        "SELECT ST_Distance(ST_SetSRID(ST_MakePoint(map_x, map_y), 3857), ST_Transform(ST_Centroid(geom), 3857)) "
+        "FROM sites WHERE site_id = 'site-a'"
+    )
+    with session_scope() as session:
+        assert session.execute(off).scalar_one() == pytest.approx(0, abs=1e-6)
+        session.execute(text("UPDATE sites SET geom = ST_Translate(geom, 5000, 0) WHERE site_id = 'site-a'"))
+        assert session.execute(off).scalar_one() == pytest.approx(0, abs=1e-6)
 
-    def spy(_conn: object, _cur: object, statement: str, *_rest: object) -> None:
-        seen.append(statement)
 
-    event.listen(get_engine(), "before_cursor_execute", spy)
-    try:
-        for z in (sites.WIDE_TILE_ZOOM, sites.WIDE_TILE_ZOOM + 1):
-            assert b"site-a" in tile(client, tile_at(15.57, 51.26, z))
-    finally:
-        event.remove(get_engine(), "before_cursor_execute", spy)
-    wide, close = (s for s in seen if "ST_AsMVT(" in s)
-    assert "s.geom && env.area" not in wide and "s.geom && env.area" in close
+@pytest.mark.parametrize("group", [None, "manual", "red"])
+@pytest.mark.parametrize("profile", [None, "built", "pse100"])
+def test_a_tile_of_points_is_read_from_its_index_alone(profile: str | None, group: str | None) -> None:
+    # A wide tile covers nearly 100k sites: reading their rows, let alone their outlines, takes seconds.
+    chosen = sites.site_filter(  # type: ignore[arg-type]
+        profile=profile, group=group, voivodeship="02", max_node_km=15
+    )
+    sql = sites._TILE_POINTS.replace("{tone}", chosen.group_sql).replace("{where}", chosen.where_group)
+    with session_scope() as session:
+        others = session.execute(
+            text(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'sites' "
+                "AND indexname NOT IN ('sites_pkey', 'sites_map_ix')"
+            )
+        ).scalars()
+        for name in list(others):
+            session.execute(text(f'DROP INDEX "{name}"'))
+        session.execute(text("SET LOCAL enable_seqscan = off"))
+        session.execute(text("SET LOCAL enable_bitmapscan = off"))
+        params = {**chosen.params, "z": 5, "x": 17, "y": 10, "max_points": 800}
+        plan = "\n".join(row[0] for row in session.execute(text(f"EXPLAIN {sql}"), params))
+        session.rollback()
+    assert "Index Only Scan using sites_map_ix" in plan, plan
