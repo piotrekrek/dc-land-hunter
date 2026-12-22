@@ -7,12 +7,12 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from dclh_api.main import create_app
 from dclh_api.routers import sites
 from dclh_api.security import current_user
-from dclh_pipeline.db import session_scope
+from dclh_pipeline.db import get_engine, session_scope
 from dclh_pipeline.db.models import UserRow
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
@@ -157,3 +157,43 @@ def test_empty_and_impossible_tiles(client: TestClient) -> None:
 def test_tiles_need_a_signed_in_user() -> None:
     with TestClient(create_app()) as anonymous:
         assert anonymous.get(f"/api/site-tiles/{FAR}").status_code == 401
+
+
+@pytest.mark.parametrize("profile", [None, "built", "container", "pse100"])
+def test_the_promising_sites_are_found_through_the_verdict_indexes(profile: str | None) -> None:
+    # About 500 of 100k sites are promising: behind the group's CASE no index helps and every site is read.
+    chosen = sites.site_filter(profile=profile, group="promising", max_node_km=None)  # type: ignore[arg-type]
+    names = [f"sites_verdict_{p}_ix" for p in ([profile] if profile else ["built", "container"])]
+    with session_scope() as session:
+        others = session.execute(
+            text(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'sites' AND indexname <> 'sites_pkey' "
+                "AND NOT indexname = ANY(:names)"
+            ),
+            {"names": names},
+        ).scalars()
+        for name in list(others):
+            session.execute(text(f'DROP INDEX "{name}"'))
+        session.execute(text("SET LOCAL enable_seqscan = off"))
+        explain = text(f"EXPLAIN SELECT geom FROM sites {chosen.where_group}")
+        plan = "\n".join(row[0] for row in session.execute(explain, chosen.params))
+        session.rollback()
+    assert all(name in plan for name in names), plan
+
+
+def test_a_wide_tile_does_not_walk_the_spatial_index(client: TestClient) -> None:
+    # It holds most sites, so the index would read each table page many times over.
+    add_site("site-a", 15.57, 51.26)
+    seen: list[str] = []
+
+    def spy(_conn: object, _cur: object, statement: str, *_rest: object) -> None:
+        seen.append(statement)
+
+    event.listen(get_engine(), "before_cursor_execute", spy)
+    try:
+        for z in (sites.WIDE_TILE_ZOOM, sites.WIDE_TILE_ZOOM + 1):
+            assert b"site-a" in tile(client, tile_at(15.57, 51.26, z))
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", spy)
+    wide, close = (s for s in seen if "ST_AsMVT(" in s)
+    assert "s.geom && env.area" not in wide and "s.geom && env.area" in close

@@ -30,6 +30,10 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Map:** the sites come from `GET /api/site-tiles/{z}/{x}/{y}` with the list's filters, not from Martin. Below zoom 11 a
   site is a dot sized by its area; a tile with over 800 sites counts them in bubbles. Colours follow the verdict, not the
   score. A picked site opens at zoom 12, so the lines a few km around it show.
+- **Speed:** the first visit took about 6 s on production. The promising sites (471 of 101k) are now found through the
+  verdict indexes, and tiles up to zoom 6 skip the spatial index. On a local table of that size a z=5 tile went from
+  240k to 1k page reads and the first list page from 19k to 1k. "Do weryfikacji" and "odpada" still read the whole
+  table for a wide tile (0,2-1 s locally).
 - **Left for later:** Martin's `tiles.sites` and `tiles.site_clusters` are no longer read by the web; dropping them needs a
   migration.
 
