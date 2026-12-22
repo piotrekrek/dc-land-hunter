@@ -9,7 +9,7 @@ import errno
 import logging
 import time
 from collections.abc import Callable, Collection
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import ColumnElement, select, text
@@ -217,17 +217,19 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
         ru_partial=partial,
         prospect=powiat_prospects(session),
     )
+    # Deferred sampling: level 2 (KIUG, KIMPZP) for the qualifying sites, highest score first. It is queued
+    # before the searches, in its own slot: behind them it got no time (21/22.12.2026). One at a time.
+    deepen_job = None
+    cfg = load_scoring()
+    if cfg.search.sampling == "deferred" and not deepen_queued(session):
+        slot_end = min(now + timedelta(hours=cfg.funnel.night_hours), deadline)
+        deepen_job = enqueue(
+            session, "deepen", {"all": True, "not_after": slot_end.isoformat()}, requested_by="planner"
+        ).id
     for teryt in chosen:
         enqueue(
             session, "search", {"powiat": teryt, "not_after": deadline.isoformat()}, requested_by="planner"
         )
-    # Deferred sampling: level 2 (KIUG, KIMPZP) for the qualifying sites runs behind the night's searches, in
-    # the time they leave, highest score first, until the window closes. One such job at a time.
-    deepen_job = None
-    if load_scoring().search.sampling == "deferred" and not deepen_queued(session):
-        deepen_job = enqueue(
-            session, "deepen", {"all": True, "not_after": deadline.isoformat()}, requested_by="planner"
-        ).id
     return {
         "queued": chosen,
         "not_after": deadline.isoformat(),

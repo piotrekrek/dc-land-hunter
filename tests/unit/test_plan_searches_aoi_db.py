@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -166,18 +167,22 @@ def deepen_payloads() -> list[dict[str, object]]:
         )
 
 
-def test_deferred_sampling_queues_one_deepen_job_behind_the_searches(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_deferred_sampling_queues_one_deepen_job_before_the_searches(monkeypatch: pytest.MonkeyPatch) -> None:
     result = plan_result(monkeypatch, "deferred")
     [payload] = deepen_payloads()
-    assert payload == {"all": True, "not_after": result["not_after"]}
+    # A slot of its own at the start of the night, so the searches cannot use up its time.
+    assert payload["all"] is True
+    slot_end = datetime.fromisoformat(str(payload["not_after"]))
+    assert slot_end <= datetime.fromisoformat(str(result["not_after"]))
+    assert slot_end <= datetime.now(UTC) + timedelta(hours=2)
     assert result["deepen_job"] is not None
     # A second plan while that job waits (or runs, after an overrunning night) does not stack another.
     again = plan_result(monkeypatch, "deferred")
     assert again["deepen_job"] is None and len(deepen_payloads()) == 1
-    # The deepen job comes after the searches of the same plan: the worker takes the oldest job first.
+    # The worker takes the oldest job first: deepen is claimed before the searches of the same plan.
     with session_scope() as session:
-        kinds = list(session.scalars(select(JobRow.kind).order_by(JobRow.id)))
-    assert kinds[-1] == "deepen" and "search" in kinds[:-1]
+        first = jobs.claim_next(session)
+        assert first is not None and first.kind == "deepen"
 
 
 def test_inline_sampling_queues_no_deepen_job(monkeypatch: pytest.MonkeyPatch) -> None:

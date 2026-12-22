@@ -3935,6 +3935,13 @@
             "title": "Max Age Days",
             "default": 180
           },
+          "night_hours": {
+            "type": "number",
+            "maximum": 8.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Night Hours",
+            "default": 2.0
+          },
           "on_demand_per_user_per_day": {
             "type": "integer",
             "minimum": 1.0,
@@ -6425,6 +6432,7 @@
               "verified": false,
               "min_score": 50.0,
               "max_age_days": 180,
+              "night_hours": 2.0,
               "on_demand_per_user_per_day": 10
             }
           },

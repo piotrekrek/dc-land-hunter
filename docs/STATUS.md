@@ -8,8 +8,8 @@
   average) in the five nights before; 8 942 new sites, no verdict changes (all 8 were first searches). The other 8
   of the 16 queued were skipped at 07:00; the last search ran until 07:07. RU hit its 2 100 s budget in 4 of 8.
 - **Known issue:** `deepen` got no time. The planner queues it behind the searches with the same 07:00 deadline, so
-  it started at 07:07 and stopped with 0 of 6 542 sites. Proposed, not built: run it first, in its own two-hour
-  slot. Until then level 2 happens only on demand or by a manual job (RUNBOOK).
+  it started at 07:07 and stopped with 0 of 6 542 sites. Fixed the same day: it is queued before the searches and runs for at
+  most `funnel.night_hours` (2). Not yet seen on a production night.
 - **Checked on production:** `deepen` jobs on 6 sites; MCP `deepen_site` on one site (done in 31 s, depth 2); the
   button text is in the served bundle; the POST route answers 401 without a session (not clicked in a browser).
 - **Data gap:** KIUG often returns a parcel without an area, so soil stays "missing" (neutral).

@@ -155,6 +155,8 @@ funnel:
   verified: false
   min_score: 50
   max_age_days: 180
+  # The nightly deepen job runs before the searches, for this many hours
+  night_hours: 2
   on_demand_per_user_per_day: 10
 
 # Small plots (up to 2 ha) for a 60 MW load: the grid nearby, not the land, carries the power. A plot gets a tier
