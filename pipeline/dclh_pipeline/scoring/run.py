@@ -6,12 +6,10 @@ input disappears from the list too, while the other powiats keep their rows.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
 from typing import Any, Literal
 
 from shapely import wkb
@@ -22,19 +20,24 @@ from dclh_pipeline import station_link
 from dclh_pipeline.config import (
     AreaZone,
     ProfilesConfig,
-    Pse100,
     ScoringConfig,
-    Target,
     load_profiles,
     load_scoring,
 )
 from dclh_pipeline.model.features import SiteLayers, build_site_features
 from dclh_pipeline.model.sites import Site
-from dclh_pipeline.profiles import penalty_flags, profile_verdicts
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.grid60 import Grid60Tier, grid60_tier
 from dclh_pipeline.scoring.level2 import carry_level2
+from dclh_pipeline.scoring.rating import (
+    SiteRules,
+    rate_profiles,
+    score_columns,
+    small_site_config,
+    to_jsonable,
+    verdict_columns,
+)
 from dclh_pipeline.scoring.types import Fact, SiteFeatures, SiteScore
 from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
 
@@ -54,18 +57,6 @@ class ScoredSite:
     deepened_at: datetime | None = (
         None  # when level 2 was done; None at depth 2 means "at this run's scored_at"
     )
-
-
-def small_site_config(cfg: ScoringConfig) -> ScoringConfig:
-    """The scoring config for small plots: their size range replaces the 10 ha minimum and ideal range.
-
-    Their power comes from the grid, not from area × density, so the "below 60 MW" flag does not apply.
-    """
-    s = cfg.small
-    target = Target(
-        **{**cfg.target.model_dump(), "ha_min": s.ha_min, "ha_ideal": (s.ha_min, s.ha_max), "mw_min": 0}
-    )
-    return cfg.model_copy(update={"target": target})
 
 
 def score_candidates(
@@ -94,21 +85,6 @@ def score_candidates(
     return sorted(out, key=lambda s: s.site.site_id)
 
 
-def to_jsonable(value: Any) -> Any:
-    """Dataclasses, enums and datetimes as plain JSON values (enums by value, datetimes as ISO 8601)."""
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {f.name: to_jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)}
-    if isinstance(value, Enum):
-        return value.value
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if isinstance(value, (list, tuple)):
-        return [to_jsonable(v) for v in value]
-    if isinstance(value, dict):
-        return {str(k): to_jsonable(v) for k, v in value.items()}
-    return value
-
-
 _INSERT = text(
     """
     INSERT INTO sites (
@@ -134,15 +110,17 @@ def _row(
     powiat: str,
     profiles: ProfilesConfig,
     stations: station_link.StationRow,
-    rules: Pse100,
+    scoring: ScoringConfig,
 ) -> dict[str, Any]:
     s, sc = item.site, item.score
-    verdicts = profile_verdicts(
+    verdicts = rate_profiles(
         item.features,
-        zoned_profiles(profiles, item.zone),
-        penalty_flags(item.score.exclusions),
-        station_link.distances(stations, rules),
+        sc.exclusions,
+        SiteRules(scoring, zoned_profiles(profiles, item.zone)),
+        station_link.distances(stations, scoring.pse100),
     )
+    columns = score_columns(sc)
+    columns.pop("score_json")  # part of `detail` here
     detail = {"score": to_jsonable(sc), "features": to_jsonable(item.features), "depth": item.depth}
     if item.depth >= 2:
         detail["deepened_at"] = (item.deepened_at or scored_at).isoformat()
@@ -156,22 +134,12 @@ def _row(
         "parcel_ids": list(s.parcel_ids),
         "area_ha": s.area_ha,
         "compactness": s.compactness,
+        **columns,
+        **verdict_columns(verdicts),
         "estimated_mw": sc.estimated_mw if sc.estimated_mw is not None else s.estimated_mw,
-        "score": sc.score,
-        "upside_score": sc.upside_score,
-        "completeness": sc.completeness,
-        "excluded": sc.excluded,
-        "grid_badge": sc.grid_badge.value,
-        "large_campus": sc.large_campus,
-        "split_suggested": sc.split_suggested,
-        "flags": sc.flags_pl,
         "detail": json.dumps(detail, ensure_ascii=False),
         "scored_at": scored_at,
         "wkb": wkb.dumps(s.geom),
-        "profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
-        "verdict_built": verdicts["built"].category.value,
-        "verdict_container": verdicts["container"].category.value,
-        "verdict_pse100": verdicts["pse100"].category.value,
         **stations._asdict(),
         "kind": item.kind,
         "grid60": item.grid60.value.value if item.grid60 else None,
@@ -199,9 +167,9 @@ def write_sites(
         scored = carry_level2(session, list(scored), powiat, load_scoring())
         profiles = profiles or load_profiles()
         stations = station_link.for_geometries(session, [wkb.dumps(item.site.geom) for item in scored])
-        rules = load_scoring().pse100
+        scoring = load_scoring()
         rows = [
-            _row(item, scored_at, powiat, profiles, st, rules)
+            _row(item, scored_at, powiat, profiles, st, scoring)
             for item, st in zip(scored, stations, strict=True)
         ]
     history.record(session, rows, powiat=powiat, scored_at=scored_at)

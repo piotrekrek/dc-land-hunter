@@ -21,7 +21,7 @@ from shapely.geometry.base import BaseGeometry
 from sqlalchemy import text
 
 from dclh_pipeline.db import session_scope
-from dclh_pipeline.scoring.run import to_jsonable
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.scoring.types import Fact, SiteFeatures
 
 PAGE = 2000  # sites per page and transaction

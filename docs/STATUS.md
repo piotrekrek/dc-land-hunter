@@ -1,5 +1,18 @@
 # Status
 
+## Audit fixes 2: one rating path, PSE 100+ and housing (22.12.2026)
+
+- **One rating module** (`scoring/rating.py`): search, deepening, `rescore-all` and `reprofile` pick rules, verdicts and
+  columns in one place. `rescore-all` now redoes the verdicts with the scores, and its dry run lists both. Deepening uses
+  the latest act list and keeps the "outside the search area" exclusion (it dropped both before).
+- **PSE 100+:** the soft score reads the distance to the PSE station, not 110 kV GPZs and DSO headroom; the land minimum
+  near Warsaw is 8,3 ha (100 MW), not 5 ha. The verdict is in `site_history` and `what_changed` (migration 0029).
+- **Housing** costs points once: the hard filter or the 400 m band, not both. The 150 m limit (TAK) is unchanged.
+- **Criteria without a source** no longer raise the upside or lower the completeness.
+- Migration 0029 drops the unused tables `buildings` and `settings` when they are empty.
+- **To do after the deploy:** a dry run of `rescore-all`, then `--write` once the owner agrees. Until then stored sites
+  keep the old scores and a re-searched powiat gets the new ones.
+
 ## Audit fixes 1: queue, fresh grid data, on-demand jobs (22.12.2026)
 
 - **Queue:** unsearched priority powiats go by prospect score, not by the date added, and every third slot among them is

@@ -12,7 +12,7 @@ import math
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
 
-from dclh_pipeline.config import AreaZone, ProfilesConfig, ScoringConfig, Target
+from dclh_pipeline.config import AreaZone, ProfilesConfig, ProfileSpec, ScoringConfig, Target
 
 
 def area_zone(cfg: ScoringConfig, geom: BaseGeometry | None) -> AreaZone | None:
@@ -45,11 +45,21 @@ def zoned_config(cfg: ScoringConfig, zone: AreaZone | None) -> ScoringConfig:
 
 
 def zoned_profiles(profiles: ProfilesConfig, zone: AreaZone | None) -> ProfilesConfig:
-    """`profiles` with each profile minimum above the zone's lowered to it (the container one is lower)."""
+    """`profiles` with each profile minimum above the zone's lowered to it (the container one is lower).
+
+    A minimum that follows from power (`min_mw`, PSE 100+) stays that power at the zone's density: 100 MW at
+    12 MW/ha is 8,3 ha, while the zone's 5 ha would carry only 60 MW.
+    """
     if zone is None:
         return profiles
+
+    def minimum(spec: ProfileSpec) -> float:
+        if spec.min_mw is None:
+            return min(spec.min_area_ha, zone.ha_min)
+        return spec.min_mw / zone.mw_per_ha if zone.mw_per_ha else spec.min_area_ha
+
     specs = {
-        name: spec.model_copy(update={"min_area_ha": min(spec.min_area_ha, zone.ha_min)})
+        name: spec.model_copy(update={"min_area_ha": minimum(spec)})
         for name, spec in profiles.profiles.items()
     }
     return profiles.model_copy(update={"profiles": specs})

@@ -21,6 +21,7 @@ from dclh_pipeline.model.features import ZoningLayer, zoning_fact
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.profiles import features_from_detail
 from dclh_pipeline.scoring.engine import score_site
+from dclh_pipeline.scoring.rating import small_site_config
 from dclh_pipeline.scoring.types import PATH_MPZP_IN_FORCE, Fact, SiteFeatures
 from dclh_pipeline.scoring.zones import zoned_config
 
@@ -92,8 +93,6 @@ def carry_level2(
     them (it is different land) and is deepened again when it qualifies. Only sites without level-2 facts of
     their own are touched: a search that sampled them has fresher answers.
     """
-    from dclh_pipeline.scoring.run import small_site_config  # run.py imports this module
-
     old = {
         r.site_id: r
         for r in session.execute(

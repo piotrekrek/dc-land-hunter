@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dclh_pipeline.config import ProfilesConfig, load_profiles
+from dclh_pipeline.config import ProfilesConfig, load_profiles, load_scoring
 from dclh_pipeline.profiles import (
     Category,
     StationDistances,
@@ -14,6 +14,7 @@ from dclh_pipeline.profiles import (
 )
 from dclh_pipeline.scoring import SiteFeatures, ZoningKind
 from dclh_pipeline.scoring.types import Exclusion
+from dclh_pipeline.scoring.zones import zoned_profiles
 from tests.unit.test_scoring import F, full_features
 
 CFG = load_profiles()
@@ -302,7 +303,7 @@ def test_config_rejects_bad_values() -> None:
 
 def test_verdicts_serialise_into_the_api_model() -> None:
     from dclh_api.schemas import ProfileVerdictOut
-    from dclh_pipeline.scoring.run import to_jsonable
+    from dclh_pipeline.scoring.rating import to_jsonable
 
     stored = to_jsonable(profile_verdicts(full_features(flood_10_or_1_pct=F(99.0)), CFG))
     assert set(stored) == {"built", "container"}
@@ -315,7 +316,7 @@ def test_verdicts_serialise_into_the_api_model() -> None:
 
 def test_features_survive_the_stored_json_round_trip() -> None:
     from dclh_pipeline.profiles import features_from_detail
-    from dclh_pipeline.scoring.run import to_jsonable
+    from dclh_pipeline.scoring.rating import to_jsonable
 
     original = full_features(
         flood_10_or_1_pct=F(5.0), zoning=F(ZoningKind.PLAN_OGOLNY_SG), mining_area_pct=None
@@ -469,3 +470,22 @@ def test_pse100_uses_the_same_area_and_overlap_blockers_as_the_other_profiles() 
     near_two = StationDistances(20, True, 4.0, 12.0)
     assert pse(near_two, area_ha=F(12.0)).category is Category.RED  # under 16,7 ha
     assert pse(near_two, flood_10_or_1_pct=F(99.0)).category is Category.RED
+
+
+def test_pse100_grid_input_is_the_pse_station_not_the_110_kv_gpz() -> None:
+    near, far = StationDistances(20, True, 4.0, 12.0), StationDistances(20, True, 18.0, 19.0)
+    v = pse(near)
+    no_gpz = pse(near, dist_gpz110_km=None, published_gpz_headroom_mw=None)
+    assert no_gpz.score == v.score  # neither 110 kV input counts, so a gap in them is not a gap here
+    assert not {"gpz110", "headroom"} & keys(no_gpz.to_check)
+    assert pse(far).score < v.score
+    assert (
+        pse(far).category is not Category.RED
+    )  # inside the 20 km rule: the soft score alone never rejects it
+
+
+def test_pse100_minimum_near_warsaw_still_carries_100_mw() -> None:
+    zone = load_scoring().area_zones[0]
+    zoned = zoned_profiles(CFG, zone)
+    assert zoned.profiles["pse100"].min_area_ha == pytest.approx(100 / 12)  # not the zone's 5 ha (60 MW)
+    assert zoned.profiles["built"].min_area_ha == 5

@@ -13,7 +13,7 @@ distance ranges must be ordered). 54 tests, including property-based ones.
    park / reserve and active mining area exclude; area, forest, soil I–II, heritage and housing are `penalty`.
    A penalty filter that fires is a red flag: first on the card, in `red_flags` of both profile verdicts, which
    it caps at yellow (never "Warto"), and the parcel check never says "warto". After a mode change run
-   `dclh rescore-all --write`, then `dclh reprofile` (rescore keeps the verdicts; reprofile reads the stored flags).
+   `dclh rescore-all --write` (since 22.12.2026 it redoes the profile verdicts too; no `reprofile` after it).
 2. **Five categories** each score 0–100 internally, then are multiplied by their weight (grid 45, zoning 25,
    land 15, connectivity 5, bonus 10), so the total is on 0–100 and the weights alone decide importance.
 3. **Penalties** are subtracted afterwards (floor 0).
@@ -87,6 +87,9 @@ The brief gives distances and bonus sizes but not how sub-criteria share a categ
 - **Zoning is the one exception**, because the config gives "unknown" its own value: no plan found scores
   30% of the zoning points (still counted as missing for completeness; upside assumes MPZP). The register is
   incomplete until 30.11.2026, so "no plan" means unknown, not bad, and must not rank below a known non-industrial plan.
+- Criteria no source feeds yet (environmental decision, public seller, soil I–II, heritage register) are listed as not
+  checked but, while missing, add no upside and do not lower completeness.
+- Housing takes points once: when the hard filter (`residential_within_m`) fires, `pen_residential` is 0.
 - Missing penalty inputs count as no penalty (their upside is also 0).
 
 ## Grid badge
@@ -170,10 +173,13 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   (the plot is frozen). `in_force`: the gmina has a plan, only the site's zone was not read. Both stay "do
   weryfikacji": an old MPZP may be missing from the register (incomplete until 30.11.2026), so "none" is `estimated`
   and never a blocker. The gmina is taken from the site's first parcel id (six TERYT digits).
-- **Kampus PSE 100+ (beta)** (`pse100`, 19.12.2026, PLAN.md E5; replaces the planned D2 profile). The same blockers,
-  soft score and thresholds as DC budowane, with two differences:
+- **Kampus PSE 100+ (beta)** (`pse100`, 19.12.2026, PLAN.md E5; replaces the planned D2 profile). The same blockers
+  and thresholds as DC budowane, with three differences:
   - **Land minimum from power:** `pse100.min_mw / target.mw_per_ha` (100 MW / 6 MW/ha = 16,7 ha), filled in by
-    `load_profiles`; the Warsaw-zone minimum still lowers it, as for the other profiles.
+    `load_profiles`. Near Warsaw it is the same 100 MW at the zone's 12 MW/ha: 8,3 ha (until 22.12.2026 the zone's 5 ha,
+    which carries only 60 MW).
+  - **Grid input of the soft score:** the distance to the nearest PSE station (weight 35; full to 5 km, zero from 40 km).
+    110 kV GPZs and published DSO headroom weigh nothing here (until 22.12.2026 they carried those 35 points).
   - **Grid rule: two independent PSE stations.** The site has a PSE 220/400 kV station (`substations`, `cls
     NODE_220_400`, `station_class` in `pse100.station_classes`, default `operator_gpz`) within `pse100.max_km` (20 km)
     **and a second, distinct one** within the same distance (owner: "nobody lets you tap a line, you connect to a
@@ -186,7 +192,8 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   - **No published capacity needed:** PSE publishes nothing for loads, so a missing figure does not exclude a station;
     the card lists it as a check, with the 3–4 years to power. OSM line counts are information on the `/stacje` row only.
   - Shown as a third card on the site card, a list filter (`profile=pse100`), the MCP `profile` argument, and as the
-    verdict of the `/stacje` page. Refreshed by `dclh reprofile` (and written by every search), not by `rescore-all`.
+    verdict of the `/stacje` page. Written by every search, `rescore-all` and `reprofile`; changes are in `site_history` since
+    migration 0029.
 - **Planning rent** (`planning_rent`, TAK question 3.13, added 16.12.2026): when the newest MPZP in force over at
   least 1% of the site took effect less than 5 years ago (`mpzp_from`, RU `obowiazujeOd`, `estimated`), "to check" says
   "Możliwa renta planistyczna – plan (MPZP) obowiązuje od dd.mm.rrrr (do 30% wzrostu wartości przez 5 lat, …)". Art. 36

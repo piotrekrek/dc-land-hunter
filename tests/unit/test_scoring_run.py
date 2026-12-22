@@ -20,7 +20,8 @@ from dclh_pipeline.model.features import (
 )
 from dclh_pipeline.model.grid import SubstationClass
 from dclh_pipeline.model.sites import Parcel, cluster_sites
-from dclh_pipeline.scoring.run import score_candidates, to_jsonable
+from dclh_pipeline.scoring.rating import to_jsonable
+from dclh_pipeline.scoring.run import score_candidates
 from dclh_pipeline.scoring.types import ZoningKind
 
 CFG = load_scoring()
