@@ -9,38 +9,18 @@ powiat computes them anyway.
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass
 from typing import Any
 
-from shapely import wkb
 from shapely.geometry.base import BaseGeometry
-from sqlalchemy import text
 
+from dclh_pipeline.backfill import BackfillStats, changed, merge_facts
 from dclh_pipeline.config import load_sources
-from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import NatureDistanceLayer, nature_distance_facts
 from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.sources.gdos import NATURE_DISTANCE_KINDS, GdosConnector, nature_distance_layer
 from dclh_pipeline.sources.prg import PrgConnector
-
-PAGE = 2000  # sites per page and transaction
-
-_UPDATE = text(
-    """
-    UPDATE sites SET detail = jsonb_set(detail, '{features}', (detail -> 'features') || CAST(:facts AS jsonb))
-    WHERE site_id = :site_id
-    """
-)
-
-
-@dataclass
-class BackfillStats:
-    sites: int = 0
-    written: int = 0  # sites whose stored distances differ (the only ones written)
-    missing: int = 0  # distances left missing: no area, or one may lie abroad
 
 
 def load_nature_layer() -> NatureDistanceLayer:
@@ -67,27 +47,14 @@ def backfill_nature(*, dry_run: bool, limit: int | None = None) -> BackfillStats
     run can go in batches with a vacuum between them (a rerun skips the sites already written).
     """
     layer = load_nature_layer()
-    stats, last = BackfillStats(), ""
-    while True:
-        with session_scope() as session:
-            rows = session.execute(
-                text(
-                    "SELECT site_id, detail -> 'features', ST_AsBinary(geom) FROM sites "
-                    "WHERE site_id > :last ORDER BY site_id LIMIT :n"
-                ),
-                {"last": last, "n": PAGE},
-            ).all()
-            updates = []
-            for site_id, features, geom in rows:
-                new = site_nature_json(wkb.loads(bytes(geom)), layer)
-                stats.sites += 1
-                stats.missing += sum(v is None for v in new.values())
-                if any((features or {}).get(k) != v for k, v in new.items()):
-                    stats.written += 1
-                    updates.append({"site_id": site_id, "facts": json.dumps(new, ensure_ascii=False)})
-            if updates and not dry_run:
-                session.execute(_UPDATE, updates)
-        if not rows or (limit is not None and stats.written >= limit):
-            break
-        last = rows[-1][0]
+    missing = 0
+
+    def patch(stored: dict[str, Any], geom: BaseGeometry) -> dict[str, Any]:
+        nonlocal missing
+        new = site_nature_json(geom, layer)
+        missing += sum(v is None for v in new.values())
+        return changed(stored, new)
+
+    stats = merge_facts(patch, dry_run=dry_run, limit=limit)
+    stats.missing = missing  # distances left missing: no area, or one may lie abroad
     return stats

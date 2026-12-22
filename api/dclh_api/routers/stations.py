@@ -28,7 +28,10 @@ class StationSite(BaseModel):
     second_station_id: int | None
     second_station_name: str | None
     second_station_km: float | None
+    second_station_lat: float | None
+    second_station_lon: float | None
     qualifying: bool  # not rejected by the profile (verdict other than red)
+    gmina: str | None  # null when admin_units has no match
     lat: float
     lon: float
 
@@ -68,6 +71,7 @@ class StationRow(BaseModel):
     station_id: int  # OSM id
     name: str | None
     operator: str | None
+    voivodeship: str | None
     voltages_kv: list[int]
     lat: float
     lon: float
@@ -81,6 +85,8 @@ class StationRow(BaseModel):
     verdicts: Verdicts
     two_station_sites: int  # sites of this station with a second independent station in range
     two_station_ha: float
+    promising_sites: int  # green and yellow
+    to_verify_ha: float  # land of the "manual" sites
     qualifying_sites: int
     qualifying_ha: float
     nearest_km: float | None
@@ -126,11 +132,23 @@ def station_sites(
     max_km: MaxKm = None,
     min_mw: MinMw = None,
     profile: stations.Profile = "pse100",
+    group: Annotated[
+        stations.VerdictGroup | None,
+        Query(description="Only these verdicts, best first; without it all sites, nearest first"),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     try:
         return stations.station_sites(
-            session, station_id, max_km=max_km, min_mw=min_mw, profile=profile, limit=limit
+            session,
+            station_id,
+            max_km=max_km,
+            min_mw=min_mw,
+            profile=profile,
+            group=group,
+            limit=limit,
+            offset=offset,
         )
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Baza danych jest niedostępna.") from exc

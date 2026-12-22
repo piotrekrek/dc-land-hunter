@@ -294,7 +294,7 @@ def profile_verdict(
         )
         cap_yellow = True
 
-    # --- zoning: unknown is not bad (the register is incomplete until 30.11.2026), but it decides the answer
+    # --- zoning: unknown is not bad (the register is incomplete), but it decides the answer
     z = f.zoning.value if f.zoning else None
     if z is ZoningKind.MPZP_PRODUCTION:
         positives.append(reason("zoning", "MPZP z funkcją produkcyjną lub usługową", f.zoning))
@@ -496,7 +496,7 @@ def planning_rent_check(f: SiteFeatures, today: date) -> ToCheck | None:
 def _no_plan_text(f: SiteFeatures) -> str:
     """What to check when no plan was found for the site. The gmina's plan ogólny decides how bad that is:
     without one the plot is frozen (no WZ, no new or changed MPZP) until the gmina adopts it. It stays "to
-    check" and never blocks: an old MPZP may be missing from the register (incomplete until 30.11.2026)."""
+    check" and never blocks: an old MPZP may be missing from the register."""
     gmina = f.gmina_plan_ogolny
     if gmina is None:
         where = "MPZP i plan ogólny" if f.in_ouz is not None else "MPZP, plan ogólny i OUZ"

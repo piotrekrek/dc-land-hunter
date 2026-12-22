@@ -318,11 +318,9 @@ class Pse100(_Model):
         "operator_gpz",
     )
     best_sites: int = Field(default=5, ge=1, le=50)  # sites shown per station in the table row
-    ranking: tuple[Literal["two_station_ha", "qualifying_ha", "best_score"], ...] = (
-        "two_station_ha",
-        "qualifying_ha",
-        "best_score",
-    )
+    ranking: tuple[
+        Literal["promising_sites", "to_verify_ha", "two_station_ha", "qualifying_ha", "best_score"], ...
+    ] = ("promising_sites", "to_verify_ha", "best_score")
 
 
 class RcnParams(_Model):

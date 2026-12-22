@@ -466,7 +466,7 @@ def _bdot_finding(geom: BaseGeometry, result: Any) -> str:
 def _zoning_finding(geom: BaseGeometry, result: Any) -> str:
     zones = sum(len(layer.zones) for layer in result)
     if not zones:
-        return "Brak planu w rejestrze (rejestr jest niepełny do 30.11.2026, więc to nie znaczy „źle”)."
+        return "Brak planu w rejestrze (rejestr jest nadal niepełny, więc to nie znaczy „źle”)."
     return f"W rejestrze: {zones} obrys(ów) planów w okolicy."
 
 

@@ -504,17 +504,20 @@ def rescore_telecom_cmd(
 
 @app.command("backfill-airports")
 def backfill_airports_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the facts (default: dry run)")] = False,
     limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
 ) -> None:
     """Fill the nearest passenger airport distance on every stored site (no new search, no score change).
 
-    The airports are `connectivity.airports` in config/scoring.yaml. A rerun skips sites already filled, so a
-    large first run can go in batches (`--limit`) with a vacuum between them.
+    The airports are `connectivity.airports` in config/scoring.yaml. Dry run by default; see `backfill.py`.
     """
-    from dclh_pipeline.rescore import backfill_airports
+    from dclh_pipeline.airport_backfill import backfill_airports
 
-    seen, written = backfill_airports(limit=limit)
-    console.print(f"odległość do lotniska: przejrzano {seen} lokalizacji, zapisano {written}")
+    st = backfill_airports(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+        f"do zapisu: {st.written}"
+    )
 
 
 @app.command("backfill-buildings")
@@ -574,7 +577,7 @@ def backfill_brownfield_cmd(
     limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
 ) -> None:
     """Recompute "Teren przemysłowy z własną stacją 110 kV" on every stored site by today's rule (no new
-    search). Dry run by default; then `rescore-all --write` and `reprofile`. See `brownfield_backfill.py`."""
+    search). Dry run by default; then `rescore-all --write`. See `brownfield_backfill.py`."""
     from dclh_pipeline.brownfield_backfill import backfill_brownfield
 
     st = backfill_brownfield(dry_run=not write, limit=limit)
