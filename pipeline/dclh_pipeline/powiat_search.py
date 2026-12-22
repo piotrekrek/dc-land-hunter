@@ -301,23 +301,33 @@ def pick_powiats(
     """The `limit` powiats attempted longest ago; never-attempted ones first, best `prospect` score
     first (level 0 of the funnel, `powiat_prospects`), then by code (stable). Without scores: by code.
 
-    Priority powiats that have not had a successful search yet go before everything else, in the order given.
-    Once one has a successful search it joins the normal rotation, so it does not hold a slot every night.
+    Priority powiats that have not had a successful search yet go before everything else, best `prospect`
+    score first (ties and no scores: in the order given). Once one has a successful search it joins the normal
+    rotation, so it does not hold a slot every night.
 
     `ru_partial` are powiats whose last search ran out of RU budget: the pages it did get are in the response
     cache, so another search finishes the zoning at little cost. Up to half of the slots (at least one) go to
     them, longest attempted first, so RU coverage grows night by night while the rest of the slots still
     rotate through the other powiats. Without this a powiat waited for its next turn in the rotation, a
-    month or more, and never caught up.
+    month or more, and never caught up. Among unsearched priority powiats every third slot is a catch-up: a
+    night finishes 2-8 of the slots, so behind a long priority list (101 on 22.12.2026) none got a turn.
     """
-    urgent = [t for t in dict.fromkeys(priority) if t in teryts and t not in searched_ok]
+    score = prospect or {}
+    urgent = sorted(
+        (t for t in dict.fromkeys(priority) if t in teryts and t not in searched_ok),
+        key=lambda t: -score.get(t, 0.0),  # sorted() is stable, so ties keep the order given
+    )
     rest = sorted(
         (t for t in set(teryts) if t not in urgent),
-        key=lambda t: (t in last_attempt, last_attempt.get(t, EPOCH), -(prospect or {}).get(t, 0.0), t),
+        key=lambda t: (t in last_attempt, last_attempt.get(t, EPOCH), -score.get(t, 0.0), t),
     )
     catch_up = [t for t in rest if t in ru_partial][: max(1, limit // 2)]
-    rest = catch_up + [t for t in rest if t not in catch_up]
-    return (urgent + rest)[:limit]
+    rest = [t for t in rest if t not in catch_up]
+    head: list[str] = []
+    while urgent and catch_up:
+        head += [*urgent[:2], catch_up.pop(0)]
+        urgent = urgent[2:]
+    return (head + urgent + catch_up + rest)[:limit]
 
 
 _PROSPECTS = text(

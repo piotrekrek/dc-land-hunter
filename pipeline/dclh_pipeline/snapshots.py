@@ -24,6 +24,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import logging
 import shutil
 import tempfile
 from dataclasses import asdict, dataclass, replace
@@ -32,6 +33,8 @@ from pathlib import Path
 from typing import Any
 
 from dclh_pipeline.r2 import get_mirror
+
+log = logging.getLogger(__name__)
 
 _CHUNK = 1024 * 1024
 
@@ -247,6 +250,42 @@ class SnapshotStore:
         if mirror is not None:
             mirror.push(target)
 
+    def discard(self, snapshot: Snapshot) -> None:
+        """Take a snapshot that turned out unusable out of the manifest, so `latest()` is the one before it.
+
+        Its object stays: the same content may belong to an older, good line."""
+        kept = [
+            s
+            for s in self.history(snapshot.source_id)
+            if (s.sha256, s.fetched_at) != (snapshot.sha256, snapshot.fetched_at)
+        ]
+        self._write_manifest(snapshot.source_id, kept)
+
+    def drop_old_objects(self, source_id: str, *, keep: int) -> int:
+        """Delete the objects of all but the `keep` newest contents, on disk and in R2; returns how many.
+
+        For large extracts that are fetched again and again. The files derived from an object (cuts, parsed
+        tables: the same sha256 prefix) go with it. The manifest keeps every line. The newest good snapshot is
+        never deleted. A failed delete is logged and leaves the file for the next call.
+        """
+        history = self.history(source_id)
+        newest = list(dict.fromkeys(s.sha256 for s in reversed(history)))
+        wanted = set(newest[:keep]) | {s.sha256 for s in [s for s in history if s.good][-1:]}
+        mirror = get_mirror()
+        dropped = 0
+        for snap in {s.sha256: s for s in history if s.sha256 not in wanted}.values():
+            files = list(snap.path.parent.glob(f"{snap.sha256}*"))
+            try:
+                if mirror is not None:
+                    mirror.delete(snap.path)
+                for file in files:
+                    file.unlink(missing_ok=True)
+            except Exception as exc:
+                log.warning("could not delete the old %s object %s: %s", source_id, snap.sha256[:12], exc)
+                continue
+            dropped += bool(files)
+        return dropped
+
     def compact_objects(self, source_id: str, suffix: str) -> tuple[int, int, int]:
         """Gzip every plain `<suffix>` object of a source in place; returns (files, bytes before, after).
 
@@ -290,15 +329,19 @@ class SnapshotStore:
         """Record that parse() succeeded on this snapshot, so it can serve as a fallback later."""
         history = self.history(snapshot.source_id)
         updated = replace(snapshot, good=True)
-        lines = [
-            updated.to_json(self.root)
-            if (s.sha256, s.fetched_at) == (snapshot.sha256, snapshot.fetched_at)
-            else s.to_json(self.root)
-            for s in history
-        ]
-        manifest = self._manifest(snapshot.source_id)
+        self._write_manifest(
+            snapshot.source_id,
+            [
+                updated if (s.sha256, s.fetched_at) == (snapshot.sha256, snapshot.fetched_at) else s
+                for s in history
+            ],
+        )
+        return updated
+
+    def _write_manifest(self, source_id: str, snapshots: list[Snapshot]) -> None:
+        manifest = self._manifest(source_id)
         tmp = manifest.with_suffix(".tmp")
+        lines = [s.to_json(self.root) for s in snapshots]
         tmp.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines), encoding="utf-8")
         tmp.replace(manifest)
-        self._push_manifest(snapshot.source_id)
-        return updated
+        self._push_manifest(source_id)

@@ -30,8 +30,8 @@ def test_there_is_a_general_worker_and_a_check_worker() -> None:
 
 def test_the_check_worker_serves_only_checks_and_the_general_worker_never_takes_them() -> None:
     commands = services()
-    assert option(commands["check-worker"], "--kinds") == ["check_parcel"]
-    assert option(commands["worker"], "--exclude-kinds") == ["check_parcel"]
+    assert option(commands["check-worker"], "--kinds") == ["check_parcel", "deepen_site"]
+    assert option(commands["worker"], "--exclude-kinds") == ["check_parcel", "deepen_site"]
     assert option(commands["worker"], "--kinds") == []  # a new kind goes to the general worker by default
 
 

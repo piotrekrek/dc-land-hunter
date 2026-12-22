@@ -270,9 +270,21 @@ def _job_refresh_plan_register(session: Session, payload: dict[str, Any]) -> dic
     return refresh_plan_register()
 
 
+def _job_refresh_sources(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    """Fetch the saved sources again (`{"sources": ["osm_power"]}`); it uses sessions of its own."""
+    from dclh_pipeline.source_refresh import refresh_sources
+
+    return refresh_sources([str(s) for s in payload.get("sources", [])])
+
+
 def _job_deepen(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
     """Level 2 of the search funnel for stored sites (`deepen.py`); it uses sessions of its own."""
     return run_deepen(payload)
+
+
+# The same work for sites a person asked about: its own kind, so the check worker takes it and it does not
+# wait behind the nightly searches (infra/docker-compose.yml).
+DEEPEN_SITE = "deepen_site"
 
 
 HANDLERS: dict[str, JobHandler] = {
@@ -281,8 +293,10 @@ HANDLERS: dict[str, JobHandler] = {
     "search": _job_search,
     "plan_searches": _job_plan_searches,
     "deepen": _job_deepen,
+    DEEPEN_SITE: _job_deepen,
     "import_rcn": _job_import_rcn,
     "refresh_plan_register": _job_refresh_plan_register,
+    "refresh_sources": _job_refresh_sources,
 }
 
 
@@ -310,11 +324,14 @@ def _kind_filter(kinds: Collection[str] | None, exclude: Collection[str]) -> lis
 def claim_next(
     session: Session, kinds: Collection[str] | None = None, exclude: Collection[str] = ()
 ) -> JobRow | None:
-    """Claim the oldest pending job, optionally only of some kinds (a worker that serves one kind)."""
+    """Claim the oldest pending job, optionally only of some kinds (a worker that serves one kind).
+
+    Jobs with a night deadline (`not_after`: the planner's searches and deepening) come after all others, so a
+    search asked for by a person waits for the running job only, not for the rest of the night's list."""
     job = session.scalars(
         select(JobRow)
         .where(JobRow.status == "pending", *_kind_filter(kinds, exclude))
-        .order_by(JobRow.created_at, JobRow.id)
+        .order_by(JobRow.payload["not_after"].as_string().is_not(None), JobRow.created_at, JobRow.id)
         .limit(1)
         .with_for_update(skip_locked=True)
     ).first()

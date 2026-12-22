@@ -210,6 +210,20 @@ def test_priority_powiats_still_go_before_the_ru_catch_up() -> None:
     assert picked == ["p", "c"]
 
 
+def test_a_long_priority_list_goes_by_prospect_and_leaves_every_third_slot_to_the_ru_catch_up() -> None:
+    last = {t: datetime(2026, 12, 1, tzinfo=UTC) for t in ("x", "y")}
+    urgent = ["p1", "p2", "p3", "p4", "p5"]
+    picked = pick_powiats(
+        [*urgent, "x", "y"],
+        last,
+        6,
+        priority=urgent,
+        ru_partial={"x", "y"},
+        prospect={"p4": 30.0, "p2": 5.0},
+    )
+    assert picked == ["p4", "p2", "x", "p1", "p3", "y"]
+
+
 def test_a_search_that_ran_out_of_ru_budget_is_recorded_as_ok_but_ru_incomplete(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

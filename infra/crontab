@@ -16,6 +16,13 @@
 # Priority powiats come from the list saved in the Powiaty tab (table powiat_priority), not from here.
 0 21 * * * dclh enqueue plan_searches --payload '{"limit": 16}'
 
+# The electricity grid (OpenStreetMap, about 2 GB), Sundays at 08:00, before the plan register: fetch, parse, reload
+# the stations and lines. The nightly searches then read the new grid.
+0 8 * * 0 dclh enqueue refresh_sources --payload '{"sources": ["osm_power"]}'
+
+# Protected areas and the DSO lists with an endpoint, on the 2nd of the month at 08:00. Enea and PSE are manual files.
+0 8 2 * * dclh enqueue refresh_sources --payload '{"sources": ["gdos", "tauron", "energa"]}'
+
 # Land prices: on the 1st at 10:00 queue one RCN import per powiat of the AOI (outside the 21:00-07:00 search
 # window). Each import is its own job, so a slow or failing powiat does not hold up the others.
 0 10 1 * * dclh enqueue import_rcn --payload '{"all": true}'
