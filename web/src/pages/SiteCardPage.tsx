@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, MapPinned } from "lucide-react";
+import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 
 import { api, shouldRetry, unwrap } from "@/api/client";
@@ -25,6 +26,7 @@ import { Protokol } from "@/components/site/Protokol";
 import { Ruler } from "@/components/site/Ruler";
 import { ToCheck } from "@/components/site/ToCheck";
 import { Badge } from "@/components/ui/badge";
+import { loadHomeView, rememberOpenedSite } from "@/lib/homeView";
 import { formatDate, formatHa, formatMW, formatNumber, formatPercent } from "@/lib/format";
 import { reasonLabel } from "@/lib/feedback";
 import { level2Active } from "@/lib/level2";
@@ -184,12 +186,18 @@ export function SiteCardPage() {
     // While a "Sprawdź glebę i plan" job runs, look again every few seconds.
     refetchInterval: (query) => (level2Active(query.state.data?.level2) ? 5000 : false),
   });
+  useEffect(() => {
+    if (site.data) rememberOpenedSite(site.data);
+  }, [site.data]);
   const notFound = (site.error as { status?: number } | null)?.status === 404;
 
   return (
     <PageScroll label="Karta lokalizacji">
       <div className="mx-auto max-w-3xl p-4 md:p-6">
-        <Link to="/" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          to={{ pathname: "/", search: loadHomeView()?.search }}
+          state={{ restore: true }}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> Wszystkie lokalizacje
         </Link>
         {site.isPending && <p className="mt-4 text-sm text-muted-foreground" role="status">Wczytuję kartę…</p>}

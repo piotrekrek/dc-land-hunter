@@ -76,6 +76,9 @@ vi.mock("maplibre-gl", () => {
     setFilter(layer: string, filter: unknown) {
       h.filters.push({ layer, filter });
     }
+    getCenter() {
+      return { lng: 18.9, lat: 52.7 };
+    }
     getCanvas() {
       return h.canvas;
     }
@@ -593,9 +596,24 @@ describe("MapView and the list", () => {
     const onViewChange = vi.fn();
     render(<MapView onViewChange={onViewChange} />);
     act(() => emit("load"));
-    expect(onViewChange).toHaveBeenLastCalledWith("20.000,52.100,21.500,52.900");
+    expect(onViewChange).toHaveBeenLastCalledWith("20.000,52.100,21.500,52.900", { lng: 18.9, lat: 52.7, zoom: 5.5 });
     act(() => emit("moveend"));
     expect(onViewChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens where the user left it instead of on the whole area", () => {
+    h.created.length = 0;
+    render(<MapView initialCamera={{ lng: 18.9, lat: 52.7, zoom: 14 }} />);
+    expect(h.created[0]).toMatchObject({ center: [18.9, 52.7], zoom: 14 });
+    expect(h.created[0]).not.toHaveProperty("bounds");
+  });
+
+  it("marks a restored site without flying to it", () => {
+    h.flyTo = vi.fn();
+    h.markers.length = 0;
+    render(<MapView focus={{ siteId: "site-a", lon: 18.95, lat: 52.71, keepCamera: true }} />);
+    expect(h.markers).toHaveLength(1);
+    expect(h.flyTo).not.toHaveBeenCalled();
   });
 
   it("does not report a box while the map is hidden (no size)", () => {

@@ -22,6 +22,7 @@ import {
   clusterZoomTarget,
 } from "./layers";
 import { coverageCollection, type CoverageItem, type CoverageLevel, type CoverageCollection } from "@/lib/coverage";
+import { type Camera } from "@/lib/homeView";
 import { type MapFocus } from "@/lib/sites";
 import { useActiveTheme, type Theme } from "@/lib/theme";
 import { linePopup, placePopup, renderPopup, stationPopup } from "./popup";
@@ -90,6 +91,7 @@ export function MapView({
   onSiteHover,
   onViewChange,
   frame = null,
+  initialCamera = null,
 }: {
   focus?: MapFocus | null;
   /** The site under the pointer in the list: outlined on the map. */
@@ -98,8 +100,10 @@ export function MapView({
   onSiteClick?: (focus: MapFocus) => void;
   /** The pointer moved onto a site polygon (or off all of them: null). */
   onSiteHover?: (hover: MapFocus | null) => void;
-  /** The visible box after every move, as "west,south,east,north". */
-  onViewChange?: (bbox: string) => void;
+  /** The visible box after every move, as "west,south,east,north", and where the camera stands. */
+  onViewChange?: (bbox: string, camera: Camera) => void;
+  /** Where to open the map (the user is coming back to it); a #mapa position in the URL wins. */
+  initialCamera?: Camera | null;
   /** Points to frame (a picked voivodeship's or powiat's results); a new array moves the map again. */
   frame?: { lon: number; lat: number }[] | null;
 }) {
@@ -111,6 +115,7 @@ export function MapView({
   const onViewChangeRef = useRef(onViewChange);
   onViewChangeRef.current = onViewChange;
   const selectedSiteRef = useRef<string | null>(null);
+  const initialCameraRef = useRef(initialCamera);
   const [basemapFailed, setBasemapFailed] = useState(false);
   const [basemapIssue, setBasemapIssue] = useState(false);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -142,12 +147,14 @@ export function MapView({
     if (!container.current) return;
     // `shown` is the theme of the style the map has or is loading; the fallback keeps the theme it was shown in.
     let shown: Theme = themeRef.current;
+    const start = initialCameraRef.current;
     const map = new maplibregl.Map({
       container: container.current,
       style: BASEMAP_STYLES[shown],
       transformRequest: (url) => proxyBasemapRequest(url),
-      bounds: AOI_BOUNDS,
-      fitBoundsOptions: { padding: 24 },
+      ...(start
+        ? { center: [start.lng, start.lat] as [number, number], zoom: start.zoom }
+        : { bounds: AOI_BOUNDS, fitBoundsOptions: { padding: 24 } }),
       hash: "mapa", // map position lives in the URL (#mapa=zoom/lat/lng) so a view can be shared
       attributionControl: { compact: true },
       maxBounds: [
@@ -218,7 +225,9 @@ export function MapView({
     // The list can follow the map ("Szukaj w tym obszarze"): report the box once the map is ready and after each move.
     // A map hidden on a phone has no size, so its box means nothing and is not reported.
     const reportView = () => {
-      if (container.current?.clientWidth) onViewChangeRef.current?.(viewBbox(map));
+      if (!container.current?.clientWidth) return;
+      const { lng, lat } = map.getCenter();
+      onViewChangeRef.current?.(viewBbox(map), { lng, lat, zoom: map.getZoom() });
     };
     map.on("load", reportView);
     map.on("moveend", reportView);
@@ -324,7 +333,7 @@ export function MapView({
     map.resize(); // the map is hidden (0x0) on phones until "Mapa" is selected
     selectedSiteRef.current = focus.siteId;
     setSiteHighlight(map, focus.siteId);
-    map.flyTo({ center: [focus.lon, focus.lat], zoom: focus.zoom ?? FOCUS_ZOOM });
+    if (!focus.keepCamera) map.flyTo({ center: [focus.lon, focus.lat], zoom: focus.zoom ?? FOCUS_ZOOM });
     const marker = new maplibregl.Marker({ color: "#2563eb" }).setLngLat([focus.lon, focus.lat]).addTo(map);
     return () => {
       marker.remove();

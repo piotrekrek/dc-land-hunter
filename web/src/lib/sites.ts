@@ -10,6 +10,8 @@ export interface MapFocus {
   lat: number;
   /** Zoom to fly to; the default frames one site. */
   zoom?: number;
+  /** Only mark the site: the map already shows where the user left it. */
+  keepCamera?: boolean;
 }
 
 export type GridBadge = SiteSummary["grid_badge"];
