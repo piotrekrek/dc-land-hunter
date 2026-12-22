@@ -98,8 +98,21 @@ class SiteSummary(BaseModel):
     ) = None
 
 
+class SiteGroups(BaseModel):
+    """How many sites match the filters in each group; `promising` is green and yellow together."""
+
+    promising: int = 0
+    manual: int = 0
+    red: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.promising + self.manual + self.red
+
+
 class SitesPage(BaseModel):
     total: int
+    groups: SiteGroups  # under the same filters, whichever group is picked
     offset: int
     limit: int
     items: list[SiteSummary]

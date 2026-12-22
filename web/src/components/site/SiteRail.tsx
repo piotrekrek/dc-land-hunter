@@ -2,12 +2,14 @@ import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { RailSite } from "@/components/site/RailSite";
 import { Button } from "@/components/ui/button";
 import { useAreas } from "@/lib/areas";
 import { formatNumber } from "@/lib/format";
 import { loadHomeView } from "@/lib/homeView";
 import { useSites } from "@/lib/siteQuery";
-import { PROFILE_OPTIONS, describeFilters, parseFilters, resultCount, siteTitle, uniqueBySiteId, type SiteFilters, type SiteSummary, type SortKey } from "@/lib/sites";
+import { PROFILE_OPTIONS, SITE_GROUPS, describeFilters, parseFilters, uniqueBySiteId, type SiteFilters, type SiteSummary, type SortKey } from "@/lib/sites";
+import { railRowClass } from "@/lib/railRow";
 import { cn } from "@/lib/utils";
 
 const ORDER: Record<SortKey, string> = {
@@ -18,19 +20,12 @@ const ORDER: Record<SortKey, string> = {
   mw: "od największej mocy",
 };
 
-/** Worth a call in the picked profile, or in either data-centre profile when none is picked. */
-function promising(site: SiteSummary, profile: SiteFilters["profile"]): boolean {
-  const verdicts = site.profile_categories ?? {};
-  return (profile ? [verdicts[profile]] : [verdicts.built, verdicts.container]).some((v) => v === "green" || v === "yellow");
-}
-
 function Row({ site, current, profile, onPick }: { site: SiteSummary; current: boolean; profile: SiteFilters["profile"]; onPick: () => void }) {
   const row = useRef<HTMLLIElement>(null);
   // Keeps the open site in sight; "nearest" does not move a list that already shows it.
   useEffect(() => {
     if (current) row.current?.scrollIntoView({ block: "nearest" });
   }, [current]);
-  const good = promising(site, profile);
   return (
     <li ref={row}>
       <Link
@@ -38,16 +33,9 @@ function Row({ site, current, profile, onPick }: { site: SiteSummary; current: b
         onClick={onPick}
         aria-current={current ? "page" : undefined}
         data-testid="rail-site"
-        className={cn("flex items-center justify-between gap-3 px-5 py-2.5 focus-visible:outline-offset-[-2px]", current ? "bg-surface text-foreground" : "hover:bg-rail-2")}
+        className={railRowClass(current)}
       >
-        <span className="min-w-0">
-          <span className="block truncate font-semibold">{siteTitle(site)}</span>
-          <span className={cn("block truncate text-[13px]", current ? "text-muted-foreground" : "text-rail-muted")}>{site.voivodeship ?? "poza granicami województw"}</span>
-        </span>
-        <span className={cn("text-xl font-semibold tabular-nums", good ? (current ? "text-warn" : "text-rail-count") : current ? "text-muted-foreground" : "text-rail-muted")}>
-          {formatNumber(site.score, 0)}
-          <span className="sr-only"> punktów{good ? ", rokująca" : ""}</span>
-        </span>
+        <RailSite site={site} current={current} profile={profile} />
       </Link>
     </li>
   );
@@ -93,7 +81,7 @@ export function SiteRail({ siteId, site }: { siteId: string; site?: SiteSummary 
         <div className="px-5 pb-3 pt-5">
           <p className="text-2xl font-semibold tracking-tight">Lokalizacje</p>
           <p className="mt-1 text-sm text-rail-muted" data-testid="rail-summary">
-            {total !== undefined && `${resultCount(total)}, `}
+            {total !== undefined && `${formatNumber(total, 0)} ${SITE_GROUPS.find((g) => g.value === filters.group)?.label}, `}
             {summary}
           </p>
           <Link {...toMap} className="mt-2 inline-block text-sm underline underline-offset-2">

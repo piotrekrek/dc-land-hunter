@@ -9,6 +9,7 @@ import { mapsUrl, satelliteUrl } from "@/components/map/popup";
 import { PageScroll } from "@/components/PageScroll";
 import { CardSection } from "@/components/site/CardSection";
 import { ConnectionCostCalculator } from "@/components/site/ConnectionCostCalculator";
+import { Fact } from "@/components/site/Fact";
 import { Level2 } from "@/components/site/Level2";
 import { ParcelIds } from "@/components/site/ParcelIds";
 import { PlanningPath } from "@/components/site/PlanningPath";
@@ -26,7 +27,7 @@ import { ToCheck } from "@/components/site/ToCheck";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { connectionCost } from "@/lib/connectionCost";
-import { formatDate, formatHa, formatMW, formatNumber, formatPercent } from "@/lib/format";
+import { formatDate, formatHa, formatMW, formatNumber, formatPercent, plural } from "@/lib/format";
 import { loadHomeView, rememberOpenedSite } from "@/lib/homeView";
 import { level2Active } from "@/lib/level2";
 import { evidenceLabel } from "@/lib/rtb";
@@ -37,24 +38,8 @@ import { decision, freeLand } from "@/lib/verdict";
 
 const TONE = { bad: "bg-bad-soft", warn: "bg-warn-soft", ok: "bg-ok-soft" } as const;
 
-/** Polish plural: "1 działka", "2 działki", "5 działek". */
-const plural = (n: number, one: string, some: string, many: string) => {
-  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
-  return `${n} ${n === 1 ? one : few ? some : many}`;
-};
 const parcelCount = (n: number) => plural(n, "działka", "działki", "działek");
 const checkCount = (n: number) => plural(n, "sprawa", "sprawy", "spraw");
-
-function Fact({ value, unit, label, warn, testId }: { value: string; unit: string; label: string; warn?: boolean; testId?: string }) {
-  return (
-    <div className="flex flex-col-reverse justify-end" data-testid={testId}>
-      <dt className="text-[13px] leading-snug text-muted-foreground">{label}</dt>
-      <dd className={cn("text-2xl font-semibold tracking-tight tabular-nums", warn && "text-warn")}>
-        {value} <span className="text-sm font-normal tracking-normal">{unit}</span>
-      </dd>
-    </div>
-  );
-}
 
 function Facts({ site }: { site: SiteDetail }) {
   const free = freeLand(site);

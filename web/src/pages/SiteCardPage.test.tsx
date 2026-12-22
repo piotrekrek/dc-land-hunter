@@ -447,7 +447,7 @@ describe("SiteCardPage: the list beside the card", () => {
     expect(screen.getByText("2. na liście")).toBeInTheDocument();
     const listCall = fetchSpy.mock.calls.map(([req]) => new URL((req as Request).url, "http://localhost")).find((u) => u.pathname === "/api/sites")!;
     expect(Object.fromEntries(listCall.searchParams)).toMatchObject({ sort: "area", voivodeship: "30", profile: "built", bbox: "1,2,3,4" });
-    expect(screen.getByTestId("rail-summary")).toHaveTextContent("2 wyniki, profil Budowane, wybrane województwo, w widoku mapy, od największej powierzchni");
+    expect(screen.getByTestId("rail-summary")).toHaveTextContent("2 rokujące, profil Budowane, wybrane województwo, w widoku mapy, od największej powierzchni");
     expect(screen.getByRole("link", { name: "Zmień filtry na mapie" })).toHaveAttribute("href", "/?sort=area&woj=30&profile=built");
   });
 

@@ -1,6 +1,7 @@
 import type { StationRow, StationSite } from "@/api/client";
 import { formatKm } from "@/lib/format";
-import { stationName, type SiteGroup } from "@/lib/stations";
+import type { SiteGroup } from "@/lib/sites";
+import { stationName } from "@/lib/stations";
 
 const SIZE = 520;
 const C = SIZE / 2;

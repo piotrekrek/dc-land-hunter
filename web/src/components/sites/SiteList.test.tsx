@@ -72,26 +72,28 @@ describe("SiteList", () => {
     expect(onAreaResults).not.toHaveBeenCalled();
   });
 
-  it("shows the ranked sites with Polish units and the grid badge", async () => {
+  it("shows the ranked sites: where, how big, how many points", async () => {
     mockFetch({
       "/api/sites": {
         total: 2,
+        groups: { promising: 2, manual: 0, red: 0 },
         offset: 0,
         limit: 50,
-        items: [site({}), site({ site_id: "site-b", score: 42, area_ha: 12.5, estimated_mw: 75, project_mw: 60, spare_ha: 2.5, grid_badge: "Bliskość sieci" })],
+        items: [
+          site({ gmina: "Brwinów", voivodeship: "mazowieckie", profile_categories: { built: "red", container: "yellow" } }),
+          site({ site_id: "site-b", score: 42, area_ha: 12.5 }),
+        ],
       },
     });
     renderWithProviders(<SiteList onSelect={() => {}} />);
     const rows = await screen.findAllByTestId("site-row");
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]!).getByText(/32 ha/)).toBeInTheDocument();
-    expect(within(rows[0]!).getByText("Opublikowana moc")).toBeInTheDocument();
-    expect(within(rows[1]!).getByText(/12,5 ha/)).toBeInTheDocument();
-    expect(within(rows[1]!).getByText(/60 MW/)).toBeInTheDocument();
-    expect(within(rows[0]!).getByLabelText("Wynik 81 na 100")).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent("Brwinów, 32 hamazowieckie81 punktów, rokująca");
+    expect(rows[1]).toHaveTextContent("Lokalizacja, 12,5 hapoza granicami województw42 punktów");
+    expect(rows[1]).not.toHaveTextContent("rokująca");
   });
 
-  it("selects a site on click and links to its page with Więcej informacji", async () => {
+  it("selects a site on click", async () => {
     mockFetch({ "/api/sites": { total: 2, offset: 0, limit: 50, items: [site({}), site({ site_id: "site-b", lon: 20.5, lat: 51.2 })] } });
     const onSelect = vi.fn();
     renderWithProviders(<SiteList selectedId="site-b" onSelect={onSelect} />);
@@ -103,33 +105,13 @@ describe("SiteList", () => {
 
     expect(within(rows[1]!).getByRole("button")).toHaveAttribute("aria-pressed", "true");
     expect(within(rows[0]!).getByRole("button")).toHaveAttribute("aria-pressed", "false");
-    expect(within(rows[0]!).getByRole("link", { name: "Więcej informacji" })).toHaveAttribute("href", "/lokalizacje/site-a");
-  });
-
-  it("links each site to its location in Google Maps without selecting it", async () => {
-    mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({ lon: 20.5, lat: 51.2 })] } });
-    const onSelect = vi.fn();
-    renderWithProviders(<SiteList onSelect={onSelect} />);
-    const link = await screen.findByRole("link", { name: "Mapy Google" });
-    expect(link).toHaveAttribute("href", "https://www.google.com/maps?q=51.200000,20.500000");
-    expect(link).toHaveAttribute("target", "_blank");
-    await userEvent.click(link);
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it("does not select the site when the Więcej informacji link is used", async () => {
-    mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
-    const onSelect = vi.fn();
-    renderWithProviders(<SiteList onSelect={onSelect} />);
-    await userEvent.click(await screen.findByRole("link", { name: "Więcej informacji" }));
-    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it("explains the empty state when the filters hide everything", async () => {
     mockFetch({ "/api/sites": { total: 0, offset: 0, limit: 50, items: [] } });
     renderWithProviders(<SiteList onSelect={() => {}} />);
     expect(await screen.findByText("Brak lokalizacji dla tych filtrów")).toBeInTheDocument();
-    expect(screen.getByText(/Poszerz filtry albo pokaż wykluczone lokalizacje/)).toBeInTheDocument();
+    expect(screen.getByText(/Poszerz filtry albo wybierz inną ocenę/)).toBeInTheDocument();
     expect(screen.queryByText(/Faza/)).not.toBeInTheDocument();
   });
 
@@ -141,18 +123,6 @@ describe("SiteList", () => {
     await userEvent.click(screen.getByRole("button", { name: "Jak czytać moc i wynik" }));
     expect(screen.getAllByText(/szacunek na podstawie powierzchni/)).toHaveLength(1);
     for (const row of rows) expect(within(row).queryByText(/szacunek/)).not.toBeInTheDocument();
-  });
-
-  it("gives the row links a 44px-high tap target without adding to the row height", async () => {
-    mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
-    renderWithProviders(<SiteList onSelect={() => {}} />);
-    const details = await screen.findByRole("link", { name: "Więcej informacji" });
-    const maps = screen.getByRole("link", { name: "Mapy Google" });
-    // text-sm line (20px) + py-3 (12px top and bottom) = 44px; -my-3 cancels the padding in the layout.
-    for (const link of [details, maps]) {
-      expect(link.className).toMatch(/\bpy-3\b/);
-      expect(link.className).toMatch(/(^|\s)-my-3(\s|$)/);
-    }
   });
 
   it("offers more results when the page is not complete, and asks for the next page with its cursor", async () => {
@@ -199,9 +169,9 @@ describe("SiteList", () => {
 
   it("names the active filters and clears them, keeping the profile and the sort order", async () => {
     const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
-    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?minMw=100&minHa=20&profile=built&hideRed=1&sort=area" });
-    expect(await screen.findByText("od 100 MW, powierzchnia od 20 ha, bez odrzuconych")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Filtry/ })).toHaveTextContent("3");
+    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?minMw=100&minHa=20&profile=built&ocena=red&sort=area" });
+    expect(await screen.findByText("od 100 MW, powierzchnia od 20 ha")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Filtry/ })).toHaveTextContent("2");
     await userEvent.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
     expect(screen.getByTestId("filter-summary")).toBeEmptyDOMElement();
     expect(screen.queryByRole("button", { name: "Wyczyść filtry" })).not.toBeInTheDocument();
@@ -210,13 +180,13 @@ describe("SiteList", () => {
     await waitFor(() => {
       const last = new URL((spy.mock.calls.at(-1)![0] as Request).url, "http://localhost").searchParams;
       expect(last.get("profile")).toBe("built");
-      expect(last.has("hide_red")).toBe(false);
+      expect(last.get("group")).toBe("red");
       expect(last.get("min_mw")).toBe("60");
     });
   });
 
   it("opens the filters as a modal sheet on a phone, and gives the focus back when it closes", async () => {
-    mockFetch({ "/api/sites": { total: 3, offset: 0, limit: 50, items: [site({})] } });
+    mockFetch({ "/api/sites": { total: 3, groups: { promising: 3, manual: 0, red: 0 }, offset: 0, limit: 50, items: [site({})] } });
     // jsdom has neither matchMedia nor showModal.
     const showModal = vi.fn(function (this: HTMLDialogElement) {
       this.open = true;
@@ -352,25 +322,7 @@ describe("SiteList", () => {
       },
     });
     renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?excluded=1" });
-    expect(await screen.findByText("Wykluczona")).toBeInTheDocument();
-  });
-
-  it("says where each site is under the headline, and leaves the line out when no place is known", async () => {
-    mockFetch({
-      "/api/sites": {
-        total: 2,
-        offset: 0,
-        limit: 50,
-        items: [
-          site({ gmina: "Brwinów", powiat: "powiat pruszkowski", voivodeship: "mazowieckie" }),
-          site({ site_id: "site-b" }),
-        ],
-      },
-    });
-    renderWithProviders(<SiteList onSelect={() => {}} />);
-    const rows = await screen.findAllByTestId("site-row");
-    expect(within(rows[0]!).getByText("gm. Brwinów, pow. pruszkowski")).toBeInTheDocument();
-    expect(within(rows[1]!).queryByText(/gm\.|pow\./)).not.toBeInTheDocument();
+    expect(await screen.findByText(/wykluczona/)).toBeInTheDocument();
   });
 
   it("filters by powiat: the choice goes to the API and the address, and the list is asked again", async () => {
@@ -408,59 +360,39 @@ describe("SiteList", () => {
     expect(screen.getByRole("option", { name: "powiat będziński" })).toBeInTheDocument();
   });
 
-  it("sends the chosen profile and hide-rejected, and badges each row with that profile's verdict", async () => {
-    const categories = { built: "red", container: "green" } as const;
-    const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({ profile_categories: categories })] } });
-    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?profile=container&hideRed=1" });
-    const badge = await screen.findByTestId("profile-badge");
-    expect(badge).toHaveTextContent("Kontenerowe: Warto");
-    const urls = spy.mock.calls.map(([input]) => new URL((input as Request).url, "http://localhost"));
-    const url = urls.find((u) => u.pathname === "/api/sites")!;
-    expect(url.searchParams.get("profile")).toBe("container");
-    expect(url.searchParams.get("hide_red")).toBe("true");
-  });
-
-  it("switches profiles with the tabs, and Wszystkie drops the profile together with hide-rejected", async () => {
-    const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({ profile_categories: { pse100: "yellow" } })] } });
+  it("counts every verdict group and lists the picked one, promising first", async () => {
+    const spy = mockFetch({ "/api/sites": { total: 418, groups: { promising: 418, manual: 64903, red: 0 }, offset: 0, limit: 50, items: [site({})] } });
     const lastAsked = () => new URL((spy.mock.calls.at(-1)![0] as Request).url, "http://localhost").searchParams;
-    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?profile=built&hideRed=1" });
+    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?profile=container" });
     await screen.findByTestId("site-row");
-    expect(screen.getByRole("button", { name: "Budowane" })).toHaveAttribute("aria-pressed", "true");
+    const first = new URL((spy.mock.calls.find(([input]) => (input as Request).url.includes("/api/sites?"))![0] as Request).url).searchParams;
+    expect(first.get("group")).toBe("promising");
+    expect(first.get("profile")).toBe("container");
+    const tab = (name: RegExp) => within(screen.getByRole("group", { name: "Ocena" })).getByRole("button", { name });
+    expect(tab(/^418\s*rokujące$/)).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(tab(/^64\s903\s*do weryfikacji$/));
+    await waitFor(() => expect(lastAsked().get("group")).toBe("manual"));
+    expect(tab(/do weryfikacji/)).toHaveAttribute("aria-pressed", "true");
+  });
 
+  it("points to a verdict that has sites when the picked one has none", async () => {
+    const spy = mockFetch({ "/api/sites": { total: 0, groups: { promising: 0, manual: 12, red: 3 }, offset: 0, limit: 50, items: [] } });
+    renderWithProviders(<SiteList onSelect={() => {}} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Pokaż: do weryfikacji (12)" }));
+    await waitFor(() => expect(spy.mock.calls.some(([input]) => (input as Request).url.includes("group=manual"))).toBe(true));
+  });
+
+  it("switches profiles with the tabs and keeps the verdict", async () => {
+    const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
+    const lastAsked = () => new URL((spy.mock.calls.at(-1)![0] as Request).url, "http://localhost").searchParams;
+    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?profile=built&ocena=manual" });
+    await screen.findByTestId("site-row");
     await userEvent.click(screen.getByRole("button", { name: "PSE 100+" }));
-    expect(await screen.findByTestId("profile-badge")).toHaveTextContent("PSE 100+: Warunkowo");
-    expect(lastAsked().get("profile")).toBe("pse100");
-    expect(lastAsked().get("hide_red")).toBe("true");
-
+    await waitFor(() => expect(lastAsked().get("profile")).toBe("pse100"));
+    expect(lastAsked().get("group")).toBe("manual");
     await userEvent.click(screen.getByRole("button", { name: "Wszystkie" }));
-    expect(screen.getByRole("button", { name: "Wszystkie" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(lastAsked().has("profile")).toBe(false));
-    expect(lastAsked().has("hide_red")).toBe(false);
-    await openFilters();
-    expect(screen.queryByLabelText(/Ukryj odrzucone/)).not.toBeInTheDocument();
-  });
-
-  it("shows no profile badge without a chosen profile", async () => {
-    mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({ profile_categories: { built: "red", container: "green" } })] } });
-    renderWithProviders(<SiteList onSelect={() => {}} />);
-    await screen.findByTestId("site-row");
-    expect(screen.queryByTestId("profile-badge")).not.toBeInTheDocument();
-  });
-
-  it("keeps the row short: no capacity, weakest-factor or completeness lines (they live on the site card)", async () => {
-    mockFetch({
-      "/api/sites": {
-        total: 1,
-        offset: 0,
-        limit: 50,
-        items: [site({ weakest_label_pl: "Węzeł 220/400 kV PSE w pobliżu", spare_ha: 3, upside_score: 99, completeness: 0.4 })],
-      },
-    });
-    renderWithProviders(<SiteList onSelect={() => {}} />);
-    const row = await screen.findByTestId("site-row");
-    expect(within(row).queryByText(/najsłabsze|pojemność terenu|rezerwa na drugą fazę|Kompletność|po wyjaśnieniu/)).not.toBeInTheDocument();
-    expect(within(row).getByRole("link", { name: "Więcej informacji" })).toBeInTheDocument();
-    expect(within(row).getByRole("link", { name: "Mapy Google" })).toBeInTheDocument();
+    expect(lastAsked().get("group")).toBe("manual");
   });
 
   it("reports the row under the pointer and marks the row the map is hovering", async () => {
@@ -526,11 +458,11 @@ describe("SiteList", () => {
     it("switches the box off with Wyczyść, and counts all sites under the same profile", async () => {
       answer(3, 3400);
       const onChange = vi.fn();
-      renderWithProviders(<SiteList onSelect={() => {}} viewSearch={{ on: true, bbox: BOX, onChange }} />, { route: "/?profile=built&hideRed=1" });
-      await screen.findByText(/W widoku: 3 z 3400/);
+      renderWithProviders(<SiteList onSelect={() => {}} viewSearch={{ on: true, bbox: BOX, onChange }} />, { route: "/?profile=built&ocena=manual" });
+      await screen.findByText(/W widoku: 3 z 3\s?400/);
       const everywhere = asked.find((p) => p.get("limit") === "1")!;
       expect(everywhere.get("profile")).toBe("built");
-      expect(everywhere.get("hide_red")).toBe("true");
+      expect(everywhere.get("group")).toBe("manual");
       await userEvent.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
       expect(onChange).toHaveBeenCalledWith(false);
     });
@@ -538,7 +470,7 @@ describe("SiteList", () => {
     it("asks for the box when on, and says how many of all are in view", async () => {
       answer(3, 3400);
       renderWithProviders(<SiteList onSelect={() => {}} viewSearch={{ on: true, bbox: BOX, onChange: () => {} }} />);
-      expect(await screen.findByText(/W widoku: 3 z 3400/)).toBeInTheDocument();
+      expect(await screen.findByText(/W widoku: 3 z 3\s?400/)).toBeInTheDocument();
       expect(asked.some((p) => p.get("bbox") === BOX)).toBe(true);
     });
 

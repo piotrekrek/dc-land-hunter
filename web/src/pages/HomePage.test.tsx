@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,7 +62,7 @@ describe("HomePage: coming back to the list", () => {
   it("restores the picked site and the map position, without flying or framing the area again", async () => {
     saveHomeView({ search, focus, camera, searchInView: false, mobileView: "map" });
     renderHome(`/${search}`);
-    expect(await screen.findByRole("button", { pressed: true, name: /60\sMW/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { pressed: true, name: /12\sha/ })).toBeInTheDocument();
     expect(map.props.initialCamera).toEqual(camera);
     expect(map.props.focus).toEqual({ ...focus, keepCamera: true });
     expect(map.props.frame).toBeNull();
@@ -71,7 +71,7 @@ describe("HomePage: coming back to the list", () => {
   it("flies to a site the map has not shown yet", async () => {
     saveHomeView({ search, focus, camera, focusIsNew: true });
     renderHome(`/${search}`);
-    await screen.findByRole("button", { pressed: true, name: /60\sMW/ });
+    await screen.findByRole("button", { pressed: true, name: /12\sha/ });
     expect(map.props.focus).toEqual({ ...focus, keepCamera: false });
     expect(map.props.frame).toBeNull();
   });
@@ -124,6 +124,24 @@ describe("HomePage: coming back to the list", () => {
     await userEvent.click(box);
     expect(box).toBeChecked();
     expect(loadHomeView()).toMatchObject({ searchInView: true });
+  });
+
+  it("draws on the map what the list shows", async () => {
+    renderHome("/?profile=pse100&woj=04");
+    const query = () => Object.fromEntries(new URLSearchParams(map.props.siteQuery as string));
+    expect(query()).toMatchObject({ profile: "pse100", group: "promising", voivodeship: "04", min_mw: "60" });
+    await userEvent.click(within(screen.getByRole("group", { name: "Ocena" })).getByRole("button", { name: /odpada/ }));
+    expect(query()).toMatchObject({ profile: "pse100", group: "red" });
+  });
+
+  it("opens the picked site beside the map, and closes it again", async () => {
+    renderHome("/");
+    await userEvent.click(await screen.findByRole("button", { name: /12\sha/ }));
+    expect(screen.getByRole("region", { name: "Wybrana lokalizacja" })).toBeInTheDocument();
+    expect(screen.getByText("1. z 1 na liście")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Zamknij opis lokalizacji" }));
+    expect(screen.queryByRole("region", { name: "Wybrana lokalizacja" })).not.toBeInTheDocument();
+    expect(map.props.focus).toBeNull();
   });
 
   it("opens fresh when the stored value is unreadable", () => {

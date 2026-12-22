@@ -2,14 +2,13 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { api, unwrap, type Pse100Rules } from "@/api/client";
 import { formatKm, formatMW, formatNumber } from "@/lib/format";
+import type { SiteGroup } from "@/lib/sites";
 
 /** Every station with a site in range, best first (the rules come from `pse100` in the scoring config). */
 export function useStations() {
   return useQuery({ queryKey: ["stations"], queryFn: () => unwrap(api.GET("/api/stations")) });
 }
 
-/** "promising" is green and yellow together: the sites to act on. */
-export type SiteGroup = "promising" | "manual" | "red";
 export const SITES_PAGE = 20;
 
 /** The sites of one station with one kind of verdict, best first, a page at a time. */

@@ -6,6 +6,7 @@ import { api, unwrap } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import type { SiteDetail } from "@/lib/sites";
 import { STAGES, type ProjectStage } from "@/lib/stages";
+import { useWatch } from "@/lib/watch";
 
 type Props = Pick<SiteDetail, "site_id" | "watched" | "stage" | "project_note"> & { children?: ReactNode };
 
@@ -14,10 +15,7 @@ export function ProjectActions({ site_id, watched = false, stage = null, project
   const client = useQueryClient();
   const path = { params: { path: { site_id } } };
   const refresh = () => client.invalidateQueries({ queryKey: ["site", site_id] });
-  const watch = useMutation({
-    mutationFn: () => unwrap(watched ? api.DELETE("/api/sites/{site_id}/watch", path) : api.PUT("/api/sites/{site_id}/watch", path)),
-    onSuccess: refresh,
-  });
+  const watch = useWatch(site_id, watched);
   const put = useMutation({
     mutationFn: (body: { stage: ProjectStage; owner_note?: string | null }) =>
       unwrap(api.PUT("/api/sites/{site_id}/project", { ...path, body })),

@@ -141,7 +141,7 @@ describe("StacjePage", () => {
     expect(calls).toEqual(["101?group=promising&limit=20&offset=0"]);
     expect(plain(within(row).getByRole("link", { name: /Ożarów/ }))).toBe("Ożarów Mazowiecki, 12,5 ha");
     expect(within(row).getByRole("link", { name: /Ożarów/ })).toHaveAttribute("href", "/lokalizacje/s-1");
-    expect(within(row).getByRole("link", { name: "Na mapie" })).toHaveAttribute("href", expect.stringMatching(/lat=52\.1&lon=20\.9.*profile=pse100&site=s-1/));
+    expect(within(row).getByRole("link", { name: "Na mapie" })).toHaveAttribute("href", expect.stringMatching(/profile=pse100&lat=52\.1&lon=20\.9&zoom=12&site=s-1/));
     expect(plain(within(row).getByTestId("second-station"))).toBe("2,3 km od stacji, druga stacja Płock 14,2 km");
     const facts = plain(screen.getByTestId("station-facts"));
     expect(facts).toContain("Linie 220/400 kV: 3 (OSM, szacunek)");
