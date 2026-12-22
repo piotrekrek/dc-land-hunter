@@ -24,6 +24,11 @@ ALEMBIC_INI = Path(__file__).parents[1] / "api" / "alembic.ini"
 # (which on the VPS and in a dev `.env` points at real data). The opt-in URL also becomes DATABASE_URL for the
 # code under test; a process env var beats `.env` in pydantic-settings.
 TEST_DB_ENV = "DCLH_TEST_DATABASE_URL"
+
+# GDAL fetches the XSD a GML file names (EGiB: mapy.geoportal.gov.pl) unless a `.gfs` lies beside it. Polish
+# services may hang for a non-Polish IP, so CI hung for 15 minutes (22.12.2026). Tests run offline: GDAL reads
+# the types from the data, as it does locally from the git-ignored `.gfs`. Production still reads the schema.
+os.environ.setdefault("GML_DOWNLOAD_SCHEMA", "NO")
 if os.environ.get(TEST_DB_ENV):
     os.environ["DATABASE_URL"] = os.environ[TEST_DB_ENV]
 
