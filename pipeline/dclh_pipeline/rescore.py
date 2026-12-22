@@ -31,7 +31,7 @@ from sqlalchemy import text
 
 from dclh_pipeline.config import ProfilesConfig, ScoringConfig, load_profiles, load_scoring, load_sources
 from dclh_pipeline.db import session_scope
-from dclh_pipeline.model.features import Layer, airport_facts, telecom_node_km_fact
+from dclh_pipeline.model.features import Layer, telecom_node_km_fact
 from dclh_pipeline.profiles import StationDistances, features_from_detail, penalty_flags, profile_verdicts
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.history import VERDICTS
@@ -49,7 +49,6 @@ from dclh_pipeline.scoring.types import SiteScore
 from dclh_pipeline.scoring.zones import area_zone, zoned_config, zoned_profiles
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
-from dclh_pipeline.sources.airports import airport_layer
 from dclh_pipeline.sources.uke import telecom_node_layer
 
 PAGE = 2000  # sites per page and transaction
@@ -305,60 +304,3 @@ def rescore_all(*, dry_run: bool, limit: int | None = None) -> RescoreStats:
             break
         last = rows[-1].site_id
     return stats
-
-
-# --- Airport backfill: a fact with no points ---------------------------------------------------------------
-#
-# `dist_airport_km` and `airport_name` (owner request 16.12.2026, TAK question 1.26) score nothing, so the
-# stored scores, verdicts and `site_history` stay as they are: only the two facts are merged into
-# `detail.features`. A site whose stored facts already match is skipped, so a rerun writes nothing, and
-# `limit` lets the first run go in batches with a vacuum between them (see `rescore_all`).
-
-_FEATURES_MERGE = text(
-    """
-    UPDATE sites SET
-        detail = jsonb_set(detail, '{features}', COALESCE(detail -> 'features', '{}'::jsonb)
-                                                 || CAST(:facts AS jsonb))
-    WHERE site_id = :site_id
-    """
-)
-
-
-def airport_patch(stored_features: dict[str, Any] | None, geom: BaseGeometry, layer: Layer) -> dict[str, Any]:
-    """The airport facts of one site as stored JSON, or {} when the stored ones are already these."""
-    facts = to_jsonable(airport_facts(geom, layer))
-    stored = stored_features or {}
-    return {} if all(stored.get(k) == v for k, v in facts.items()) else facts
-
-
-def backfill_airports(*, limit: int | None = None) -> tuple[int, int]:
-    """Fill the nearest-airport facts on every stored site. Returns (sites seen, sites written).
-
-    Raises when `connectivity.airports` is empty, so a missing list never wipes stored distances.
-    """
-    layer = airport_layer(load_scoring().connectivity)
-    if layer is None:
-        raise ValueError("connectivity.airports in config/scoring.yaml is empty")
-    seen = written = 0
-    last = ""
-    while True:
-        with session_scope() as session:
-            rows = session.execute(
-                text(
-                    "SELECT site_id, detail -> 'features', ST_AsBinary(geom) "
-                    "FROM sites WHERE site_id > :last ORDER BY site_id LIMIT :n"
-                ),
-                {"last": last, "n": PAGE},
-            ).all()
-            updates = []
-            for site_id, features, geom in rows:
-                facts = airport_patch(features, wkb.loads(bytes(geom)), layer)
-                if facts:
-                    updates.append({"site_id": site_id, "facts": json.dumps(facts, ensure_ascii=False)})
-            if updates:
-                session.execute(_FEATURES_MERGE, updates)
-        seen, written = seen + len(rows), written + len(updates)
-        if not rows or (limit is not None and written >= limit):
-            break
-        last = rows[-1][0]
-    return seen, written

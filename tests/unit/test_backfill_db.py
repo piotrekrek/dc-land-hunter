@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import text
 
-from dclh_pipeline.backfill import backfill_fact
+from dclh_pipeline.backfill import backfill_fact, merge_facts
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.scoring.run import score_candidates, write_sites
@@ -73,3 +73,9 @@ def test_fills_the_fact_keeps_the_score_and_a_rerun_writes_nothing(seeded: None)
 def test_unknown_feature_is_refused() -> None:
     with pytest.raises(ValueError, match="unknown feature"):
         backfill_fact("dist_to_the_moon_km", _rail)
+
+
+def test_one_powiat_only_and_an_empty_patch_writes_nothing(seeded: None) -> None:
+    everything = merge_facts(lambda stored, geom: {}, dry_run=False)
+    assert (everything.sites, everything.written) == (3, 0)
+    assert merge_facts(lambda stored, geom: {"x": 1}, dry_run=False, powiat="0000").sites == 0

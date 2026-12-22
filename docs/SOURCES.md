@@ -170,7 +170,7 @@ file or calling the endpoint, as described here.
   geometry and id only, ULDK does not return it, and EKW is CAPTCHA-protected, so only the manual link remains.
   *Closed military areas (MON):* no dataset on dane.gov.pl; nothing to load. *Heritage register:* see `nid` above.
   *MPZP provisions:* the RU outline carries the title and validity date of the act (`tytul`, `obowiazujeOd`) but no
-  link to the text, and a parcel with no plan in RU has nothing to show. RU is incomplete until 30.11.2026: check
+  link to the text, and a parcel with no plan in RU has nothing to show. RU is still incomplete: check
   parcels listed as "Brak planu miejscowego w rejestrze" again after that date.
 - **`ru` ✓ zoning** (addresses from the RU "Usługi sieciowe" page):
   - `https://rejestr-urbanistyczny.gov.pl/uslugi-sieciowe/app-pog/wfs`: `app-pog:StrefaPlanistyczna` (506,565 plan
@@ -510,8 +510,11 @@ Fallback order for interactive maps (brief): JSON endpoint → Playwright → ma
 
 ## Open questions per source
 
-- **ru**: confirm the `SG` symbol on a real plan ogólny with a strefa gospodarcza (none in the 1421 sample). Re-run
-  after 30.11.2026, when the register is complete.
+- **ru**: confirm the `SG` symbol on a real plan ogólny with a strefa gospodarcza (none in the 1421 sample). The register
+  is **not** complete after the gminas' deadline of 30.11.2026. The last figure found (checked 22.12.2026) is the rural
+  gminas' union estimate of 19.11.2026: about 4,700 of about 65,000 plans in force, 7%
+  ([OnGeo](https://blog.ongeo.pl/rejestr-urbanistyczny-gminy-termin-rejestr-mpzp)). So a missing plan stays "unknown",
+  never "no plan", and KIMPZP stays the main source of old MPZPs. Check again in March 2027.
 - **isok**: the third-cycle flood maps (the samples end 21.12.2025); check `validityperiod_end` on each refresh.
 - **tauron / PGE Dystrybucja**: look for a statutory load-capacity document like Energa's. Enea has none (checked
   19.10.2026). PGE (Łódź, centre) published nothing for loads before.

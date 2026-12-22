@@ -14,7 +14,7 @@ Skills live in `.claude/skills/` and are listed in `skills-lock.json`. Each one 
 | `verification-before-completion` | obra/Superpowers | Run the checks and show the output before claiming success | Before every PR: `ruff`, `mypy`, `pytest`, `pnpm lint/typecheck/test`; before updating STATUS.md demo steps | Pairs with the "fast checks" list in CLAUDE.md |
 | `requesting-code-review` | obra/Superpowers | Review checklist before asking for a merge | Pre-PR self-review for scoring changes (weights in `config/scoring.yaml`), grid-confidence labelling, RODO handling of notes | Does not replace the owner's review |
 | `receiving-code-review` | obra/Superpowers | Check review feedback technically before applying it | PR feedback from the owner or a reviewer, especially on scoring weights where a wrong change silently moves rankings | Use it to verify suggestions, not to agree with all of them |
-| `finishing-a-development-branch` | obra/Superpowers | Chooses how to integrate finished work | End of a feature branch: push and open the PR | Its "merge locally" option conflicts with our rule (owner merges). Overridden in CLAUDE.md |
+| `finishing-a-development-branch` | obra/Superpowers | Chooses how to integrate finished work | End of a feature branch: push and open the PR | Its "merge locally" option conflicts with our rule (merge through the PR). Overridden in CLAUDE.md |
 | `using-git-worktrees` | obra/Superpowers | Isolated worktree for feature work | Work on pipeline and web changes side by side without touching `main` or the VPS checkout (risk R17) | Keep worktrees out of git (`.worktrees/` must be ignored) |
 | `karpathy-guidelines` | multica-ai/andrej-karpathy-skills | State assumptions, minimal code, surgical diffs, goal-driven verification with a step plan | Keeps PRs small and reviewable: no speculative config knobs in the scorer, no drive-by refactors in parsers. Replaces `rigorous-coding` | Does not say to check edge cases explicitly; that line is in CLAUDE.md |
 | `webapp-testing` | anthropics/skills | Playwright-based testing of local web apps | Phase 4 acceptance E2E: login, filter and open a card, check a parcel, move a deal, export, watch → Nowości | Uses Playwright. Preferred over agent-browser for repeatable E2E tests |
@@ -40,10 +40,10 @@ Skills live in `.claude/skills/` and are listed in `skills-lock.json`. Each one 
 ## Rules added to CLAUDE.md in this batch
 
 - Plans go in `docs/PLAN.md`, not `docs/superpowers/plans/`. This overrides `writing-plans`.
-- Never merge a branch locally or into `main`. Open a PR and let the owner merge. This overrides the "merge locally" option in `finishing-a-development-branch`.
+- Never merge a branch locally or into `main`. Merge through the PR; a ready one is merged without asking (CLAUDE.md, "Git workflow"). This overrides the "merge locally" option in `finishing-a-development-branch`.
 
 ## Decisions taken
 
 1. **Duplicate guidance.** Kept `karpathy-guidelines`, removed `rigorous-coding`. Karpathy is more robust and wider: it adds the goal-driven loop, surgical-diff rules and step plans. The one thing rigorous-coding added, asking under what conditions the code works and covering non-happy paths, is now in CLAUDE.md.
 2. **Browser testing.** Playwright via `webapp-testing`. `agent-browser` is removed.
-3. **Attribution.** No model name in commit messages or PR bodies, per the system rule. Commits use no `Co-Authored-By` line naming a model.
+3. **Attribution.** Superseded: commits and PRs carry the attribution lines the session prescribes.

@@ -71,7 +71,7 @@ sources:
     cadence: weekly
     core: true
     licence_expected: "Do ustalenia (dane publiczne, APP)"
-    notes: "Rejestr niekompletny do 30.11.2026 – brak planu oznacza 'nieznane', nie 'złe'."
+    notes: "Rejestr nadal niekompletny (termin gmin minął 30.11.2026) – brak planu oznacza 'nieznane', nie 'złe'."
     probes:
       - {kind: ogc, service: WFS, url: "https://rejestr-urbanistyczny.gov.pl/uslugi-sieciowe/app-pog/wfs"}
       - {kind: ogc, service: WFS, url: "https://rejestr-urbanistyczny.gov.pl/uslugi-sieciowe/app-mpzp/wfs"}

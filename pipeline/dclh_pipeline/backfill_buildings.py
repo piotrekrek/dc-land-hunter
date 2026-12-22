@@ -14,16 +14,16 @@ Rewriting `detail` copies its TOASTed JSON: batch a large run (`limit`) and vacu
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Any
 
-from shapely import wkb
 from shapely.geometry.base import BaseGeometry
 from sqlalchemy import text
 
+from dclh_pipeline.backfill import changed, merge_facts
 from dclh_pipeline.config import load_sources
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.features import GeomIndex, Layer, built_up_facts
@@ -33,19 +33,9 @@ from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore, ensure_local
 from dclh_pipeline.sources.bdot10k import Bdot10kConnector
 
-PAGE = 2000
 _POWIAT_ZIP = re.compile(r"/(\d{4})_GML\.zip$")
 
 log = logging.getLogger(__name__)
-
-_MERGE = text(
-    """
-    UPDATE sites SET
-        detail = jsonb_set(detail, '{features}', COALESCE(detail -> 'features', '{}'::jsonb)
-                                                 || CAST(:facts AS jsonb))
-    WHERE site_id = :site_id
-    """
-)
 
 
 def powiat_snapshots(store: SnapshotStore) -> dict[str, Snapshot]:
@@ -73,9 +63,7 @@ def buildings_patch(
     stored_features: dict[str, Any] | None, geom: BaseGeometry, layer: Layer
 ) -> dict[str, Any]:
     """The building facts of one site as stored JSON, or {} when the stored ones are already these."""
-    facts = to_jsonable(built_up_facts(geom, layer))
-    stored = stored_features or {}
-    return {} if all(stored.get(k) == v for k, v in facts.items()) else facts
+    return changed(stored_features or {}, to_jsonable(built_up_facts(geom, layer)))
 
 
 @dataclass
@@ -117,33 +105,10 @@ def backfill_buildings(*, dry_run: bool, limit: int | None = None) -> BackfillSt
             confidence=Confidence.VERIFIED,
         )
         stats.powiats += 1
-        stats.written += _backfill_powiat(teryt, layer, stats, dry_run=dry_run)
+        done = merge_facts(partial(buildings_patch, layer=layer), dry_run=dry_run, powiat=teryt)
+        stats.seen += done.sites
+        stats.written += done.written
         log.info("BDOT10k buildings: powiat %s done (%d sites written so far)", teryt, stats.written)
         if limit is not None and stats.written >= limit:
             break
     return stats
-
-
-def _backfill_powiat(teryt: str, layer: Layer, stats: BackfillStats, *, dry_run: bool) -> int:
-    written, last = 0, ""
-    while True:
-        with session_scope() as session:
-            rows = session.execute(
-                text(
-                    "SELECT site_id, detail -> 'features', ST_AsBinary(geom) FROM sites "
-                    "WHERE left(parcel_ids[1], 4) = :teryt AND site_id > :last ORDER BY site_id LIMIT :n"
-                ),
-                {"teryt": teryt, "last": last, "n": PAGE},
-            ).all()
-            updates = []
-            for site_id, features, geom in rows:
-                facts = buildings_patch(features, wkb.loads(bytes(geom)), layer)
-                if facts:
-                    updates.append({"site_id": site_id, "facts": json.dumps(facts, ensure_ascii=False)})
-            if updates and not dry_run:
-                session.execute(_MERGE, updates)
-        stats.seen += len(rows)
-        written += len(updates)
-        if not rows:
-            return written
-        last = rows[-1][0]

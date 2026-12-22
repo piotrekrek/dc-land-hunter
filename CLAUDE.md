@@ -1,7 +1,7 @@
 # CLAUDE.md: DC Land Hunter
 
 Working context for Claude Code. The full specification is in `PROJECT_BRIEF.md`; sections 0–3 are copied below.
-The phase plan is in `docs/PLAN.md` and the current state is in `docs/STATUS.md`.
+The phase plan is in `docs/PLAN.md` and the current state is in `docs/STATUS.md` (older entries: `*_ARCHIVE.md`).
 
 ## Repo conventions
 
@@ -42,6 +42,21 @@ The phase plan is in `docs/PLAN.md` and the current state is in `docs/STATUS.md`
 - Deploy outside the nightly search window (21:00–07:00 Warsaw) and only when no job is running. A deploy that restarts
   the database or runs migrations gets a backup first (`scripts/backup_db.sh`). A PR that only changes tests or docs needs no deploy.
 - The Compose settings file is `infra/.env` (the one `infra/docker-compose.yml` reads). It lives only on the VPS, not in git. Never overwrite it. Local dev without Docker uses a root `.env` (copied from `.env.example`), which the VPS does not have.
+
+## What changed since the brief
+
+Sections 0-3 below are the brief as written in October 2026. Where they differ from this list, this list wins
+(details and dates in `docs/SCORING.md`):
+
+- **Minimum land:** 10 ha, but 5 ha within 50 km of central Warsaw (12 MW/ha there). PSE 100+ needs 100 MW of land: 16,7 ha,
+  8,3 ha near Warsaw. Small plots (0,5-2 ha) are kept when the grid next to them is strong.
+- **Power:** the headline is the project (60 MW) capped by the land. `large_campus_mw` is 100, not 150.
+- **Only flood, Natura 2000 / park / reserve and mining area exclude.** Forest, soil, housing, area and heritage are red
+  flags: they cost points and cap the verdicts at yellow.
+- **Three investor profiles** give the verdicts: DC budowane, DC kontenerowe, Kampus PSE 100+ (beta).
+- **MCP connector, Stacje PSE, RTB annex and site feedback** exist and are not in the brief. Phase 5 (Nowości, e-mail,
+  KOWR) is not built.
+- **After a scoring change:** `dclh rescore-all` (dry run), then `--write` with the owner's yes. It redoes the verdicts too.
 
 ## 0. How to work on this project
 
@@ -131,7 +146,7 @@ Out of scope by design: dense urban sites under 10 ha (for example Warsaw coloca
   - Best: MPZP with production/service designations (P, PU, P/U, U/P, also E or technical infrastructure).
   - Next: a plan ogólny "strefa gospodarcza" (SG).
   - WZ decisions are a weak route for new sites: infill only and 5-year validity.
-  - The Rejestr Urbanistyczny is incomplete until 30 Nov 2026, so a missing plan means **unknown**, not **bad**.
+  - The Rejestr Urbanistyczny is incomplete (also after its deadline of 30 Nov 2026), so a missing plan means **unknown**, not **bad**.
 - **Heat reuse:** EU EED Art. 26 requires data centres above 1 MW to reuse waste heat unless shown infeasible. A district heating network nearby is a plus.
 - **"Powered brownfields"** are gold. These are closed or underused large industrial sites (steel, chemicals, paper, cement, glass, former power plants and mines) that already have their own 110 kV substation, so an existing connection may be reusable. Detect them explicitly.
 - **Investment value drivers:** grid conditions > zoning > size and shape > few owners > access and fibre > environmental decision. **Deal killers:** flood zone, Natura 2000, forest, top soil classes, mining area, housing too close, too many owners.
