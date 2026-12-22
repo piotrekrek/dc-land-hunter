@@ -1,24 +1,53 @@
 import { List, Map as MapIcon } from "lucide-react";
-import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigationType, useSearchParams } from "react-router";
 
 import { MapView } from "@/components/map/MapView";
 import { SiteList } from "@/components/sites/SiteList";
 import { Button } from "@/components/ui/button";
+import { loadHomeView, saveHomeView, type Camera, type HomeView } from "@/lib/homeView";
 import { focusFromParams, type MapFocus } from "@/lib/sites";
 import { cn } from "@/lib/utils";
+
+/**
+ * The view to come back to, or null for a fresh start: only for the same filters, and never over a newly followed
+ * link that names a point on the map.
+ */
+function useRestoredView(): HomeView | null {
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [restored] = useState(() => {
+    const saved = loadHomeView();
+    if (!saved || saved.search !== location.search) return null;
+    const newLink = navigationType === "PUSH" && !(location.state as { restore?: boolean } | null)?.restore;
+    return newLink && focusFromParams(new URLSearchParams(location.search)) ? null : saved;
+  });
+  return restored;
+}
 
 /** "Mapa i lista": ranked list on the left, map on the right; a list/map toggle on phones. */
 export function HomePage() {
   // A link from "Stacje PSE" opens the map on a point: ?lat=..&lon=..&zoom=..&site=..
   const [params] = useSearchParams();
-  const [focus, setFocus] = useState<MapFocus | null>(() => focusFromParams(params));
-  const [mobileView, setMobileView] = useState<"list" | "map">(focus ? "map" : "list");
+  const { search } = useLocation();
+  const restored = useRestoredView();
+  const [focus, setFocus] = useState<MapFocus | null>(() => {
+    if (!restored) return focusFromParams(params);
+    return restored.focus && { ...restored.focus, keepCamera: restored.camera !== null && !restored.focusIsNew };
+  });
+  const [mobileView, setMobileView] = useState<"list" | "map">(restored?.mobileView ?? (focus ? "map" : "list"));
   // The pointer is on a list row or on a site on the map; both sides outline that site.
   const [hover, setHover] = useState<MapFocus | null>(null);
-  const [searchInView, setSearchInView] = useState(false);
+  const [searchInView, setSearchInView] = useState(restored?.searchInView ?? false);
   const [bbox, setBbox] = useState<string | null>(null);
   const [frame, setFrame] = useState<{ lon: number; lat: number }[] | null>(null);
+
+  useEffect(() => saveHomeView({ search, searchInView, mobileView }), [search, searchInView, mobileView]);
+  useEffect(() => saveHomeView({ focus, focusIsNew: focus !== null && !focus.keepCamera }), [focus]);
+  const viewChanged = useCallback((next: string, camera: Camera) => {
+    setBbox(next);
+    saveHomeView({ camera, focusIsNew: false });
+  }, []);
 
   // Picking a site flies the map to it; on a phone the map is a separate view, so switch to it.
   const select = (site: { site_id: string; lon: number; lat: number }) => {
@@ -53,11 +82,12 @@ export function HomePage() {
           onSelect={select}
           onHover={(site) => setHover(site && { siteId: site.site_id, lon: site.lon, lat: site.lat })}
           onAreaResults={setFrame}
+          areaAlreadyFramed={restored !== null && (restored.camera !== null || restored.focus !== null)}
         />
       </section>
 
       <section aria-label="Mapa" className={cn("min-h-0 flex-1 lg:block", mobileView === "map" ? "block" : "hidden")}>
-        <MapView focus={focus} hover={hover} onSiteClick={setFocus} onSiteHover={setHover} onViewChange={setBbox} frame={frame} />
+        <MapView focus={focus} hover={hover} onSiteClick={setFocus} onSiteHover={setHover} onViewChange={viewChanged} frame={frame} initialCamera={restored?.camera} />
       </section>
     </div>
   );

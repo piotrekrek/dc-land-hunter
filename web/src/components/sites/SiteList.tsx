@@ -133,6 +133,7 @@ export function SiteList({
   onSelect,
   onHover = () => {},
   onAreaResults,
+  areaAlreadyFramed = false,
 }: {
   selectedId?: string | null;
   /** The site under the pointer on the map. */
@@ -143,6 +144,8 @@ export function SiteList({
   onHover?: (site: SiteSummary | null) => void;
   /** A voivodeship or powiat was picked: the first page's points, once per pick, so the map can frame them. */
   onAreaResults?: (points: { lon: number; lat: number }[]) => void;
+  /** Coming back to the list: the map is where the user left it, so the area in the URL is not framed again. */
+  areaAlreadyFramed?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const [noteOpen, setNoteOpen] = useState(false);
@@ -218,7 +221,7 @@ export function SiteList({
   // Frame the map on the picked area once its first page arrives. Not while "Szukaj w tym obszarze" is on: the
   // map's box is then the filter, and moving it would refetch the list in a loop.
   const areaKey = filters.powiat || filters.voivodeship;
-  const framedFor = useRef("");
+  const framedFor = useRef(areaAlreadyFramed ? areaKey : "");
   const firstPage = sites.data?.pages[0];
   useEffect(() => {
     if (!areaKey) framedFor.current = "";
