@@ -189,7 +189,8 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
         # Only an operator's station is a connection point at full weight; a station of unknown class earns
         # `unknown_station_weight` of it; generator/customer stations earn nothing (see `other_station` below).
         op, unk = f.dist_gpz110_operator_km, f.dist_gpz110_unknown_km
-        if op is None and unk is None:
+        classed = op is not None or unk is not None
+        if not classed:
             op = gpz  # features without station classes (stored before they existed): all count in full
         op_s = ramp_down(op.value, g.gpz110_km_full, g.gpz110_km_zero) if op else 0.0
         unk_s = (
@@ -209,7 +210,9 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
             )
         ramp = f"pełne do {_n(g.gpz110_km_full)} km, zero od {_n(g.gpz110_km_zero)} km"
         if op:
-            parts.append(f"GPZ operatora 110 kV: {_n(op.value)} km ({ramp})")
+            # Without a class nobody knows whose station it is, so the text must not call it the operator's.
+            name = "GPZ operatora 110 kV" if classed else "stacja 110 kV/SN (właściciel nieustalony)"
+            parts.append(f"{name}: {_n(op.value)} km ({ramp})")
         if unk:
             parts.append(
                 f"stacja 110 kV/SN o nieustalonym właścicielu: {_n(unk.value)} km "

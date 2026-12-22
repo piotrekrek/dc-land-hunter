@@ -51,7 +51,7 @@ export function HomePage() {
   useEffect(() => saveHomeView({ focus, focusIsNew: focus !== null && !focus.keepCamera }), [focus]);
   const viewChanged = useCallback((next: string, camera: Camera) => {
     setBbox(next);
-    saveHomeView({ camera, focusIsNew: false });
+    saveHomeView({ camera, bbox: next, focusIsNew: false });
   }, []);
 
   // Picking a site flies the map to it; on a phone the map is a separate view, so switch to it.

@@ -1,6 +1,7 @@
 /**
- * What "Mapa i lista" looked like when the user left it, so that coming back (the card's "Wszystkie lokalizacje" or the
- * browser's back button) does not lose the filters, the picked site or the map position. Kept per browser tab.
+ * What "Mapa i lista" looked like when the user left it, so that coming back (a link on the site card or the
+ * browser's back button) does not lose the filters, the picked site or the map position, and so that the list beside
+ * the card shows the same sites in the same order. Kept per browser tab.
  */
 import type { MapFocus } from "@/lib/sites";
 
@@ -18,11 +19,13 @@ export interface HomeView {
   /** The map has not arrived at `focus` yet (or has never shown it): fly there on return instead of staying put. */
   focusIsNew: boolean;
   searchInView: boolean;
+  /** The map's visible box when it was left: with `searchInView` it is one of the list's filters. */
+  bbox: string | null;
   mobileView: "list" | "map";
 }
 
 const KEY = "dclh.homeView";
-const EMPTY: HomeView = { search: "", focus: null, camera: null, focusIsNew: false, searchInView: false, mobileView: "list" };
+const EMPTY: HomeView = { search: "", focus: null, camera: null, focusIsNew: false, searchInView: false, bbox: null, mobileView: "list" };
 
 export function loadHomeView(): HomeView | null {
   try {

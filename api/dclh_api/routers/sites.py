@@ -27,6 +27,7 @@ from dclh_api.schemas import (
     FeedbackOut,
     GridBadgeLabel,
     Level2Out,
+    NearbyGridOut,
     PowerEvidenceBody,
     PowerEvidenceOut,
     ProjectBody,
@@ -352,6 +353,7 @@ def get_site(
         )
         detail.power_evidence = load_power_evidence(session, site_id)
         detail.level2 = _with_job(detail.level2, session, site_id)
+        detail.nearby_grid = NearbyGridOut(**session.execute(_NEARBY_GRID, {"s": site_id}).mappings().one())
         detail.feedback_open, detail.feedback_top_reason = open_summary(session, site_id)  # type: ignore[assignment]
     except SQLAlchemyError as exc:
         raise _unavailable() from exc
@@ -613,6 +615,25 @@ def _level2(detail: Mapping[str, Any]) -> Level2Out:
     depth, deepened_at = depth_of(dict(detail))
     return Level2Out(depth=2 if depth >= 2 else 1, deepened_at=deepened_at)
 
+
+_NEARBY_GRID = text(
+    """
+    SELECT node_km AS pse_km, node2_km AS pse_second_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'operator_gpz'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS operator_gpz_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'unknown'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS unknown_station_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'customer'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS customer_station_km,
+           (SELECT ST_Distance(b.geom, s.geom) / 1000.0 FROM substations b
+            WHERE b.cls = 'GPZ_110_SN' AND b.station_class = 'generator'
+            ORDER BY b.geom <-> s.geom LIMIT 1) AS generator_station_km
+    FROM sites s WHERE site_id = :s
+    """
+)
 
 _DEEPEN_JOB = text(
     """

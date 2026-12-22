@@ -17,6 +17,21 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Site card with the site list beside it (22.12.2026)
+
+- **Layout** (owner's choice of three): the dark list on the left holds the sites of "Mapa i lista" with its filters, order
+  and "Szukaj w tym obszarze" box; a site opened from a link is pinned on top. The card has two columns from 1280 px and,
+  on a phone, the list behind "Zmień lokalizację" and the actions pinned at the bottom.
+- **Top of the card:** one box with what decides (`web/src/lib/verdict.ts`), e.g. the power that fits without taking
+  buildings down, then the profiles as a table. The aerial photo is on from the start.
+- **Merged:** "Do sprawdzenia" joins the score's gaps with the profiles' checks, by whom to ask. "Okolica" shows every
+  distance on one scale and replaces four boxes. The seven risk rows are one line. Sources show names, not ids.
+- **Operator GPZ:** `nearby_grid` on the site API measures to the current station table. Sites searched before stations had
+  classes store the nearest station, also a customer's, as "GPZ operatora": the card says so, and the scoring text no
+  longer names an owner it does not know. Stored texts change at the next search or `rescore-all`; points do not change.
+- **Known issue, not fixed:** the count of independent 110 kV lines looks too high near large stations (65 within 3 km of
+  an Włocławek site). Any count from 2 up scores the same.
+
 ## Audit fixes 3: one backfill loop, shorter docs (22.12.2026)
 
 - **Backfills:** nature, brownfield, buildings, airports, rail and private operators share one loop (`backfill.merge_facts`).

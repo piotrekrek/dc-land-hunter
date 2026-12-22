@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ProfileVerdict } from "@/api/client";
 import type { components } from "@/api/schema";
+import { saveHomeView } from "@/lib/homeView";
 import { mockFetch, renderWithProviders } from "@/test/render";
 
 import { SiteCardPage } from "./SiteCardPage";
@@ -85,24 +87,37 @@ const detail: SiteDetail = {
   power_evidence: { level: "rumour", recorded: false },
   level2: { depth: 2, deepened_at: "2026-12-21T09:00:00+00:00" },
   feedback_open: 0,
+  nearby_grid: {},
 };
 
+const verdict = (profile: "built" | "container" | "pse100", patch: Partial<ProfileVerdict> = {}): ProfileVerdict => ({
+  profile,
+  category: "green",
+  score: 81,
+  blockers: [],
+  to_check: [],
+  positives: [],
+  red_flags: [],
+  ...patch,
+});
+const fact = (value: number | string) => ({ value, source_id: "osm_power", as_of: null, confidence: "estimated" as const });
+
+beforeEach(() => sessionStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
 describe("SiteCardPage", () => {
-  it("shows the estimated IT power apart from the project power", async () => {
+  it("shows the project power with the estimated IT power apart from it", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");
-    const it_ = await screen.findByTestId("it-mw");
-    expect(it_).toHaveTextContent("Szacowana moc IT: 48 MW (PUE 1,25)");
-    expect(within(it_).getByText("Szacunek")).toBeInTheDocument();
-    expect(screen.getByTestId("project-mw")).toHaveTextContent(/^60\sMW$/);
+    const power = await screen.findByTestId("project-mw");
+    expect(power).toHaveTextContent(/^cel projektu, 48\sMW mocy IT przy PUE 1,25 \(szacunek\)60 MW$/);
   });
 
-  it("warns with the most frequent open reason, and offers Zgłoś błąd", async () => {
-    mockFetch({ "/api/sites/site-a": { ...detail, feedback_open: 2, feedback_top_reason: "built_up" } });
+  it("shows the reports under the title, and offers Zgłoś błąd", async () => {
+    const report = { id: 5, site_id: "site-a", reason: "built_up", comment: "hale", snapshot: {}, status: "new", created_at: "2026-12-22T08:00:00+00:00", can_delete: false };
+    mockFetch({ "/api/sites/site-a": { ...detail, feedback_open: 1, feedback_top_reason: "built_up" }, "/api/sites/site-a/feedback": [report] });
     renderCard("/lokalizacje/site-a");
-    expect(await screen.findByText("Zgłoszono: teren zabudowany")).toBeInTheDocument();
+    expect(await screen.findByTestId("site-feedback")).toHaveTextContent("Teren zabudowany: hale");
     expect(screen.getByRole("button", { name: "Zgłoś błąd" })).toBeInTheDocument();
   });
 
@@ -132,53 +147,52 @@ describe("SiteCardPage", () => {
     expect(screen.queryByRole("button", { name: "Sprawdź glebę i plan" })).not.toBeInTheDocument();
   });
 
-  it("shows no warning badge when nothing is reported", async () => {
-    mockFetch({ "/api/sites/site-a": detail });
+  it("shows no report box when nothing is reported", async () => {
+    mockFetch({ "/api/sites/site-a": detail, "/api/sites/site-a/feedback": [] });
     renderCard("/lokalizacje/site-a");
     await screen.findByTestId("project-mw");
-    expect(screen.queryByText(/Zgłoszono:/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("site-feedback")).not.toBeInTheDocument();
   });
 
-  it("names the weakest factor when there is one", async () => {
-    mockFetch({ "/api/sites/site-a": { ...detail, weakest_label_pl: "Węzeł 220/400 kV PSE w pobliżu" } });
-    renderCard("/lokalizacje/site-a");
-    expect(await screen.findByTestId("weakest")).toHaveTextContent("najsłabsze: Węzeł 220/400 kV PSE w pobliżu");
-  });
-
-  it("shows the score, the Polish labels and the breakdown with provenance", async () => {
+  it("shows the score per category, and every criterion with its source behind a tap", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");
-    expect(await screen.findByRole("heading", { name: /Lokalizacja: 32.ha/ })).toBeInTheDocument();
-    expect(screen.getByTestId("project-mw")).toHaveTextContent("60 MW");
-    expect(screen.getByTestId("spare-ha")).toHaveTextContent("rezerwa na drugą fazę: 22 ha");
-    expect(screen.getByText(/Pojemność terenu 192 MW/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /^Brwinów, 32.ha$/ })).toBeInTheDocument();
+    expect(screen.getByTestId("score")).toHaveTextContent("punktów, do 84 po uzupełnieniu danych81 / 100");
     expect(screen.getByText("Duży kampus: wymaga węzła 220/400 kV")).toBeInTheDocument();
-    // The ruler replaces the round badge: the score, the potential and the thresholds are in one figure.
-    expect(screen.getByRole("img", { name: "Linijka wyniku: 81, potencjał 84, progi 40 i 70" })).toBeInTheDocument();
+    expect(screen.getByTestId("spare-ha")).toHaveTextContent(/Ponad cel 60.MW zostaje 22.ha własnego terenu/);
     expect(screen.queryByTestId("gates-group")).not.toBeInTheDocument();
+    expect(screen.getByTestId("score-summary")).toHaveTextContent("Sieć energetyczna40 z 45 pkt");
 
     const groups = screen.getAllByTestId("breakdown-group");
     expect(within(groups[0]!).getByRole("heading", { name: "Sieć energetyczna" })).toBeInTheDocument();
     expect(within(groups[0]!).getByText("+27 / 27")).toBeInTheDocument();
-    expect(within(groups[0]!).getByText(/źródło: osm_power/)).toBeInTheDocument();
+    expect(within(groups[0]!).getByText(/źródło: OpenStreetMap/)).toBeInTheDocument();
     expect(within(groups[1]!).getByText("Brak danych")).toBeInTheDocument();
   });
 
-  it("shows both profile cards when the site has profiles, and none when it has not", async () => {
+  it("leads with what decides about the site: buildings on a plant's land and the power that fits without demolition", async () => {
+    const check = { key: "built_up", text_pl: "sprawdź, czy zakład działa", blocking: true };
     const profiles = {
-      built: { profile: "built", category: "yellow", score: 66, blockers: [], to_check: [], positives: [], red_flags: [] },
-      container: { profile: "container", category: "green", score: 81, blockers: [], to_check: [], positives: [], red_flags: [] },
+      built: verdict("built", { category: "manual", to_check: [check] }),
+      container: verdict("container", { category: "manual", to_check: [check] }),
+      pse100: verdict("pse100", { category: "red", blockers: [{ key: "area", text_pl: "za mała powierzchnia", source_id: null, as_of: null }] }),
     };
-    mockFetch({ "/api/sites/site-a": { ...detail, profiles } });
+    mockFetch({ "/api/sites/site-a": { ...detail, profiles, features: { built_up_pct: fact(15.2), built_free_ha: fact(2.4) } } });
     renderCard("/lokalizacje/site-a");
-    expect(await screen.findByTestId("profile-built")).toHaveTextContent("Warunkowo");
-    expect(screen.getByTestId("profile-container")).toHaveTextContent("Warto");
+    const box = await screen.findByTestId("decision");
+    expect(box).toHaveTextContent("Najpierw sprawdź, czy zakład na działce działa");
+    expect(box).toHaveTextContent(/Budynki zajmują 15% terenu, a największa wolna część ma 2,4.ha\. Bez rozbiórki to ok\. 14.MW zamiast 60.MW\./);
+    expect(screen.getByTestId("free-ha")).toHaveTextContent("2,4 ha");
+    expect(screen.getByTestId("profile-built")).toHaveTextContent("Do weryfikacji");
+    expect(screen.getByTestId("profile-pse100")).toHaveTextContent("Odpada");
+    expect(within(screen.getByTestId("to-check")).getByText("Zabudowa na działce")).toBeInTheDocument();
   });
 
   it("shows no profile cards for a site stored before profiles existed", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");
-    await screen.findByRole("heading", { name: /Lokalizacja: 32.ha/ });
+    await screen.findByRole("heading", { level: 1, name: /32.ha/ });
     expect(screen.queryByTestId("profiles")).not.toBeInTheDocument();
   });
 
@@ -215,7 +229,7 @@ describe("SiteCardPage", () => {
   it("names the place in the header", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");
-    expect(await screen.findByText("gm. Brwinów, pow. pruszkowski, woj. mazowieckie")).toBeInTheDocument();
+    expect(await screen.findByText("pow. pruszkowski, mazowieckie, 2 działki")).toBeInTheDocument();
   });
 
   it("lists the plot ids with a copy button and a Geoportal link each", async () => {
@@ -233,14 +247,19 @@ describe("SiteCardPage", () => {
     expect(writeText).toHaveBeenLastCalledWith("146501_8.0001.12/3\n146501_8.0001.14");
   });
 
-  it("draws the site outline and offers the orthophoto from the site's own endpoint", async () => {
+  it("shows the aerial photo from the site's own endpoint at once, with the drawing one tap away", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");
-    const map = await screen.findByRole("region", { name: "Mapa lokalizacji" });
-    expect(within(map).getByRole("img", { name: /Rysunek/ })).toBeInTheDocument();
-    expect(within(map).getByRole("button", { name: "Ortofotomapa" })).toHaveAttribute("aria-pressed", "false");
-    await userEvent.click(within(map).getByRole("button", { name: "Ortofotomapa" }));
-    expect(map.querySelector("image")?.getAttribute("href")).toBe("/api/sites/site-a/orthophoto");
+    const region = await screen.findByRole("region", { name: "Zdjęcie i fakty" });
+    const photo = region.querySelector("image")!;
+    expect(photo.getAttribute("href")).toBe("/api/sites/site-a/orthophoto");
+    fireEvent.error(photo);
+    expect(within(region).getByRole("alert")).toHaveTextContent("Nie udało się pobrać zdjęcia z Geoportalu");
+    expect(within(region).getByRole("img", { name: /Rysunek/ })).toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Zdjęcie" }));
+    expect(region.querySelector("image")).not.toBeNull();
+    await userEvent.click(within(region).getByRole("button", { name: "Rysunek" }));
+    expect(region.querySelector("image")).toBeNull();
   });
 
   it("lists exclusion reasons for an excluded site", async () => {
@@ -252,13 +271,13 @@ describe("SiteCardPage", () => {
       },
     });
     renderCard("/lokalizacje/site-a");
-    expect(await screen.findByText("Powierzchnia poniżej 10 ha.")).toBeInTheDocument();
+    expect((await screen.findAllByText("Powierzchnia poniżej 10 ha."))[0]).toBeInTheDocument();
     const gates = screen.getByTestId("gates-group");
     expect(within(gates).getByRole("heading", { name: "Warunki konieczne" })).toBeInTheDocument();
     expect(within(gates).getByText("niespełnione: 1")).toBeInTheDocument();
     expect(within(gates).getByRole("img", { name: "nie spełnia warunku" })).toBeInTheDocument();
     expect(within(gates).getByText("−30 pkt")).toBeInTheDocument();
-    expect(screen.getByTestId("ruler")).toBeInTheDocument();
+    expect(screen.getByTestId("decision")).toHaveTextContent("Lokalizacja wykluczona z listy");
   });
 
   it("says so when the site is not in the list any more", async () => {
@@ -278,7 +297,7 @@ describe("SiteCardPage", () => {
           headers: { "Content-Type": "application/json" },
         });
       }
-      siteCalls.push(path);
+      if (path.startsWith("/api/sites/")) siteCalls.push(path);
       return new Response(JSON.stringify({ detail: "Wymagane logowanie" }), {
         status: 401,
         headers: { "Content-Type": "application/json" },
@@ -286,25 +305,26 @@ describe("SiteCardPage", () => {
     });
     renderCard("/lokalizacje/site-a");
     // A retry would keep the card in "Wczytuję kartę…" for a second or more before this alert appears.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się wczytać karty lokalizacji.");
+    expect(await screen.findByText("Nie udało się wczytać karty lokalizacji.")).toBeInTheDocument();
     expect(screen.queryByText("Wczytuję kartę…")).not.toBeInTheDocument();
     expect(siteCalls).toEqual(["/api/sites/site-a"]);
   });
 
-  it("puts the missing items first in Do sprawdzenia, with who to ask", async () => {
+  it("lists what is left to check once, by whom to ask", async () => {
     mockFetch({ "/api/sites/site-a": detail });
     renderCard("/lokalizacje/site-a");
     const block = await screen.findByTestId("to-check");
-    expect(within(block).getByRole("heading", { name: "Do sprawdzenia (1)" })).toBeInTheDocument();
+    expect(within(block).getByRole("heading", { name: "Gmina (1)" })).toBeInTheDocument();
     expect(within(block).getByText("Plan miejscowy")).toBeInTheDocument();
     expect(within(block).getByText("do +5 pkt")).toBeInTheDocument();
     expect(within(block).getByText(/Gmina \(wydział planowania/)).toBeInTheDocument();
+    expect(screen.getByText("1 sprawa")).toBeInTheDocument();
   });
 
-  it("hides Do sprawdzenia when every item has data", async () => {
+  it("says there is nothing to check when every item has data", async () => {
     mockFetch({ "/api/sites/site-a": { ...detail, items: detail.items.map((i) => ({ ...i, confidence: "estimated" as const })) } });
     renderCard("/lokalizacje/site-a");
-    await screen.findByRole("heading", { name: /Lokalizacja/ });
+    expect(await screen.findByText("brak otwartych spraw")).toBeInTheDocument();
     expect(screen.queryByTestId("to-check")).not.toBeInTheDocument();
   });
 
@@ -364,6 +384,7 @@ describe("SiteCardPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const req = input instanceof Request ? input : new Request(input, init);
       const path = new URL(req.url, "http://localhost").pathname;
+      if (!path.startsWith("/api/sites/site-a")) return new Response("not found", { status: 404 });
       calls.push(`${req.method} ${path}`);
       if (path === "/api/sites/site-a/watch") state = { ...state, watched: req.method === "PUT" };
       if (path === "/api/sites/site-a/project") {
@@ -392,5 +413,54 @@ describe("SiteCardPage", () => {
     await userEvent.click(screen.getByRole("button", { name: /Usuń z projektów/ }));
     expect(await screen.findByRole("button", { name: "Dodaj do projektu" })).toBeInTheDocument();
     expect(calls).toContain("DELETE /api/sites/site-a/project");
+  });
+
+  it("names the operator's GPZ of today, and says so when the score counted another station", async () => {
+    mockFetch({
+      "/api/sites/site-a": { ...detail, features: { dist_gpz110_km: fact(1.02) }, nearby_grid: { operator_gpz_km: 8.12, customer_station_km: 1.02 } },
+    });
+    renderCard("/lokalizacje/site-a");
+    const around = await screen.findByTestId("surroundings");
+    expect(within(around).getByText("GPZ operatora").closest("li")).toHaveTextContent(/8,1.km/);
+    expect(within(around).getByText("Stacja zakładowa 110 kV").closest("li")).toHaveTextContent(/1.km/);
+    expect(screen.getByTestId("stale-gpz")).toHaveTextContent(/najbliższy GPZ operatora jest 8,1.km stąd/);
+  });
+});
+
+describe("SiteCardPage: the list beside the card", () => {
+  const row = (id: string, gmina: string, category: "yellow" | "red") => ({ ...detail, site_id: id, gmina, profile_categories: { built: category, container: "red" } });
+  const page = { items: [row("site-b", "Dopiewo", "yellow"), row("site-a", "Brwinów", "red")], total: 2, next_cursor: null };
+
+  it("keeps the filters and the order the map was left with", async () => {
+    saveHomeView({ search: "?sort=area&woj=30&profile=built", searchInView: true, bbox: "1,2,3,4" });
+    const fetchSpy = mockFetch({ "/api/sites/site-a": detail, "/api/sites": page });
+    renderCard("/lokalizacje/site-a");
+    const rows = await screen.findAllByTestId("rail-site");
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/^Dopiewo, 32.ha.*rokująca$/), expect.stringMatching(/^Brwinów, 32.ha.*punktów$/)]);
+    expect(rows[1]).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("2. na liście")).toBeInTheDocument();
+    const listCall = fetchSpy.mock.calls.map(([req]) => new URL((req as Request).url, "http://localhost")).find((u) => u.pathname === "/api/sites")!;
+    expect(Object.fromEntries(listCall.searchParams)).toMatchObject({ sort: "area", voivodeship: "30", profile: "built", bbox: "1,2,3,4" });
+    expect(screen.getByTestId("rail-summary")).toHaveTextContent("2 wyniki, profil Budowane, wybrane województwo, w widoku mapy, od największej powierzchni");
+    expect(screen.getByRole("link", { name: "Zmień filtry na mapie" })).toHaveAttribute("href", "/?sort=area&woj=30&profile=built");
+  });
+
+  it("opens another site from the list and keeps the list", async () => {
+    mockFetch({ "/api/sites/site-a": detail, "/api/sites/site-b": { ...detail, site_id: "site-b", gmina: "Dopiewo" }, "/api/sites": page });
+    renderCard("/lokalizacje/site-a");
+    await screen.findByRole("heading", { level: 1, name: /Brwinów/ });
+    await userEvent.click((await screen.findAllByTestId("rail-site"))[0]!);
+    expect(await screen.findByRole("heading", { level: 1, name: /Dopiewo/ })).toBeInTheDocument();
+    expect(screen.getAllByTestId("rail-site")).toHaveLength(2);
+    expect(screen.getAllByTestId("rail-site")[0]).toHaveAttribute("aria-current", "page");
+  });
+
+  it("pins a site opened from a link that the default list does not hold", async () => {
+    mockFetch({ "/api/sites/site-a": detail, "/api/sites": { ...page, items: [page.items[0]], total: 1 } });
+    renderCard("/lokalizacje/site-a");
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(screen.getAllByTestId("rail-site")).toHaveLength(2));
+    expect(screen.getAllByTestId("rail-site")[0]).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Spoza listy")).toBeInTheDocument();
   });
 });
