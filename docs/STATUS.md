@@ -1,5 +1,13 @@
 # Status
 
+## Full rescore of stored sites; rescore-all keeps the outside-AOI exclusion (22.12.2026)
+
+- **Bug (#302):** `rescore-all` dropped the planner's "outside the search area" exclusion, which is not a scoring
+  rule; a dry run would have put 34,114 sites east of the Vistula back on the lists. It is now carried over.
+- **Production:** backup `dclh-nightly-20261222-1036.dump`, deployed 0286b91e, then `rescore-all --write --limit
+  50000` in 9 batches with `VACUUM sites` after each. 407,937 rows written (mostly wording), 516 scores changed
+  (the #299 brownfield bonus), excluded 117,264 before and after. This closes the "not done" note below.
+
 ## Audit fixes 2: one rating path, PSE 100+ and housing (22.12.2026)
 
 - **One rating module** (`scoring/rating.py`): search, deepening, `rescore-all` and `reprofile` pick rules, verdicts and
