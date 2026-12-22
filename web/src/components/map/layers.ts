@@ -352,6 +352,12 @@ export function brightenBuildings(map: MapLibreMap) {
   map.setPaintProperty("building", "fill-outline-color", "#5b6573");
 }
 
+/** On the dark basemap the navy area outline sinks into the ground and the blue 110 kV lines: draw it in pale mist, thicker. */
+function brightenAoi(map: MapLibreMap) {
+  map.setPaintProperty("aoi-line", "line-color", "#b9cfda");
+  map.setPaintProperty("aoi-line", "line-width", 2);
+}
+
 /** (Re)adds sources and layers; call after every `style.load` because `setStyle` removes them. */
 export function addGridLayers(
   map: MapLibreMap,
@@ -372,6 +378,7 @@ export function addGridLayers(
   for (const layer of LAYERS) {
     if (!map.getLayer(layer.id)) map.addLayer(layer);
   }
+  if (darkBasemap) brightenAoi(map);
   applyVisibility(map, visible);
   setSiteHighlight(map, selectedSiteId);
 }
