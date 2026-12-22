@@ -1,5 +1,18 @@
 # Status
 
+## Audit fixes 1: queue, fresh grid data, on-demand jobs (22.12.2026)
+
+- **Queue:** unsearched priority powiats go by prospect score, not by the date added, and every third slot among them is
+  a powiat whose plan register (RU) was cut off. Before, 101 waiting priority powiats kept both rules from working.
+- **RU pages last longer:** the answer cache stores gzipped bodies under the same 1.5 GB cap, so a catch-up finds the
+  pages of the earlier search. Powiats cut off before the deploy lost their pages and start once more from zero.
+- **Scheduled refresh** (`source_refresh.py`, job `refresh_sources`): OSM grid on Sundays 08:00, GDOŚ, Tauron and Energa on
+  the 2nd of the month. A snapshot that does not parse, or a grid that lost over 10% of its stations or lines, is
+  dropped and the last good one stays. The two newest OSM extracts are kept (disk and R2), older ones are deleted.
+  Not measured yet: time and memory of a full run on the VPS. Stored sites get the new grid at their next search.
+- **On demand:** "Sprawdź glebę i plan" is its own job kind (`deepen_site`) on the check worker, so it does not wait for
+  the night's searches. A manual search (`search_now`) is claimed before the planned ones.
+
 ## Site list: profile tabs above the filters (22.12.2026)
 
 - **Why:** the profile switch and "Filtry" shared one row, which did not fit the 400 px list column: "Kampus PSE" was

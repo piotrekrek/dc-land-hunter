@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -120,7 +121,9 @@ def fill(cache: ResponseCache, clock: Clock, n: int, batch: str = "a") -> list[s
     keys = []
     for i in range(n):
         key = ResponseCache.key("GET", "https://a.example.pl/wfs", {"batch": batch, "i": i})
-        cache.put(key, httpx.Response(200, content=b"x" * 1000, headers={"content-type": "application/xml"}))
+        cache.put(
+            key, httpx.Response(200, content=os.urandom(1000), headers={"content-type": "application/xml"})
+        )
         keys.append(key)
         clock.now += 60.0
     return keys
@@ -156,3 +159,17 @@ def test_prune_drops_an_answer_with_broken_metadata_and_copes_with_no_folder(
     (tmp_path / "cache" / key[:2] / f"{key}.json").write_text("not json", encoding="utf-8")
     assert cache.prune(max_bytes=10**9)[0] == 1
     assert not list((tmp_path / "cache").rglob("*.*"))
+
+
+def test_bodies_are_kept_gzipped_and_plain_answers_from_before_are_still_served(
+    tmp_path: Path, clock: Clock
+) -> None:
+    cache = ResponseCache(tmp_path / "cache", timedelta(days=40), clock=clock)
+    url, body = "https://a.example.pl/wfs", b"<gml:pos>1 2</gml:pos>" * 1000
+    cache.put("k1", httpx.Response(200, content=body))
+    stored = tmp_path / "cache" / "k1" / "k1.body"
+    assert stored.stat().st_size < len(body) / 10
+    stored.write_bytes(body)  # as written before 22.12.2026: plain, no "gzip" in the metadata
+    stored.with_suffix(".json").write_text(f'{{"fetched_at": {clock.now}, "content_type": "text/xml"}}')
+    answer = cache.get("k1", url)
+    assert answer is not None and answer.content == body

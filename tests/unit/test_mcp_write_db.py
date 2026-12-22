@@ -170,9 +170,11 @@ async def test_deepen_site_queues_one_job_and_the_card_shows_its_state(mcp: Fast
     assert first["job_status"] == again["job_status"] == "pending" and first["job_id"] == again["job_id"]
     with session_scope() as session:
         jobs = session.execute(
-            text("SELECT kind, payload, requested_by FROM jobs WHERE kind = 'deepen'")
+            text("SELECT kind, payload, requested_by FROM jobs WHERE kind LIKE 'deepen%'")
         ).all()
-    assert [(j.kind, j.payload, j.requested_by) for j in jobs] == [("deepen", {"site_ids": [site_id]}, EMAIL)]
+    assert [(j.kind, j.payload, j.requested_by) for j in jobs] == [
+        ("deepen_site", {"site_ids": [site_id]}, EMAIL)
+    ]
     assert (await call(mcp, "get_site", site_id=site_id))["level2"]["job_status"] == "pending"
 
 

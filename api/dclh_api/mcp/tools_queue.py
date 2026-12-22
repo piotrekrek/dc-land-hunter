@@ -29,7 +29,9 @@ EDIT = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint
 NOTE = (
     "Kolejka priorytetów jest wspólna dla całego zespołu. "
     "Nocne wyszukiwanie (21:00–07:00) bierze do 16 powiatów: "
-    "najpierw powiaty z priorytetem, które nie mają jeszcze udanego wyszukiwania, w kolejności dodania, "
+    "najpierw powiaty z priorytetem, które nie mają jeszcze udanego wyszukiwania, "
+    "od najlepszej sieci w okolicy, "
+    "a co trzecie miejsce dostaje powiat z niedokończonym rejestrem planów, "
     "potem te sprawdzane najdawniej. Po udanym wyszukiwaniu powiat z priorytetem wraca do zwykłej rotacji. "
     "next_up to pierwsze 4 z nocnego planu."
 )

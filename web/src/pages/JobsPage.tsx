@@ -25,6 +25,10 @@ const KIND: Record<string, string> = {
   plan_searches: "Plan nocny",
   check_parcel: "Sprawdzenie działki",
   import_rcn: "Import cen (RCN)",
+  deepen: "Pogłębianie nocne",
+  deepen_site: "Gleba i plan na żądanie",
+  refresh_plan_register: "Odświeżenie planów gmin",
+  refresh_sources: "Odświeżenie danych źródłowych",
 };
 
 function Counts({ counts }: { counts: OpsJobs["counts"] }) {
