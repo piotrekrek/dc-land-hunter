@@ -144,7 +144,8 @@ class SiteFilter:
     @property
     def where_group(self) -> str:
         # Spelled out, not `CASE ... = 'promising'`: only then can the verdict indexes find these few hundred
-        # sites among 100k. The CASE read thousands of rows for the first page and the whole table for a wide tile.
+        # sites among 100k. The CASE read thousands of rows for the first list page
+        # and the whole table for a wide tile.
         if self.group == "promising":
             return f"{self.where} AND ({self.promising_sql})"
         return f"{self.where} AND {self.group_sql} = '{self.group}'" if self.group else self.where
