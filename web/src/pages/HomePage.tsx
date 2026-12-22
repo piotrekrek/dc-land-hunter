@@ -25,6 +25,11 @@ function useRestoredView(): HomeView | null {
   return restored;
 }
 
+const VIEWS = [
+  { view: "list", label: "Lista", icon: List },
+  { view: "map", label: "Mapa", icon: MapIcon },
+] as const;
+
 /** "Mapa i lista": ranked list on the left, map on the right; a list/map toggle on phones. */
 export function HomePage() {
   // A link from "Stacje PSE" opens the map on a point: ?lat=..&lon=..&zoom=..&site=..
@@ -57,13 +62,20 @@ export function HomePage() {
 
   return (
     <div className="flex h-full flex-col lg:flex-row">
-      <div className="flex gap-2 border-b bg-surface p-2 lg:hidden" role="group" aria-label="Widok">
-        <Button variant={mobileView === "list" ? "default" : "outline"} size="sm" onClick={() => setMobileView("list")}>
-          <List /> Lista
-        </Button>
-        <Button variant={mobileView === "map" ? "default" : "outline"} size="sm" onClick={() => setMobileView("map")}>
-          <MapIcon /> Mapa
-        </Button>
+      <div className="border-b bg-surface px-3 py-2 lg:hidden">
+        <div className="inline-flex overflow-hidden rounded-md border" role="group" aria-label="Widok">
+          {VIEWS.map(({ view, label, icon: Icon }) => (
+            <Button
+              key={view}
+              variant="ghost"
+              aria-pressed={mobileView === view}
+              className={cn("rounded-none px-3.5 focus-visible:-outline-offset-2", mobileView === view && "bg-accent-soft text-accent-soft-foreground hover:bg-accent-soft")}
+              onClick={() => setMobileView(view)}
+            >
+              <Icon /> {label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       <section
@@ -86,8 +98,13 @@ export function HomePage() {
         />
       </section>
 
-      <section aria-label="Mapa" className={cn("min-h-0 flex-1 lg:block", mobileView === "map" ? "block" : "hidden")}>
+      <section aria-label="Mapa" className={cn("relative min-h-0 flex-1 lg:block", mobileView === "map" ? "block" : "hidden")}>
         <MapView focus={focus} hover={hover} onSiteClick={setFocus} onSiteHover={setHover} onViewChange={viewChanged} frame={frame} initialCamera={restored?.camera} />
+        {/* On a phone the top of the map belongs to "Warstwy mapy" and the zoom buttons, so the box sits at the bottom. */}
+        <label className="absolute bottom-20 left-1/2 flex h-9 -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border bg-surface px-4 text-sm font-medium shadow-sm lg:top-3 lg:bottom-auto">
+          <input type="checkbox" className="accent-[var(--accent)]" checked={searchInView} onChange={(e) => setSearchInView(e.target.checked)} />
+          Szukaj w tym obszarze
+        </label>
       </section>
     </div>
   );

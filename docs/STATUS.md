@@ -1,5 +1,17 @@
 # Status
 
+## Site list: profile tabs above the filters (22.12.2026)
+
+- **Why:** the profile switch and "Filtry" shared one row, which did not fit the 400 px list column: "Kampus PSE" was
+  cut off on phones and on every desktop width. The owner picked "tabs above the filters" out of three mock-ups.
+- **List:** a row of profile tabs (Wszystkie, Budowane, Kontenerowe, PSE 100+), then "Filtry" and the sort order, then one
+  line with the count, the active filters and "Wyczyść". Each row stays on one line from 320 px up.
+- **Filters:** below 1024 px they open as a full-screen sheet (modal `<dialog>`), above it inside the column as before.
+  "Ukryj odrzucone" moved in there and counts as a filter. "Szukaj w tym obszarze" moved onto the map.
+- **Fixed on the way:** PSE 100+ rows were badged "Kontenerowe"; "Wyczyść filtry" also dropped the profile; "W widoku: N z M"
+  counted M without the profile and "Ukryj odrzucone".
+- **Known limit:** the filters still do not apply to the map tiles, only to the list. A fifth profile tab would not fit.
+
 ## Search funnel levels 1-2: first deferred night (22.12.2026)
 
 - **Live:** #289 (`deepen` job, level-2 carry-over), #290 (card button "Sprawdź glebę i plan",

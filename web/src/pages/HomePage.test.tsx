@@ -116,6 +116,16 @@ describe("HomePage: coming back to the list", () => {
     expect(loadHomeView()).toMatchObject({ search, camera, focus: { siteId: "site-b" }, focusIsNew: true });
   });
 
+  it("lets the list follow the map from a box on the map, and remembers it", async () => {
+    renderHome("/");
+    const box = screen.getByLabelText("Szukaj w tym obszarze");
+    expect(box).not.toBeChecked();
+    expect(screen.getByRole("region", { name: "Mapa" })).toContainElement(box);
+    await userEvent.click(box);
+    expect(box).toBeChecked();
+    expect(loadHomeView()).toMatchObject({ searchInView: true });
+  });
+
   it("opens fresh when the stored value is unreadable", () => {
     sessionStorage.setItem("dclh.homeView", "{");
     expect(loadHomeView()).toBeNull();
