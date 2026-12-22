@@ -166,7 +166,7 @@ export function SiteList({
         <button
           type="button"
           aria-expanded={noteOpen}
-          aria-label="Jak czytać moc i wynik"
+          aria-label="Jak czytać moc i punktację"
           onClick={() => setNoteOpen(!noteOpen)}
           className="-mr-2 grid size-8 shrink-0 place-items-center rounded text-rail-muted hover:text-rail-foreground"
         >
@@ -175,8 +175,8 @@ export function SiteList({
       </div>
       {noteOpen && (
         <p className="px-5 pb-3 text-[13px] text-rail-muted">
-          Liczba przy działce to punkty na 100. „Rokujące” mają ocenę „Warto” albo „Warunkowo” w wybranym profilu, a bez profilu w DC budowanym lub
-          kontenerowym. Moc to szacunek na podstawie powierzchni. Wynik nie jest obietnicą przyłączenia: pokazuje, jak mocno lokalizacja pasuje do
+          Liczba przy lokalizacji to punkty na 100. „Rokujące” mają ocenę „Warto” albo „Warunkowo” w wybranym profilu, a bez profilu w DC budowanym lub
+          kontenerowym. Moc to szacunek na podstawie powierzchni. Punktacja nie jest obietnicą przyłączenia: pokazuje, jak mocno lokalizacja pasuje do
           profilu i jakich danych jeszcze brakuje.
         </p>
       )}

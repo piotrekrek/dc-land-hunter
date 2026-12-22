@@ -19,7 +19,7 @@ export type GridBadge = SiteSummary["grid_badge"];
 export type Confidence = components["schemas"]["FactOut"]["confidence"];
 
 export const SORT_OPTIONS = [
-  { value: "score", label: "Wynik" },
+  { value: "score", label: "Punktacja" },
   { value: "upside", label: "Potencjał" },
   { value: "completeness", label: "Kompletność danych" },
   { value: "area", label: "Powierzchnia" },

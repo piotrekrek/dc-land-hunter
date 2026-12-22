@@ -35,9 +35,9 @@ export function ProjectActions({ site_id, watched = false, stage = null, project
   return (
     <div className="mt-4" data-testid="project-actions">
       {/* On a phone the actions stay at the bottom of the screen, one thumb away, wherever the card is scrolled. */}
-      <div className="flex items-center gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:bg-surface max-lg:px-4 max-lg:py-2.5 lg:flex-wrap">
+      <div className="flex items-center gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:bg-surface max-lg:px-4 max-[359px]:px-3 max-lg:py-2.5 lg:flex-wrap">
         {stage === null ? (
-          <Button className="max-sm:flex-1" disabled={put.isPending} onClick={() => put.mutate({ stage: "new" })}>
+          <Button className="max-sm:flex-1 max-[359px]:px-2 max-[359px]:[&_svg]:hidden" disabled={put.isPending} onClick={() => put.mutate({ stage: "new" })}>
             <FolderPlus aria-hidden />
             Dodaj do projektu
           </Button>

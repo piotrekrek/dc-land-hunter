@@ -13,11 +13,11 @@ const clamp = (value: number) => Math.min(100, Math.max(0, value));
 export function Ruler({ score, upside, dim = false, className }: { score: number; upside: number; dim?: boolean; className?: string }) {
   const now = clamp(score);
   const potential = Math.max(now, clamp(upside));
-  const label = `Linijka wyniku: ${formatNumber(now, 0)}, potencjał ${formatNumber(potential, 0)}, progi ${RULER_TICKS.join(" i ")}`;
+  const label = `Linijka punktacji: ${formatNumber(now, 0)}, potencjał ${formatNumber(potential, 0)}, progi ${RULER_TICKS.join(" i ")}`;
   return (
     <div className={className} data-testid="ruler">
       <div className="flex items-baseline gap-2.5">
-        <span className="text-4xl font-medium leading-none tabular-nums tracking-tight" aria-label={`Wynik ${formatNumber(now, 0)} na 100`}>
+        <span className="text-4xl font-medium leading-none tabular-nums tracking-tight" aria-label={`Punktacja ${formatNumber(now, 0)} na 100`}>
           {formatNumber(now, 0)}
           <small className="ml-0.5 text-sm font-normal text-muted-foreground">/100</small>
         </span>

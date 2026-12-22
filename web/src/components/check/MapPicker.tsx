@@ -45,7 +45,7 @@ export function MapPicker({ onPick }: { onPick: (lat: number, lon: number) => vo
     let pin: maplibregl.Marker | null = null;
     map.on("click", (e: maplibregl.MapMouseEvent) => {
       pin?.remove();
-      pin = new maplibregl.Marker({ color: "#2b6a8f" }).setLngLat(e.lngLat).addTo(map);
+      pin = new maplibregl.Marker({ color: "#0a5c7e" }).setLngLat(e.lngLat).addTo(map);
       onPickRef.current(e.lngLat.lat, e.lngLat.lng);
     });
     return () => map.remove();

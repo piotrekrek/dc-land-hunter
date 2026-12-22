@@ -51,14 +51,14 @@ function ProfileCard({ profile }: { profile: ProfileVerdict }) {
                   <Mark kind="unk" />
                   <span>
                     {c.text_pl}
-                    {c.blocking && <b className="ml-1 font-medium">(od tego zależy wynik)</b>}
+                    {c.blocking && <b className="ml-1 font-medium">(od tego zależy ocena)</b>}
                   </span>
                 </li>
               ))}
             </ul>
           </div>
         )}
-        <p className="mt-2 mb-0 text-xs text-muted-foreground">Wynik cząstkowy {Math.round(profile.score)} z 100.</p>
+        <p className="mt-2 mb-0 text-xs text-muted-foreground">Punktacja cząstkowa {Math.round(profile.score)} z 100.</p>
       </details>
     </section>
   );

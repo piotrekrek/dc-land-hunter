@@ -86,7 +86,7 @@ describe("CheckPage: result", () => {
     const verdict = await screen.findByTestId("verdict");
     expect(verdict).toHaveTextContent("Odpada: strefa zalewowa 10% lub 1%: 62% terenu (próg 0%).");
     expect(verdict).toHaveAttribute("data-kind", "odpada");
-    expect(screen.getByRole("img", { name: "Linijka wyniku: 38, potencjał 61, progi 40 i 70" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Linijka punktacji: 38, potencjał 61, progi 40 i 70" })).toBeInTheDocument();
     expect(document.title).toMatch(/^Gotowe: Odpada/);
   });
 

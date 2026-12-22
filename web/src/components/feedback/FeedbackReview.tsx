@@ -141,7 +141,7 @@ function facts(snapshot: FeedbackItem["snapshot"]): string {
   const { area_ha: area, score, built_up_pct: built } = snapshot;
   return [
     typeof area === "number" && formatHa(area),
-    typeof score === "number" && `wynik przy zgłoszeniu ${formatNumber(score, 0)} pkt`,
+    typeof score === "number" && `punktacja przy zgłoszeniu ${formatNumber(score, 0)} pkt`,
     typeof built === "number" && `budynki wg BDOT10k: ${formatNumber(built, 1)}% terenu`,
   ]
     .filter(Boolean)

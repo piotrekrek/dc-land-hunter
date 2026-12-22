@@ -18,7 +18,8 @@ function Brand() {
   return (
     <NavLink to="/" className="flex items-center gap-2 font-semibold tracking-tight">
       <img src="/favicon.svg" alt="" className="size-6" />
-      <span>DC Land Hunter</span>
+      {/* Below 360 px the four buttons need the room: the mark stays, the name is read out. */}
+      <span className="whitespace-nowrap max-[359px]:sr-only">DC Land Hunter</span>
     </NavLink>
   );
 }

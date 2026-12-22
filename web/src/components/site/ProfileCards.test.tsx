@@ -46,7 +46,7 @@ describe("ProfileCards", () => {
     render(<ProfileCards profiles={profiles} />);
     const built = screen.getByTestId("profile-built");
     expect(built).toHaveTextContent("źródło: mapy zagrożenia powodziowego (ISOK), stan na 01.10.2026");
-    expect(screen.getByTestId("profile-container")).toHaveTextContent("od tego zależy wynik");
+    expect(screen.getByTestId("profile-container")).toHaveTextContent("od tego zależy ocena");
   });
 
   it("gives the legal basis of an exclusion behind a tap, and none for a rule that is not a law", () => {
