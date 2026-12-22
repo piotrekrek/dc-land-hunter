@@ -10,14 +10,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatHa, formatKm, formatMW, formatNumber } from "@/lib/format";
 import { fold } from "@/lib/powiaty";
-import { noteLine, resLine, ruleLines, stationName, useStations, useStationSites, type SiteGroup } from "@/lib/stations";
+import { SITE_GROUPS, toParams, DEFAULT_FILTERS, type SiteGroup } from "@/lib/sites";
+import { noteLine, resLine, ruleLines, stationName, useStations, useStationSites } from "@/lib/stations";
 import { cn } from "@/lib/utils";
 
-const GROUPS: { value: SiteGroup; label: string; number: string; bar: string }[] = [
-  { value: "promising", label: "rokujące", number: "text-warn", bar: "bg-promising" },
-  { value: "manual", label: "do weryfikacji", number: "text-foreground", bar: "bg-muted-foreground" },
-  { value: "red", label: "odpada", number: "text-muted-foreground", bar: "bg-bad" },
-];
+const GROUP_STYLE: Record<SiteGroup, { number: string; bar: string }> = {
+  promising: { number: "text-warn", bar: "bg-promising" },
+  manual: { number: "text-foreground", bar: "bg-muted-foreground" },
+  red: { number: "text-muted-foreground", bar: "bg-bad" },
+};
+const GROUPS = SITE_GROUPS.map((g) => ({ ...g, ...GROUP_STYLE[g.value] }));
 
 const groupCount = (station: StationRow, group: SiteGroup) =>
   group === "promising" ? station.promising_sites : station.verdicts[group];
@@ -28,11 +30,11 @@ const firstGroup = (station: StationRow): SiteGroup => GROUPS.find((g) => groupC
 const voltages = (station: StationRow) => (station.voltages_kv.length ? `${station.voltages_kv.join("/")} kV` : null);
 const placeLine = (station: StationRow) => [station.voivodeship, voltages(station)].filter(Boolean).join(", ");
 
-/** The map opens on the point named in the link (see `focusFromParams`), in the PSE 100+ profile without rejected sites. */
-function mapLink(lat: number, lon: number, zoom: number, site?: string): string {
-  const query = new URLSearchParams({ lat: String(lat), lon: String(lon), zoom: String(zoom), profile: "pse100" });
+/** The map opens on the point named in the link (see `focusFromParams`), in the PSE 100+ profile and the same verdict group. */
+function mapLink(lat: number, lon: number, zoom: number, group: SiteGroup, site?: string): string {
+  const query = toParams({ ...DEFAULT_FILTERS, profile: "pse100", group });
+  for (const [key, value] of Object.entries({ lat, lon, zoom })) query.set(key, String(value));
   if (site) query.set("site", site);
-  else query.set("hideRed", "1");
   return `/?${query}`;
 }
 
@@ -111,7 +113,7 @@ function StationRail({
   );
 }
 
-function SiteRow({ site, active, onActive }: { site: StationSite; active: boolean; onActive: (id: string | null) => void }) {
+function SiteRow({ site, group, active, onActive }: { site: StationSite; group: SiteGroup; active: boolean; onActive: (id: string | null) => void }) {
   const second =
     site.two_stations && site.second_station_km != null
       ? `druga stacja ${stationName(site.second_station_name, site.second_station_id)} ${formatKm(site.second_station_km)}`
@@ -135,7 +137,7 @@ function SiteRow({ site, active, onActive }: { site: StationSite; active: boolea
         </p>
         <p className="text-sm text-muted-foreground">
           Teren na ok. {formatMW(Math.round(site.estimated_mw))}{" "}
-          <Link to={mapLink(site.lat, site.lon, 15, site.site_id)} className="inline-block py-0.5 pl-2 text-accent underline underline-offset-2">
+          <Link to={mapLink(site.lat, site.lon, 12, group, site.site_id)} className="inline-block py-0.5 pl-2 text-accent underline underline-offset-2">
             Na mapie
           </Link>
         </p>
@@ -178,7 +180,7 @@ function StationDetail({ station, group, linkTo, maxKm }: { station: StationRow;
         <StationDiagram station={station} sites={sites} group={group} maxKm={maxKm} active={active} onActive={setActive} />
         <div className="mt-4 text-center">
           <Button asChild variant="outline">
-            <Link to={mapLink(station.lat, station.lon, 10)}>Otwórz mapę</Link>
+            <Link to={mapLink(station.lat, station.lon, 10, group)}>Otwórz mapę</Link>
           </Button>
         </div>
       </div>
@@ -190,7 +192,7 @@ function StationDetail({ station, group, linkTo, maxKm }: { station: StationRow;
           <>
             <ul>
               {sites.map((s) => (
-                <SiteRow key={s.site_id} site={s} active={s.site_id === active} onActive={setActive} />
+                <SiteRow key={s.site_id} site={s} group={group} active={s.site_id === active} onActive={setActive} />
               ))}
             </ul>
             <div className="mt-4 flex flex-wrap items-center gap-3">

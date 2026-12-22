@@ -2,6 +2,7 @@ import type { components } from "@/api/schema";
 import { formatHa, formatNumber } from "@/lib/format";
 
 export type SiteSummary = components["schemas"]["SiteSummary"];
+export type SiteGroups = components["schemas"]["SiteGroups"];
 export type SiteDetail = components["schemas"]["SiteDetail"];
 /** A site the user picked in the list; the map flies to it. A new object per click, so picking it again re-centres. */
 export interface MapFocus {
@@ -48,6 +49,22 @@ export const PROFILE_OPTIONS = [
 ] as const;
 export type ProfileKey = (typeof PROFILE_OPTIONS)[number]["value"];
 
+/** The three answers a profile gives, as tabs; "promising" is green and yellow together: the sites to act on. */
+export type SiteGroup = "promising" | "manual" | "red";
+export const SITE_GROUPS: readonly { value: SiteGroup; label: string }[] = [
+  { value: "promising", label: "rokujące" },
+  { value: "manual", label: "do weryfikacji" },
+  { value: "red", label: "odpada" },
+];
+
+/** A site's group in the picked profile; without one, the better of the two data-centre verdicts (as the API does). */
+export function siteGroup(site: Pick<SiteSummary, "profile_categories">, profile: ProfileKey): SiteGroup {
+  const all = site.profile_categories;
+  const verdicts = profile ? [all?.[profile]] : [all?.built, all?.container];
+  if (verdicts.some((v) => v === "green" || v === "yellow")) return "promising";
+  return verdicts.every((v) => v === "red") ? "red" : "manual";
+}
+
 export interface SiteFilters {
   sort: SortKey;
   minMw: number;
@@ -57,8 +74,8 @@ export interface SiteFilters {
   voivodeship: string;
   powiat: string;
   profile: ProfileKey;
-  /** Leaves out the sites the chosen profile rejects; only meaningful with a profile. */
-  hideRed: boolean;
+  /** Which of the three verdict tabs is open. */
+  group: SiteGroup;
   /** "" means any badge. */
   gridBadge: "" | (typeof GRID_BADGE_OPTIONS)[number];
   /** Only sites flagged "Duży kampus" / "Do podziału". */
@@ -77,7 +94,7 @@ export const DEFAULT_FILTERS: SiteFilters = {
   voivodeship: "",
   powiat: "",
   profile: "",
-  hideRed: false,
+  group: "promising",
   gridBadge: "",
   largeCampus: false,
   splitSuggested: false,
@@ -119,7 +136,7 @@ export function parseFilters(params: URLSearchParams): SiteFilters {
     voivodeship: powiat ? powiat.slice(0, 2) : terytOption(params.get("woj"), 2),
     powiat,
     profile,
-    hideRed: profile !== "" && params.get("hideRed") === "1",
+    group: SITE_GROUPS.find((g) => g.value === params.get("ocena"))?.value ?? DEFAULT_FILTERS.group,
     gridBadge: GRID_BADGE_OPTIONS.find((b) => b === params.get("siec")) ?? "",
     largeCampus: params.get("kampus") === "1",
     splitSuggested: params.get("podzial") === "1",
@@ -138,7 +155,7 @@ export function toParams(filters: SiteFilters): URLSearchParams {
   if (filters.voivodeship) params.set("woj", filters.voivodeship);
   if (filters.powiat) params.set("powiat", filters.powiat);
   if (filters.profile) params.set("profile", filters.profile);
-  if (filters.profile && filters.hideRed) params.set("hideRed", "1");
+  if (filters.group !== DEFAULT_FILTERS.group) params.set("ocena", filters.group);
   if (filters.gridBadge) params.set("siec", filters.gridBadge);
   if (filters.largeCampus) params.set("kampus", "1");
   if (filters.splitSuggested) params.set("podzial", "1");
@@ -147,12 +164,17 @@ export function toParams(filters: SiteFilters): URLSearchParams {
   return params;
 }
 
-/** The defaults for every filter; the profile and the sort order are not filters, so they stay as they are. */
-export const clearFilters = (filters: SiteFilters): SiteFilters => ({ ...DEFAULT_FILTERS, profile: filters.profile, sort: filters.sort });
+/** The defaults for every filter; the profile, the verdict tab and the sort order are not filters, so they stay. */
+export const clearFilters = (filters: SiteFilters): SiteFilters => ({
+  ...DEFAULT_FILTERS,
+  profile: filters.profile,
+  group: filters.group,
+  sort: filters.sort,
+});
 
 /**
  * The filters that differ from the defaults, as a short Polish line next to the result count; "" when none do.
- * The profile and the sort order have their own controls on screen, so they are left out.
+ * The profile, the verdict tab and the sort order have their own controls on screen, so they are left out.
  * `areaName` is the picked powiat's or voivodeship's name; until it is loaded the line only says that one is picked.
  */
 export function describeFilters(filters: SiteFilters, areaName?: string): string {
@@ -161,7 +183,6 @@ export function describeFilters(filters: SiteFilters, areaName?: string): string
   else if (filters.voivodeship) parts.push(areaName ?? "wybrane województwo");
   if (filters.minMw !== DEFAULT_FILTERS.minMw) parts.push(filters.minMw > 0 ? `od ${filters.minMw} MW` : "moc dowolna");
   if (filters.minHa !== DEFAULT_FILTERS.minHa) parts.push(`powierzchnia od ${filters.minHa} ha`);
-  if (filters.profile && filters.hideRed) parts.push("bez odrzuconych");
   if (filters.includeExcluded) parts.push("z wykluczonymi");
   if (filters.gridBadge) parts.push(`sieć: ${filters.gridBadge.toLowerCase()}`);
   if (filters.largeCampus) parts.push("duży kampus");
@@ -179,7 +200,6 @@ export function countActiveFilters(filters: SiteFilters): number {
     filters.minHa !== d.minHa,
     filters.includeExcluded,
     filters.voivodeship !== "" || filters.powiat !== "",
-    filters.profile !== "" && filters.hideRed,
     filters.gridBadge !== "",
     filters.largeCampus,
     filters.splitSuggested,

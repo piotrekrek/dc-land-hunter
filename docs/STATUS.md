@@ -17,6 +17,22 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## "Mapa i lista" in three columns, the map follows the list (22.12.2026)
+
+- **Goal of the page:** from the whole country to a few sites whose cards are worth opening. Jobs: pick promising sites
+  anywhere, check one area with the grid around it, decide on a site without leaving the map.
+- **Layout** (owner's choice of three): the dark list, the picked site (`SitePanel`), the map. With nothing picked the map
+  takes the middle too. On a phone the list folds away behind a bar and the site lies under the map.
+- **Verdict tabs** as on Stacje PSE: rokujące (green and yellow), do weryfikacji, odpada, with counts under the current
+  filters (`groups` on `GET /api/sites`). The page opens on the promising ones; `?ocena=manual|red` opens another tab.
+  "Wszystkie" takes the better of the built and container verdicts. The tabs replace "Ukryj odrzucone": the web's old
+  `hideRed=1` is ignored and `hide_red` left the REST API (the MCP tools keep theirs).
+- **Map:** the sites come from `GET /api/site-tiles/{z}/{x}/{y}` with the list's filters, not from Martin. Below zoom 11 a
+  site is a dot sized by its area; a tile with over 800 sites counts them in bubbles. Colours follow the verdict, not the
+  score. A picked site opens at zoom 12, so the lines a few km around it show.
+- **Left for later:** Martin's `tiles.sites` and `tiles.site_clusters` are no longer read by the web; dropping them needs a
+  migration.
+
 ## Claude moved into Ustawienia (22.12.2026)
 
 - "Claude" left the main navigation: it is a tab of Ustawienia (`/ustawienia/claude`), and `/claude` redirects there. The

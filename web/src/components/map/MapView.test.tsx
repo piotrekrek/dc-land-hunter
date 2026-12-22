@@ -29,6 +29,7 @@ const h = vi.hoisted(() => {
     layout: [] as unknown[][],
     paint: [] as unknown[][],
     coverage: [] as unknown[],
+    siteTiles: [] as string[],
   };
   return state;
 });
@@ -54,7 +55,8 @@ vi.mock("maplibre-gl", () => {
       h.resize();
     }
     getSource(id: string) {
-      return id === "coverage" ? { setData: (data: unknown) => h.coverage.push(data) } : undefined;
+      if (id === "coverage") return { setData: (data: unknown) => h.coverage.push(data) };
+      return id === "sites" ? { setTiles: (tiles: string[]) => h.siteTiles.push(...tiles) } : undefined;
     }
     // Like MapLibre: after remove() the style is gone, and style calls throw.
     removed = false;
@@ -422,7 +424,7 @@ describe("MapView focus", () => {
 
   it("flies to the focused site and marks it", () => {
     render(<MapView focus={{ siteId: "site-a", lon: 20.9, lat: 52.1 }} />);
-    expect(h.flyTo).toHaveBeenCalledWith({ center: [20.9, 52.1], zoom: 15 });
+    expect(h.flyTo).toHaveBeenCalledWith({ center: [20.9, 52.1], zoom: 12 });
     expect(h.markers).toHaveLength(1);
     expect(h.markers[0]!.lngLat).toEqual([20.9, 52.1]);
   });
@@ -431,7 +433,7 @@ describe("MapView focus", () => {
     const { rerender } = render(<MapView focus={{ siteId: "site-a", lon: 20.9, lat: 52.1 }} />);
     rerender(<MapView focus={{ siteId: "site-b", lon: 17.0, lat: 51.1 }} />);
     expect(h.markers[0]!.removed).toBe(true);
-    expect(h.flyTo).toHaveBeenLastCalledWith({ center: [17.0, 51.1], zoom: 15 });
+    expect(h.flyTo).toHaveBeenLastCalledWith({ center: [17.0, 51.1], zoom: 12 });
     rerender(<MapView focus={{ siteId: "site-b", lon: 17.0, lat: 51.1 }} />);
     expect(h.flyTo).toHaveBeenCalledTimes(3);
   });
@@ -522,6 +524,35 @@ describe("MapView site selection", () => {
     act(() => emit("click", click));
     expect(onSiteClick).toHaveBeenCalledWith({ siteId: "site-a", lon: 20.9, lat: 52.1 });
     expect(h.popups).toHaveLength(0);
+  });
+
+  it("picks a dot at its own position, also when a line passes under it", () => {
+    const onSiteClick = vi.fn();
+    h.features = [
+      { layer: { id: "lines-110" }, properties: { voltage: 110000 }, geometry: { type: "LineString" } },
+      { layer: { id: "site-dots" }, properties: { site_id: "site-a", n: 1 }, geometry: { type: "Point", coordinates: [20.95, 52.15] } },
+    ];
+    render(<MapView onSiteClick={onSiteClick} />);
+    act(() => emit("click", click));
+    expect(onSiteClick).toHaveBeenCalledWith({ siteId: "site-a", lon: 20.95, lat: 52.15 });
+    expect(h.popups).toHaveLength(0);
+  });
+
+  it("asks for new tiles only when the filters change", () => {
+    h.siteTiles = [];
+    const { rerender } = render(<MapView siteQuery="group=promising" />);
+    rerender(<MapView siteQuery="group=promising" />);
+    expect(h.siteTiles).toEqual([]);
+    rerender(<MapView siteQuery="group=red" />);
+    expect(h.siteTiles).toEqual([expect.stringContaining("/api/site-tiles/{z}/{x}/{y}?group=red")]);
+  });
+
+  it("clears the outline and the marker when the site is let go", () => {
+    h.markers = [];
+    const { rerender } = render(<MapView focus={{ siteId: "site-a", lon: 20.9, lat: 52.1 }} />);
+    rerender(<MapView focus={null} />);
+    expect(h.filters.at(-1)).toEqual({ layer: "sites-selected", filter: ["==", ["get", "site_id"], ""] });
+    expect(h.markers[0]!.removed).toBe(true);
   });
 
   it("keeps the line popup when a line passes over a site", () => {

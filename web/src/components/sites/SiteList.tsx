@@ -1,59 +1,42 @@
 import { useQuery } from "@tanstack/react-query";
-import { Info, MapPinned, LoaderCircle } from "lucide-react";
+import { Info, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
 import { api, unwrap } from "@/api/client";
-import { EmptyState } from "@/components/EmptyState";
-import { mapsUrl } from "@/components/map/popup";
 import { PageScroll } from "@/components/PageScroll";
-import { ScoreBadge } from "@/components/sites/ScoreBadge";
+import { RailSite } from "@/components/site/RailSite";
 import { SiteFilterBar } from "@/components/sites/SiteFilterBar";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAreas } from "@/lib/areas";
-import { formatHa, formatMW } from "@/lib/format";
-import { useSites } from "@/lib/siteQuery";
-import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
+import { apiFilters, useSites } from "@/lib/siteQuery";
 import {
-  PROFILE_OPTIONS,
+  SITE_GROUPS,
   clearFilters,
   countActiveFilters,
   describeFilters,
   parseFilters,
-  placeLine,
   resultCount,
   toParams,
   uniqueBySiteId,
   type SiteFilters,
   type SiteSummary,
 } from "@/lib/sites";
-
-const GRID_BADGE: Record<SiteSummary["grid_badge"], BadgeProps["variant"]> = {
-  "Opublikowana moc": "ok",
-  "Bliskość sieci": "accent",
-  "Brak danych": "neutral",
-};
-
-const PROFILE_BADGE = {
-  green: { variant: "ok", word: "Warto" },
-  yellow: { variant: "warn", word: "Warunkowo" },
-  red: { variant: "bad", word: "Odpada" },
-  manual: { variant: "neutral", word: "Do weryfikacji" },
-} as const satisfies Record<string, { variant: BadgeProps["variant"]; word: string }>;
+import { railRowClass } from "@/lib/railRow";
+import { cn } from "@/lib/utils";
 
 interface RowProps {
   site: SiteSummary;
   profile: SiteFilters["profile"];
   selected: boolean;
-  /** The pointer is on this site's polygon on the map. */
+  /** The pointer is on this site on the map. */
   hovered: boolean;
   onSelect: (site: SiteSummary) => void;
   onHover: (site: SiteSummary | null) => void;
 }
 
 function SiteRow({ site, profile, selected, hovered, onSelect, onHover }: RowProps) {
-  const category = profile ? site.profile_categories?.[profile] : undefined;
   const rowRef = useRef<HTMLLIElement>(null);
   // A site picked or hovered on the map brings its row into view; "nearest" leaves a row that is already visible where it is.
   useEffect(() => {
@@ -67,55 +50,14 @@ function SiteRow({ site, profile, selected, hovered, onSelect, onHover }: RowPro
       ref={rowRef}
       data-testid="site-row"
       data-hovered={hovered || undefined}
-      className={cn("rounded-md", selected || hovered ? "bg-surface-2" : "hover:bg-surface-2")}
       onMouseEnter={() => onHover(site)}
       onMouseLeave={() => onHover(null)}
       onFocus={() => onHover(site)}
       onBlur={() => onHover(null)}
     >
-      <button
-        type="button"
-        aria-pressed={selected}
-        onClick={() => onSelect(site)}
-        className="flex w-full gap-3 rounded-md p-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <ScoreBadge score={site.score} excluded={site.excluded} />
-        <span className="block min-w-0 flex-1">
-          <span className="block font-medium">
-            {formatMW(site.project_mw)} · {formatHa(site.area_ha)}
-          </span>
-          {placeLine(site) && <span className="block text-xs text-muted-foreground">{placeLine(site)}</span>}
-          <span className="mt-1 flex flex-wrap gap-1.5">
-            <Badge variant={GRID_BADGE[site.grid_badge]}>{site.grid_badge}</Badge>
-            {category && (
-              <Badge variant={PROFILE_BADGE[category].variant} data-testid="profile-badge">
-                {PROFILE_OPTIONS.find((o) => o.value === profile)?.label}: {PROFILE_BADGE[category].word}
-              </Badge>
-            )}
-            {site.excluded && <Badge variant="bad">Wykluczona</Badge>}
-            {site.large_campus && <Badge variant="accent">Duży kampus</Badge>}
-            {site.split_suggested && <Badge variant="warn">Do podziału</Badge>}
-          </span>
-        </span>
+      <button type="button" aria-pressed={selected} onClick={() => onSelect(site)} className={cn(railRowClass(selected), hovered && !selected && "bg-rail-2")}>
+        <RailSite site={site} current={selected} profile={profile} />
       </button>
-      {/* Aligned with the text column: p-3 (12) + score badge (48) + gap (12) = 72px. */}
-      {/* py-3 with -my-3 makes each link a 44px tap target without changing the row's height. */}
-      <div className="flex gap-4 pb-3 pl-[72px]">
-        <Link
-          to={`/lokalizacje/${encodeURIComponent(site.site_id)}`}
-          className="-my-3 py-3 text-sm text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          Więcej informacji
-        </Link>
-        <a
-          href={mapsUrl(site.lon, site.lat)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="-my-3 py-3 text-sm text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          Mapy Google
-        </a>
-      </div>
     </li>
   );
 }
@@ -168,18 +110,7 @@ export function SiteList({
         api.GET("/api/sites", {
           params: {
             query: {
-              min_mw: filters.minMw,
-              min_ha: filters.minHa,
-              include_excluded: filters.includeExcluded,
-              voivodeship: filters.voivodeship || undefined,
-              powiat: filters.powiat || undefined,
-              profile: filters.profile || undefined,
-              hide_red: filters.hideRed || undefined,
-              grid_badge: filters.gridBadge || undefined,
-              large_campus: filters.largeCampus || undefined,
-              split_suggested: filters.splitSuggested || undefined,
-              frozen_gmina: filters.frozenGmina || undefined,
-              max_node_km: filters.maxNodeKm ?? undefined,
+              ...apiFilters(filters),
               limit: 1,
             },
           },
@@ -224,72 +155,83 @@ export function SiteList({
   const areaName = (filters.powiat ? powiats : voivodeships).find((a) => a.teryt === areaKey)?.name;
   const summary = describeFilters(filters, areaName);
 
+  const groups = sites.data?.pages[0]?.groups;
+  // The picked verdict has no sites, but another one does: say so instead of an unexplained empty list.
+  const other = groups && SITE_GROUPS.find((g) => g.value !== filters.group && groups[g.value] > 0);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b">
-        <SiteFilterBar filters={filters} total={sites.data?.pages[0]?.total} onChange={update} />
-        {/* One line at any width: the count, the note and the button keep their size, the summary is cut with "…". */}
-        <div className="flex min-h-11 items-center gap-2 whitespace-nowrap px-3 text-sm">
-          <p aria-live="polite" className="shrink-0 font-semibold">
-            {sites.data && (bbox ? <>W widoku: {total} z {everywhere.data ?? "…"}</> : resultCount(total))}
-          </p>
-          <button
-            type="button"
-            aria-expanded={noteOpen}
-            aria-label="Jak czytać moc i wynik"
-            onClick={() => setNoteOpen(!noteOpen)}
-            className="shrink-0 rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+      <div className="flex items-center justify-between px-5 pb-1 pt-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Lokalizacje</h1>
+        <button
+          type="button"
+          aria-expanded={noteOpen}
+          aria-label="Jak czytać moc i wynik"
+          onClick={() => setNoteOpen(!noteOpen)}
+          className="-mr-2 grid size-8 shrink-0 place-items-center rounded text-rail-muted hover:text-rail-foreground"
+        >
+          <Info className="size-4" aria-hidden />
+        </button>
+      </div>
+      {noteOpen && (
+        <p className="px-5 pb-3 text-[13px] text-rail-muted">
+          Liczba przy działce to punkty na 100. „Rokujące” mają ocenę „Warto” albo „Warunkowo” w wybranym profilu, a bez profilu w DC budowanym lub
+          kontenerowym. Moc to szacunek na podstawie powierzchni. Wynik nie jest obietnicą przyłączenia: pokazuje, jak mocno lokalizacja pasuje do
+          profilu i jakich danych jeszcze brakuje.
+        </p>
+      )}
+      <SiteFilterBar filters={filters} counts={groups} onChange={update} />
+      {/* One line at any width: the count and the button keep their size, the summary is cut with "…". */}
+      <div className="flex min-h-3 items-center gap-2 whitespace-nowrap px-5 text-[13px] text-rail-muted">
+        <p aria-live="polite" className={bbox ? "shrink-0 font-semibold text-rail-foreground" : "sr-only"}>
+          {sites.data && (bbox ? <>W widoku: {formatNumber(total, 0)} z {everywhere.data === undefined ? "…" : formatNumber(everywhere.data, 0)}</> : resultCount(total))}
+        </p>
+        <p className="min-w-0 flex-1 truncate" title={summary} data-testid="filter-summary">
+          {summary}
+        </p>
+        {(countActiveFilters(filters) > 0 || searchInView) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="my-1.5 -mr-2 px-2 text-rail-foreground underline underline-offset-2 hover:bg-rail-2"
+            aria-label="Wyczyść filtry"
+            onClick={() => {
+              update(clearFilters(filters));
+              if (searchInView) viewSearch.onChange(false);
+            }}
           >
-            <Info className="size-4" aria-hidden />
-          </button>
-          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={summary} data-testid="filter-summary">
-            {summary}
-          </p>
-          {(countActiveFilters(filters) > 0 || searchInView) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-mr-2 px-2 text-accent"
-              aria-label="Wyczyść filtry"
-              onClick={() => {
-                update(clearFilters(filters));
-                if (searchInView) viewSearch.onChange(false);
-              }}
-            >
-              Wyczyść
-            </Button>
-          )}
-        </div>
-        {noteOpen && (
-          <p className="px-3 pb-3 text-xs text-muted-foreground">
-            Moc to szacunek na podstawie powierzchni. Wynik nie jest obietnicą przyłączenia: pokazuje, jak mocno lokalizacja pasuje do profilu i
-            jakie dane jeszcze brakują.
-          </p>
+            Wyczyść
+          </Button>
         )}
       </div>
       {(sites.isPending || waitingForMap) && (
-        <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground" role="status">
+        <p className="flex items-center gap-2 px-5 py-3 text-sm text-rail-muted" role="status">
           <LoaderCircle className="size-4 animate-spin" aria-hidden /> Wczytuję lokalizacje…
         </p>
       )}
       {sites.isError && (
-        <p role="alert" className="p-4 text-sm text-bad">
+        <p role="alert" className="px-5 py-3 text-sm">
           Nie udało się wczytać lokalizacji.
         </p>
       )}
-      {sites.data && total === 0 && bbox && (
-        <EmptyState icon={MapPinned} title="Brak lokalizacji w tym obszarze">
-          W widocznej części mapy nie ma lokalizacji pasujących do filtrów. Przesuń lub oddal mapę albo wyłącz na niej „Szukaj w tym obszarze”.
-        </EmptyState>
-      )}
-      {sites.data && total === 0 && !bbox && (
-        <EmptyState icon={MapPinned} title="Brak lokalizacji dla tych filtrów">
-          Żadna lokalizacja nie pasuje do bieżących filtrów. Poszerz filtry albo pokaż wykluczone lokalizacje.
-        </EmptyState>
+      {sites.data && total === 0 && (
+        <div className="px-5 py-3 text-sm">
+          <p className="font-semibold">{bbox ? "Brak lokalizacji w tym obszarze" : "Brak lokalizacji dla tych filtrów"}</p>
+          <p className="mt-1 text-rail-muted">
+            {bbox
+              ? "W widocznej części mapy nie ma lokalizacji pasujących do filtrów. Przesuń lub oddal mapę albo wyłącz na niej „Szukaj w tym obszarze”."
+              : "Żadna lokalizacja nie pasuje do bieżących filtrów. Poszerz filtry albo wybierz inną ocenę."}
+          </p>
+          {other && (
+            <button type="button" className="mt-2 py-1 font-medium underline underline-offset-2" onClick={() => update({ ...filters, group: other.value })}>
+              Pokaż: {other.label} ({formatNumber(groups[other.value], 0)})
+            </button>
+          )}
+        </div>
       )}
       {sites.data && (total > 0 || pinned) && (
-        <PageScroll label="Wyniki" className="min-h-0 flex-1">
-          <ul className="flex flex-col gap-1 p-2" aria-label="Ranking lokalizacji">
+        <PageScroll label="Wyniki" className="min-h-0 flex-1 pb-4">
+          <ul aria-label="Ranking lokalizacji">
             {rows.map((site) => (
               <SiteRow
                 key={site.site_id}
@@ -303,15 +245,15 @@ export function SiteList({
             ))}
           </ul>
           {sites.hasNextPage && (
-            <div className="p-3">
+            <div className="px-5 pt-3">
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="w-full"
+                className="w-full border border-rail-muted/40 hover:bg-rail-2"
                 onClick={() => void sites.fetchNextPage()}
                 disabled={sites.isFetchingNextPage}
               >
-                Pokaż więcej ({items.length} z {total})
+                Pokaż więcej ({items.length} z {formatNumber(total, 0)})
               </Button>
             </div>
           )}

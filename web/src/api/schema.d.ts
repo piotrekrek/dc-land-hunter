@@ -146,6 +146,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/site-tiles/{z}/{x}/{y}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Site Tile
+         * @description The list's sites as a vector tile. Not from Martin: the map must follow every filter of the list.
+         */
+        get: operations["site_tile_api_site_tiles__z___x___y__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}": {
         parameters: {
             query?: never;
@@ -2763,6 +2783,27 @@ export interface components {
             feedback_top_reason?: ("built_up" | "land_use" | "zoning" | "grid" | "parcels" | "restriction" | "unavailable" | "other") | null;
         };
         /**
+         * SiteGroups
+         * @description How many sites match the filters in each group; `promising` is green and yellow together.
+         */
+        SiteGroups: {
+            /**
+             * Promising
+             * @default 0
+             */
+            promising: number;
+            /**
+             * Manual
+             * @default 0
+             */
+            manual: number;
+            /**
+             * Red
+             * @default 0
+             */
+            red: number;
+        };
+        /**
          * SiteMapOut
          * @description The site outline in metres (EPSG:2180, north up) around `origin_2180`, framed like a check sheet.
          */
@@ -2852,6 +2893,7 @@ export interface components {
         SitesPage: {
             /** Total */
             total: number;
+            groups: components["schemas"]["SiteGroups"];
             /** Offset */
             offset: number;
             /** Limit */
@@ -3439,15 +3481,19 @@ export interface operations {
             query?: {
                 sort?: "score" | "upside" | "completeness" | "area" | "mw";
                 order?: "asc" | "desc";
+                /** @description west,south,east,north, WGS84 */
+                bbox?: string | null;
+                limit?: number;
+                offset?: number;
+                cursor?: string | null;
                 min_mw?: number;
                 min_ha?: number;
                 include_excluded?: boolean;
                 powiat?: string | null;
                 voivodeship?: string | null;
                 profile?: ("built" | "container" | "pse100") | null;
-                hide_red?: boolean;
-                /** @description west,south,east,north, WGS84 */
-                bbox?: string | null;
+                /** @description promising = green or yellow; without a profile, in either DC profile */
+                group?: ("promising" | "manual" | "red") | null;
                 grid_badge?: ("Opublikowana moc" | "Bliskość sieci" | "Brak danych") | null;
                 /** @description Only sites flagged 'duży kampus' */
                 large_campus?: boolean;
@@ -3457,9 +3503,6 @@ export interface operations {
                 frozen_gmina?: boolean;
                 /** @description Only sites with a 220/400 kV node within this many km */
                 max_node_km?: number | null;
-                limit?: number;
-                offset?: number;
-                cursor?: string | null;
             };
             header?: never;
             path?: never;
@@ -3475,6 +3518,55 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SitesPage"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    site_tile_api_site_tiles__z___x___y__get: {
+        parameters: {
+            query?: {
+                min_mw?: number;
+                min_ha?: number;
+                include_excluded?: boolean;
+                powiat?: string | null;
+                voivodeship?: string | null;
+                profile?: ("built" | "container" | "pse100") | null;
+                /** @description promising = green or yellow; without a profile, in either DC profile */
+                group?: ("promising" | "manual" | "red") | null;
+                grid_badge?: ("Opublikowana moc" | "Bliskość sieci" | "Brak danych") | null;
+                /** @description Only sites flagged 'duży kampus' */
+                large_campus?: boolean;
+                /** @description Only sites that should be split */
+                split_suggested?: boolean;
+                /** @description Only sites with no MPZP found in a gmina without a plan ogólny */
+                frozen_gmina?: boolean;
+                /** @description Only sites with a 220/400 kV node within this many km */
+                max_node_km?: number | null;
+            };
+            header?: never;
+            path: {
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

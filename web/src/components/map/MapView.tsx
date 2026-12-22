@@ -10,6 +10,7 @@ import {
   LINE_LAYER_IDS,
   OWN_SOURCES,
   SITE_CLUSTER_ID,
+  SITE_DOT_ID,
   SITE_FILL_ID,
   STATION_LAYER_IDS,
   addGridLayers,
@@ -17,6 +18,7 @@ import {
   setCoverageData,
   setSiteHighlight,
   setSiteHover,
+  setSiteQuery,
   siteFocus,
   viewBbox,
   clusterZoomTarget,
@@ -42,13 +44,18 @@ const AOI_BOUNDS: [[number, number], [number, number]] = [
 const BASEMAP_TIMEOUT_MS = 8000;
 // How long the "part of the basemap did not load" note stays after the last basemap error.
 const BASEMAP_ISSUE_MS = 10_000;
-/** A candidate site is 10 to 80 ha (about 0.3 to 1 km across); this zoom shows it with its surroundings. */
-const FOCUS_ZOOM = 15;
+/** A candidate site is 10 to 80 ha (about 0.3 to 1 km across); this zoom shows it with the grid a few km around it. */
+const FOCUS_ZOOM = 12;
 // Framing a picked area's results never zooms in further than this (a whole powiat stays in view).
 const FRAME_MAX_ZOOM = 10;
 
-/** Clickable layers, in priority order: a station wins over a line passing through it. */
-const CLICKABLE: string[] = [...STATION_LAYER_IDS, ...LINE_LAYER_IDS, SITE_FILL_ID];
+/** Layers whose features are sites: a click picks the site. */
+const SITE_LAYER_IDS: string[] = [SITE_DOT_ID, SITE_FILL_ID];
+/**
+ * Clickable layers, in priority order: a station wins over a line passing through it. A site's dot comes first: it is
+ * drawn on top, and zoomed out some line passes under almost every dot.
+ */
+const CLICKABLE: string[] = [SITE_DOT_ID, ...STATION_LAYER_IDS, ...LINE_LAYER_IDS, SITE_FILL_ID];
 /** Lines are thin, so a click within this many pixels counts as a hit. */
 const HIT_PX = 6;
 
@@ -92,6 +99,7 @@ export function MapView({
   onViewChange,
   frame = null,
   initialCamera = null,
+  siteQuery = "",
 }: {
   focus?: MapFocus | null;
   /** The site under the pointer in the list: outlined on the map. */
@@ -106,6 +114,8 @@ export function MapView({
   initialCamera?: Camera | null;
   /** Points to frame (a picked voivodeship's or powiat's results); a new array moves the map again. */
   frame?: { lon: number; lat: number }[] | null;
+  /** The list's filters as an API query (`tileQuery`): the map draws the same sites as the list. */
+  siteQuery?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const onSiteClickRef = useRef(onSiteClick);
@@ -114,6 +124,7 @@ export function MapView({
   onSiteHoverRef.current = onSiteHover;
   const onViewChangeRef = useRef(onViewChange);
   onViewChangeRef.current = onViewChange;
+  const siteQueryRef = useRef(siteQuery);
   const selectedSiteRef = useRef<string | null>(null);
   const initialCameraRef = useRef(initialCamera);
   const [basemapFailed, setBasemapFailed] = useState(false);
@@ -186,9 +197,10 @@ export function MapView({
         return;
       }
       const props = feature.properties ?? {};
-      if (feature.layer.id === SITE_FILL_ID) {
-        // A site is picked, not described: its row in the list shows the details.
-        const picked = siteFocus(props, e.lngLat);
+      if (SITE_LAYER_IDS.includes(feature.layer.id)) {
+        // A site is picked, not described: the page shows it beside the map. A dot knows where its site is.
+        const at = feature.geometry.type === "Point" ? (feature.geometry.coordinates as [number, number]) : null;
+        const picked = siteFocus(props, at ? { lng: at[0], lat: at[1] } : e.lngLat);
         if (picked) onSiteClickRef.current?.(picked);
         return;
       }
@@ -212,7 +224,7 @@ export function MapView({
       const feature = featureAt(map, e.point);
       map.getCanvas().style.cursor = bubbleAt(map, e.point) || feature ? "pointer" : "";
       // Tell the list which candidate is under the pointer, only when that changes.
-      const over = feature?.layer.id === SITE_FILL_ID ? siteFocus(feature.properties ?? {}, e.lngLat) : null;
+      const over = feature && SITE_LAYER_IDS.includes(feature.layer.id) ? siteFocus(feature.properties ?? {}, e.lngLat) : null;
       if ((over?.siteId ?? null) !== hoveredSite) {
         hoveredSite = over?.siteId ?? null;
         onSiteHoverRef.current?.(over);
@@ -253,7 +265,7 @@ export function MapView({
     map.on("style.load", () => {
       // Runs for every style: setStyle() drops our layers, so they are added again after each one (basemap, theme
       // switch, fallback). Layers and visibility come from React state via visibleRef, so they survive a theme switch.
-      addGridLayers(map, visibleRef.current, shown === "dark", selectedSiteRef.current, coverageRef.current);
+      addGridLayers(map, visibleRef.current, shown === "dark", selectedSiteRef.current, coverageRef.current, siteQueryRef.current);
       settled = true;
       window.clearTimeout(timer);
     });
@@ -321,6 +333,13 @@ export function MapView({
     };
   }, [coverageOn, coverageLevel, coverageItem]);
 
+  // The list's filters changed. The first value goes in with the layers, so only a new one asks for tiles again.
+  useEffect(() => {
+    if (siteQueryRef.current === siteQuery) return;
+    siteQueryRef.current = siteQuery;
+    if (mapRef.current) setSiteQuery(mapRef.current, siteQuery);
+  }, [siteQuery]);
+
   // Switch the basemap when the theme changes. The map effect above runs first, so on mount this is a no-op.
   useEffect(() => {
     applyThemeRef.current?.(theme);
@@ -329,7 +348,12 @@ export function MapView({
   // Fly to the site picked in the list and mark it. Declared after the effect that creates the map, so it exists.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !focus) return;
+    if (!map) return;
+    if (!focus) {
+      selectedSiteRef.current = null;
+      setSiteHighlight(map, null);
+      return;
+    }
     map.resize(); // the map is hidden (0x0) on phones until "Mapa" is selected
     selectedSiteRef.current = focus.siteId;
     setSiteHighlight(map, focus.siteId);

@@ -62,3 +62,8 @@ export function formatDuration(seconds: number): string {
   return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
 }
 
+/** Polish plural: "1 działka", "2 działki", "5 działek". */
+export const plural = (n: number, one: string, some: string, many: string) => {
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return `${n} ${n === 1 ? one : few ? some : many}`;
+};

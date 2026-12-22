@@ -10,12 +10,15 @@ import {
   GRID_BADGE_OPTIONS,
   MW_OPTIONS,
   PROFILE_OPTIONS,
+  SITE_GROUPS,
   SORT_OPTIONS,
   clearFilters,
   countActiveFilters,
   parseNodeKm,
   resultCount,
   type SiteFilters,
+  type SiteGroup,
+  type SiteGroups,
 } from "@/lib/sites";
 
 interface Props {
@@ -23,6 +26,11 @@ interface Props {
   /** How many sites match; undefined while the list loads. */
   total?: number;
   onChange: (next: SiteFilters) => void;
+}
+
+interface BarProps extends Pick<Props, "filters" | "onChange"> {
+  /** How many sites match in each verdict group; undefined while the list loads. */
+  counts?: SiteGroups;
 }
 
 const selectClass = "h-11 w-full rounded-md border bg-surface px-2 text-sm lg:h-9";
@@ -168,12 +176,6 @@ function FilterPanel({ id, filters, total, onChange, onClose }: PanelProps) {
           <NodeKmInput value={filters.maxNodeKm} onChange={(km) => onChange({ ...filters, maxNodeKm: km })} />
         </div>
         <div className="col-span-2 grid grid-cols-1 lg:grid-cols-2 lg:gap-x-3">
-          {filters.profile && (
-            <label className={cn(checkClass, "lg:col-span-2")}>
-              <input type="checkbox" checked={filters.hideRed} onChange={(e) => onChange({ ...filters, hideRed: e.target.checked })} />
-              Ukryj odrzucone w wybranym profilu
-            </label>
-          )}
           <label className={checkClass}>
             <input type="checkbox" checked={filters.largeCampus} onChange={(e) => onChange({ ...filters, largeCampus: e.target.checked })} />
             Duży kampus
@@ -204,11 +206,35 @@ function FilterPanel({ id, filters, total, onChange, onClose }: PanelProps) {
   );
 }
 
+const COUNT_TONE: Record<SiteGroup, string> = { promising: "text-rail-count", manual: "text-rail-foreground", red: "text-rail-muted" };
+const BAR_TONE: Record<SiteGroup, string> = { promising: "bg-rail-count", manual: "bg-rail-foreground", red: "bg-bad" };
+
+/** How many sites each verdict has under the current filters; the picked one is what the list and the map show. */
+function VerdictTabs({ group, counts, onPick }: { group: SiteGroup; counts?: SiteGroups; onPick: (group: SiteGroup) => void }) {
+  return (
+    <div role="group" aria-label="Ocena" className="flex border-b border-rail-muted/30 px-5 pt-2">
+      {SITE_GROUPS.map((g) => (
+        <button
+          key={g.value}
+          type="button"
+          aria-pressed={g.value === group}
+          onClick={() => onPick(g.value)}
+          className="relative flex-auto py-2 pr-2 text-left hover:bg-rail-2 focus-visible:-outline-offset-2"
+        >
+          <span className={cn("block text-xl font-semibold tabular-nums", COUNT_TONE[g.value])}>{counts ? formatNumber(counts[g.value], 0) : "…"}</span>
+          <span className={cn("block text-[13px]", g.value === group ? "font-medium" : "text-rail-muted")}>{g.label}</span>
+          {g.value === group && <span className={cn("absolute inset-x-0 -bottom-px h-[3px]", BAR_TONE[g.value])} aria-hidden />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
- * The profile tabs in a row of their own, then "Filtry" and the sort order. Labels are Polish; the values are
+ * The profile tabs in a row of their own, the verdict tabs, then "Filtry" and the sort order. Labels are Polish; the values are
  * written to the URL by the parent. The profile says for whom the sites are judged, the filters narrow the list.
  */
-export function SiteFilterBar({ filters, total, onChange }: Props) {
+export function SiteFilterBar({ filters, counts, onChange }: BarProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -220,38 +246,47 @@ export function SiteFilterBar({ filters, total, onChange }: Props) {
   };
   return (
     <form aria-label="Filtry lokalizacji" onSubmit={(e) => e.preventDefault()}>
-      <div role="group" aria-label="Profil inwestora" className="flex border-b px-1 sm:px-2">
+      <div role="group" aria-label="Profil inwestora" className="flex border-b border-rail-muted/30 px-2 sm:px-3">
         {PROFILE_OPTIONS.map((o) => (
           <button
             key={o.value}
             type="button"
             title={o.title}
             aria-pressed={filters.profile === o.value}
-            onClick={() => onChange({ ...filters, profile: o.value, hideRed: o.value !== "" && filters.hideRed })}
+            onClick={() => onChange({ ...filters, profile: o.value })}
             className={cn(
               "-mb-px h-11 flex-auto whitespace-nowrap border-b-2 px-1 text-sm focus-visible:-outline-offset-2",
               filters.profile === o.value
-                ? "border-accent font-semibold text-accent-soft-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                ? "border-rail-count font-semibold text-rail-foreground"
+                : "border-transparent text-rail-muted hover:text-rail-foreground",
             )}
           >
             {o.label}
           </button>
         ))}
       </div>
-      <div className="flex items-center justify-between gap-3 px-3 pt-2.5">
-        <Button ref={buttonRef} type="button" variant="outline" className="px-3" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+      <VerdictTabs group={filters.group} counts={counts} onPick={(group) => onChange({ ...filters, group })} />
+      <div className="flex items-center justify-between gap-3 px-5 pt-3">
+        <Button
+          ref={buttonRef}
+          type="button"
+          variant="ghost"
+          className="border border-rail-muted/40 px-3 hover:bg-rail-2"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen(!open)}
+        >
           <SlidersHorizontal /> Filtry
           {active > 0 && (
-            <span aria-label={`aktywne: ${active}`} className="rounded-full bg-accent px-1.5 text-xs text-accent-foreground">
+            <span aria-label={`aktywne: ${active}`} className="rounded-full bg-rail-count px-1.5 text-xs text-rail">
               {active}
             </span>
           )}
         </Button>
-        <label className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+        <label className="flex min-w-0 items-center gap-1 text-sm text-rail-muted">
           Sortuj:
           <select
-            className="h-9 min-w-0 rounded-md bg-surface text-sm font-medium text-foreground"
+            className="h-9 min-w-0 rounded-md bg-rail text-sm font-medium text-rail-foreground"
             value={filters.sort}
             onChange={(e) => onChange({ ...filters, sort: e.target.value as SiteFilters["sort"] })}
           >
@@ -264,8 +299,8 @@ export function SiteFilterBar({ filters, total, onChange }: Props) {
         </label>
       </div>
       {open && (
-        <div className="lg:pt-2.5">
-          <FilterPanel id={panelId} filters={filters} total={total} onChange={onChange} onClose={close} />
+        <div className="lg:pt-3">
+          <FilterPanel id={panelId} filters={filters} total={counts?.[filters.group]} onChange={onChange} onClose={close} />
         </div>
       )}
     </form>
