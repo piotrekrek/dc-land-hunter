@@ -25,11 +25,12 @@ VerdictGroup = Literal["promising", "manual", "red"]
 VERDICTS = ("green", "yellow", "red", "manual")
 CAPACITY_NOTE = "brak danych o mocy (PSE nie publikuje dla odbiorów)"
 
-# A site is in range of its station within `max_km` (outline to the station point, EPSG:2180).
+# A site is in range of its station within `max_km` (outline to the station point, EPSG:2180). The distance is
+# the stored `node_km` (station_link.py), which the pse100 verdict reads too; computing it read every outline.
 # `profile` is a Literal, so the column name never comes from the query string.
 _IN_RANGE = """
     SELECT s.node_osm_id AS station_id, s.site_id, s.score, s.area_ha, s.estimated_mw,
-           s.verdict_{profile} AS verdict, ST_Distance(s.geom, n.geom) / 1000.0 AS dist_km,
+           s.verdict_{profile} AS verdict, s.node_km AS dist_km,
            s.verdict_{profile} IS DISTINCT FROM 'red' AS qualifying,
            CASE WHEN s.verdict_{profile} IN ('green', 'yellow') THEN 'promising'
                 WHEN s.verdict_{profile} = 'red' THEN 'red' ELSE 'manual' END AS verdict_group,
@@ -44,21 +45,20 @@ _IN_RANGE = """
     LEFT JOIN substations n2 ON n2.osm_id = s.node2_osm_id
     WHERE s.kind = 'standard' AND NOT s.excluded AND s.estimated_mw >= :min_mw
       AND n.cls = 'NODE_220_400' AND n.station_class = ANY(:classes)
-      AND ST_DWithin(s.geom, n.geom, :max_m){station}
+      AND s.node_km <= :max_km{only}
 """
 
 
 def _params(rules: Pse100, max_km: float, min_mw: float) -> dict[str, Any]:
     return {
         "min_mw": min_mw,
-        "max_m": max_km * 1000.0,
         "max_km": max_km,
         "classes": list(rules.station_classes),
     }
 
 
-def _in_range(profile: Profile, station: bool = False) -> str:
-    return _IN_RANGE.format(profile=profile, station=" AND n.osm_id = :station_id" if station else "")
+def _in_range(profile: Profile, only: str = "") -> str:
+    return _IN_RANGE.format(profile=profile, only=only)
 
 
 _STATIONS = """
@@ -89,6 +89,7 @@ _LINES = text(
            coalesce(sum(greatest(coalesce(l.circuits, 1), 1)), 0) AS circuits
     FROM substations n
     LEFT JOIN lines l ON l.voltage >= :min_v
+         AND ST_DWithin(l.geom, n.geom, :end_m)  -- implied by the ends, and it can use the index
          AND (ST_DWithin(ST_StartPoint(l.geom), n.geom, :end_m)
               OR ST_DWithin(ST_EndPoint(l.geom), n.geom, :end_m))
     WHERE n.osm_id = ANY(:ids)
@@ -111,13 +112,15 @@ _NOTES = text(
     """
 )
 
-_BEST = """
-    SELECT * FROM (
-        SELECT r.*, row_number() OVER (PARTITION BY r.station_id ORDER BY r.score DESC, r.site_id) AS rank
+# Only the ids are ranked; the rows, with their map points, are read for the few that win.
+_BEST_IDS = """
+    SELECT x.site_id FROM (
+        SELECT r.site_id,
+               row_number() OVER (PARTITION BY r.station_id ORDER BY r.score DESC, r.site_id) AS rank
         FROM ({in_range}) r WHERE r.qualifying
     ) x WHERE x.rank <= :best
-    ORDER BY x.station_id, x.rank
 """
+_BEST = "SELECT * FROM ({in_range}) r ORDER BY r.station_id, r.score DESC, r.site_id"
 
 
 def _site(row: Any) -> dict[str, Any]:
@@ -158,7 +161,7 @@ def _add_gminas(session: Session, sites: list[dict[str, Any]]) -> None:
         site["gmina"] = names.get(site["site_id"])
 
 
-def _res(row: Any) -> dict[str, Any] | None:
+def _res(row: Any, verified: bool) -> dict[str, Any] | None:
     """Wind and PV MW within `radius_km` of the station (OSM estimate), None until the backfill has run."""
     if row is None:
         return None
@@ -171,7 +174,7 @@ def _res(row: Any) -> dict[str, Any] | None:
         "source_id": row["source_id"],
         "as_of": None if row["as_of"] is None else row["as_of"].date().isoformat(),
         "confidence": row["confidence"],
-        "verified": load_scoring().stations.verified,
+        "verified": verified,
     }
 
 
@@ -202,10 +205,13 @@ def top_stations(
     limit: int = 100,
 ) -> dict[str, Any]:
     """Stations with at least one site in range, best first by the configured ranking keys."""
-    rules = load_scoring().pse100
+    scoring = load_scoring()
+    rules = scoring.pse100
     max_km = rules.max_km if max_km is None else max_km
     min_mw = rules.min_mw if min_mw is None else min_mw
     params = _params(rules, max_km, min_mw)
+    # Postgres compiles these queries (JIT) for longer than it runs them.
+    session.execute(text("SET LOCAL jit = off"))
     rows = [
         dict(r)
         for r in session.execute(text(_STATIONS.format(in_range=_in_range(profile))), params).mappings()
@@ -221,8 +227,12 @@ def top_stations(
     res = {r["station_id"]: r for r in session.execute(_RES, {"ids": ids}).mappings()}
     notes = {r["station_id"]: r for r in session.execute(_NOTES, {"ids": ids}).mappings()}
     best: dict[int, list[dict[str, Any]]] = {}
+    best_ids = session.scalars(
+        text(_BEST_IDS.format(in_range=_in_range(profile))), params | {"best": rules.best_sites}
+    ).all()
     for b in session.execute(
-        text(_BEST.format(in_range=_in_range(profile))), params | {"best": rules.best_sites}
+        text(_BEST.format(in_range=_in_range(profile, " AND s.site_id = ANY(:ids)"))),
+        params | {"ids": list(best_ids)},
     ).mappings():
         best.setdefault(b["station_id"], []).append(_site(b))
     _add_gminas(session, [s for sites in best.values() for s in sites])
@@ -242,7 +252,7 @@ def top_stations(
                 "circuits": int(lines[r["station_id"]]["circuits"]),
                 "lines_confidence": "estimated",
                 "capacity_note": CAPACITY_NOTE,
-                "res": _res(res.get(r["station_id"])),
+                "res": _res(res.get(r["station_id"]), scoring.stations.verified),
                 "notes": _notes(notes.get(r["station_id"])),
                 "sites": r["sites"],
                 "verdicts": {v: r[v] for v in VERDICTS},
@@ -297,7 +307,8 @@ def station_sites(
     min_mw = rules.min_mw if min_mw is None else min_mw
     where = "" if group is None else " WHERE r.verdict_group = :group"
     order = "r.dist_km" if group is None else "(r.verdict = 'green') DESC NULLS LAST, r.score DESC"
-    sql = f"SELECT * FROM ({_in_range(profile, station=True)}) r{where} ORDER BY {order}, r.site_id"
+    in_range = _in_range(profile, " AND n.osm_id = :station_id")
+    sql = f"SELECT * FROM ({in_range}) r{where} ORDER BY {order}, r.site_id"
     rows = list(
         session.execute(
             text(sql), _params(rules, max_km, min_mw) | {"station_id": station_id, "group": group}

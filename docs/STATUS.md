@@ -118,6 +118,15 @@ This file holds the current state and the entries since 13.12.2026, newest first
   counted M without the profile and "Ukryj odrzucone".
 - **Known limit:** the filters still do not apply to the map tiles, only to the list. A fifth profile tab would not fit.
 
+## "Stacje PSE": faster station list (22.12.2026)
+
+- **Why:** `GET /api/stations` took 4-5 s in the browser, 11 s right after a deploy.
+- **Causes:** `scoring.yaml` was parsed once per station; the distance to the station was computed again from every outline;
+  every 220/400 kV line was compared with every station; Postgres compiled (JIT) the queries for longer than it ran them.
+- **Now:** the config is read once, the distance is the stored `node_km` (the one the verdict uses), lines are found by the
+  index, JIT is off for this request, and migration 0032 adds a covering index (`sites_node_kept_ix`).
+- **Measured** on 170 000 generated sites: 1.6 s → 0.11 s, same answer. Not measured on production yet.
+
 ## "Stacje PSE": new layout and station order (22.12.2026)
 
 - **Why:** a UX audit of `/stacje`: rejected land decided the station order, the site list started with rejected sites
@@ -130,7 +139,7 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Page:** station list with search on the left; the chosen station with its sites by verdict (20 at a time) and a 20 km
   diagram on the right. The station and the group live in the URL (`?stacja=..&ocena=..`), so "back" keeps them. "Na mapie"
   opens the map in the PSE 100+ profile.
-- **Known issues:** `/api/stations` took 3-10 s from the owner's browser on 22.12.2026; not changed here. The list has no filters
+- **Known issues:** the list has no filters
   beyond the search box. The diagram places a site by a point on its surface, while the distance in the list is to its edge.
 - **Demo:** open `/stacje`, pick a station, switch "rokujące / do weryfikacji / odpada", open a site, go back.
 
