@@ -1,35 +1,58 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_FILTERS, countActiveFilters, describeFilters, focusFromParams, isDefaultFilters, parseFilters, parseNodeKm, placeLine, toParams, uniqueBySiteId } from "./sites";
+import { DEFAULT_FILTERS, clearFilters, countActiveFilters, describeFilters, focusFromParams, parseFilters, parseNodeKm, placeLine, resultCount, toParams, uniqueBySiteId } from "./sites";
 
 describe("countActiveFilters", () => {
-  it("counts only the filters hidden in the panel, not sort or profile", () => {
+  it("counts the filters behind the button, not sort or profile", () => {
     expect(countActiveFilters(DEFAULT_FILTERS)).toBe(0);
-    expect(countActiveFilters({ ...DEFAULT_FILTERS, sort: "area", profile: "built", hideRed: true })).toBe(0);
-    expect(countActiveFilters({ ...DEFAULT_FILTERS, minMw: 100, voivodeship: "14", powiat: "1421", maxNodeKm: 12.5, largeCampus: true })).toBe(5);
+    expect(countActiveFilters({ ...DEFAULT_FILTERS, sort: "area", profile: "built" })).toBe(0);
+    expect(countActiveFilters({ ...DEFAULT_FILTERS, profile: "built", hideRed: true })).toBe(1);
+    expect(countActiveFilters({ ...DEFAULT_FILTERS, minMw: 100, maxNodeKm: 12.5, largeCampus: true })).toBe(3);
+  });
+
+  it("counts a powiat and the voivodeship it lies in as one", () => {
+    expect(countActiveFilters(parseFilters(new URLSearchParams("powiat=1421")))).toBe(1);
   });
 });
 
 describe("filter summary and reset", () => {
-  it("says the defaults in one line", () => {
-    expect(describeFilters(DEFAULT_FILTERS)).toBe("Filtry domyślne: od 60 MW");
-    expect(isDefaultFilters(DEFAULT_FILTERS)).toBe(true);
-  });
-
-  it("counts sort as a change for the reset, but not for the filter line", () => {
-    const sorted = { ...DEFAULT_FILTERS, sort: "area" as const };
-    expect(describeFilters(sorted)).toBe("Filtry domyślne: od 60 MW");
-    expect(isDefaultFilters(sorted)).toBe(false);
+  it("is empty for the defaults, whatever the sort order and the profile", () => {
+    expect(describeFilters(DEFAULT_FILTERS)).toBe("");
+    expect(describeFilters({ ...DEFAULT_FILTERS, sort: "area", profile: "pse100" })).toBe("");
   });
 
   it("names a non-default minimum area, which an old link can still set", () => {
-    expect(describeFilters({ ...DEFAULT_FILTERS, minMw: 100, minHa: 20 })).toBe("Filtry: od 100 MW, powierzchnia od 20 ha");
+    expect(describeFilters({ ...DEFAULT_FILTERS, minMw: 100, minHa: 20 })).toBe("od 100 MW, powierzchnia od 20 ha");
+    expect(describeFilters({ ...DEFAULT_FILTERS, minMw: 0, minHa: 5, includeExcluded: true })).toBe(
+      "moc dowolna, powierzchnia od 5 ha, z wykluczonymi",
+    );
   });
 
-  it("keeps a chosen area minimum in the line while the power filter is open", () => {
-    expect(describeFilters({ ...DEFAULT_FILTERS, minMw: 0, minHa: 5, includeExcluded: true })).toBe(
-      "Filtry: moc dowolna, powierzchnia od 5 ha, z wykluczonymi",
-    );
+  it("names the picked area once its name is known", () => {
+    const filters = { ...DEFAULT_FILTERS, voivodeship: "30" };
+    expect(describeFilters(filters)).toBe("wybrane województwo");
+    expect(describeFilters(filters, "wielkopolskie")).toBe("wielkopolskie");
+    expect(describeFilters({ ...filters, powiat: "3021" })).toBe("wybrany powiat");
+  });
+
+  it("clears every filter but keeps the profile and the sort order", () => {
+    const filters = { ...DEFAULT_FILTERS, sort: "area" as const, profile: "built" as const, hideRed: true, voivodeship: "30", minMw: 100 };
+    expect(clearFilters(filters)).toEqual({ ...DEFAULT_FILTERS, sort: "area", profile: "built" });
+  });
+});
+
+describe("resultCount", () => {
+  it("follows the Polish plural rules", () => {
+    expect([0, 1, 2, 5, 12, 22, 112, 4535].map(resultCount)).toEqual([
+      "0 wyników",
+      "1 wynik",
+      "2 wyniki",
+      "5 wyników",
+      "12 wyników",
+      "22 wyniki",
+      "112 wyników",
+      "4535 wyników",
+    ]);
   });
 });
 
@@ -80,8 +103,7 @@ describe("site filters in the URL", () => {
     const params = toParams(filters);
     expect(params.get("wezel")).toBe("12.5");
     expect(parseFilters(params)).toEqual(filters);
-    expect(describeFilters(filters)).toBe("Filtry: od 60 MW, węzeł 220/400 kV PSE do 12,5 km");
-    expect(isDefaultFilters(filters)).toBe(false);
+    expect(describeFilters(filters)).toBe("węzeł 220/400 kV PSE do 12,5 km");
   });
 
   it("switches the node filter off for an empty or out-of-range value", () => {
@@ -132,10 +154,9 @@ describe("profile filters", () => {
     expect(toParams({ ...DEFAULT_FILTERS, hideRed: true }).toString()).toBe("");
   });
 
-  it("names the profile in the filter line", () => {
-    expect(describeFilters({ ...DEFAULT_FILTERS, profile: "built", hideRed: true })).toBe(
-      "Filtry: od 60 MW, profil budowane, bez odrzuconych",
-    );
+  it("says in the filter line that rejected sites are hidden, only with a profile", () => {
+    expect(describeFilters({ ...DEFAULT_FILTERS, profile: "built", hideRed: true })).toBe("bez odrzuconych");
+    expect(describeFilters({ ...DEFAULT_FILTERS, hideRed: true })).toBe("");
   });
 });
 

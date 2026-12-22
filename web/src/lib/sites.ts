@@ -36,12 +36,15 @@ export const GRID_BADGE_OPTIONS = ["Opublikowana moc", "Bliskość sieci"] as co
 export const MW_OPTIONS = [0, 60, 100, 150] as const;
 export const HA_OPTIONS = [0, 5, 10, 20, 30] as const;
 
-/** The investor profiles a site can be judged for ("" = no profile: the plain ranked list). */
+/**
+ * The investor profiles a site can be judged for ("" = no profile: the plain ranked list). The labels are tabs in a
+ * row that must fit a 320 px phone, so they are short; `title` is the full name where the tab shortens it.
+ */
 export const PROFILE_OPTIONS = [
-  { value: "", label: "Wszystkie" },
-  { value: "built", label: "Budowane" },
-  { value: "container", label: "Kontenerowe" },
-  { value: "pse100", label: "Kampus PSE 100+ (beta)" },
+  { value: "", label: "Wszystkie", title: undefined },
+  { value: "built", label: "Budowane", title: undefined },
+  { value: "container", label: "Kontenerowe", title: undefined },
+  { value: "pse100", label: "PSE 100+", title: "Kampus PSE 100+ (beta)" },
 ] as const;
 export type ProfileKey = (typeof PROFILE_OPTIONS)[number]["value"];
 
@@ -144,51 +147,51 @@ export function toParams(filters: SiteFilters): URLSearchParams {
   return params;
 }
 
-/** True when every field, sort included, has its default value. */
-export const isDefaultFilters = (filters: SiteFilters): boolean =>
-  (Object.keys(DEFAULT_FILTERS) as (keyof SiteFilters)[]).every((key) => filters[key] === DEFAULT_FILTERS[key]);
+/** The defaults for every filter; the profile and the sort order are not filters, so they stay as they are. */
+export const clearFilters = (filters: SiteFilters): SiteFilters => ({ ...DEFAULT_FILTERS, profile: filters.profile, sort: filters.sort });
 
 /**
- * The filters as a short Polish line above the list. Sort is not a filter, so it is left out.
- * The default line names only the MW filter: the area filter is off by default.
+ * The filters that differ from the defaults, as a short Polish line next to the result count; "" when none do.
+ * The profile and the sort order have their own controls on screen, so they are left out.
+ * `areaName` is the picked powiat's or voivodeship's name; until it is loaded the line only says that one is picked.
  */
-export function describeFilters(filters: SiteFilters): string {
-  const filtersAtDefault =
-    filters.minMw === DEFAULT_FILTERS.minMw && filters.minHa === DEFAULT_FILTERS.minHa && !filters.includeExcluded && !filters.voivodeship && !filters.profile && !filters.gridBadge && !filters.largeCampus && !filters.splitSuggested && !filters.frozenGmina && filters.maxNodeKm === null;
-  if (filtersAtDefault) return `Filtry domyślne: od ${DEFAULT_FILTERS.minMw} MW`;
-  const parts = [filters.minMw > 0 ? `od ${filters.minMw} MW` : "moc dowolna"];
-  if (filters.minHa > 0) parts.push(`powierzchnia od ${filters.minHa} ha`);
+export function describeFilters(filters: SiteFilters, areaName?: string): string {
+  const parts: string[] = [];
+  if (filters.powiat) parts.push(areaName ?? "wybrany powiat");
+  else if (filters.voivodeship) parts.push(areaName ?? "wybrane województwo");
+  if (filters.minMw !== DEFAULT_FILTERS.minMw) parts.push(filters.minMw > 0 ? `od ${filters.minMw} MW` : "moc dowolna");
+  if (filters.minHa !== DEFAULT_FILTERS.minHa) parts.push(`powierzchnia od ${filters.minHa} ha`);
+  if (filters.profile && filters.hideRed) parts.push("bez odrzuconych");
   if (filters.includeExcluded) parts.push("z wykluczonymi");
-  const profile = PROFILE_OPTIONS.find((o) => o.value === filters.profile && o.value !== "");
-  if (profile) parts.push(`profil ${profile.label.toLowerCase()}${filters.hideRed ? ", bez odrzuconych" : ""}`);
-  if (filters.powiat) parts.push("wybrany powiat");
-  else if (filters.voivodeship) parts.push("wybrane województwo");
   if (filters.gridBadge) parts.push(`sieć: ${filters.gridBadge.toLowerCase()}`);
   if (filters.largeCampus) parts.push("duży kampus");
   if (filters.splitSuggested) parts.push("do podziału");
   if (filters.frozenGmina) parts.push("gmina bez planu ogólnego");
   if (filters.maxNodeKm !== null) parts.push(`węzeł 220/400 kV PSE do ${formatNumber(filters.maxNodeKm)} km`);
-  return `Filtry: ${parts.join(", ")}`;
+  return parts.join(", ");
 }
 
-/**
- * How many filters in the collapsed panel differ from the defaults. The profile and its "hide rejected" box stay
- * visible next to the button, and the sort order is not a filter, so none of the three counts.
- */
+/** How many filters behind the "Filtry" button differ from the defaults. A powiat fixes its voivodeship: together one. */
 export function countActiveFilters(filters: SiteFilters): number {
   const d = DEFAULT_FILTERS;
   return [
     filters.minMw !== d.minMw,
     filters.minHa !== d.minHa,
     filters.includeExcluded,
-    filters.voivodeship !== "",
-    filters.powiat !== "",
+    filters.voivodeship !== "" || filters.powiat !== "",
+    filters.profile !== "" && filters.hideRed,
     filters.gridBadge !== "",
     filters.largeCampus,
     filters.splitSuggested,
     filters.frozenGmina,
     filters.maxNodeKm !== null,
   ].filter(Boolean).length;
+}
+
+/** "1 wynik", "3 wyniki", "4535 wyników" (Polish plural rules). */
+export function resultCount(n: number): string {
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return `${formatNumber(n, 0)} ${n === 1 ? "wynik" : few ? "wyniki" : "wyników"}`;
 }
 
 /** "gm. X, pow. Y" for a list row; the card adds the voivodeship. Names the API could not resolve are left out. */

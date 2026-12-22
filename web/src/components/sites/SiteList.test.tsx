@@ -197,14 +197,45 @@ describe("SiteList", () => {
     expect(await screen.findAllByTestId("site-row")).toHaveLength(3);
   });
 
-  it("names the active filters and resets them to the defaults", async () => {
-    mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
-    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?minMw=100&minHa=20" });
-    expect(await screen.findByText("Filtry: od 100 MW, powierzchnia od 20 ha")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Filtry/ })).toHaveTextContent("2");
+  it("names the active filters and clears them, keeping the profile and the sort order", async () => {
+    const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
+    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?minMw=100&minHa=20&profile=built&hideRed=1&sort=area" });
+    expect(await screen.findByText("od 100 MW, powierzchnia od 20 ha, bez odrzuconych")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Filtry/ })).toHaveTextContent("3");
     await userEvent.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
-    expect(screen.queryByText(/^Filtry:/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("filter-summary")).toBeEmptyDOMElement();
     expect(screen.queryByRole("button", { name: "Wyczyść filtry" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Budowane" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Sortuj:")).toHaveValue("area");
+    await waitFor(() => {
+      const last = new URL((spy.mock.calls.at(-1)![0] as Request).url, "http://localhost").searchParams;
+      expect(last.get("profile")).toBe("built");
+      expect(last.has("hide_red")).toBe(false);
+      expect(last.get("min_mw")).toBe("60");
+    });
+  });
+
+  it("opens the filters as a modal sheet on a phone, and gives the focus back when it closes", async () => {
+    mockFetch({ "/api/sites": { total: 3, offset: 0, limit: 50, items: [site({})] } });
+    // jsdom has neither matchMedia nor showModal.
+    const showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.open = true;
+    });
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    const original = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = showModal;
+    try {
+      renderWithProviders(<SiteList onSelect={() => {}} />);
+      await screen.findByTestId("site-row");
+      await openFilters();
+      expect(showModal).toHaveBeenCalledTimes(1);
+      await userEvent.click(screen.getByRole("button", { name: "Pokaż 3 wyniki" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Filtry/ })).toHaveFocus();
+    } finally {
+      HTMLDialogElement.prototype.showModal = original;
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks the API for sites near a PSE node only once a distance is typed", async () => {
@@ -389,19 +420,24 @@ describe("SiteList", () => {
     expect(url.searchParams.get("hide_red")).toBe("true");
   });
 
-  it("has no \"Wszystkie\" button: pressing the chosen profile again clears it", async () => {
-    const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({})] } });
-    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?profile=built" });
+  it("switches profiles with the tabs, and Wszystkie drops the profile together with hide-rejected", async () => {
+    const spy = mockFetch({ "/api/sites": { total: 1, offset: 0, limit: 50, items: [site({ profile_categories: { pse100: "yellow" } })] } });
+    const lastAsked = () => new URL((spy.mock.calls.at(-1)![0] as Request).url, "http://localhost").searchParams;
+    renderWithProviders(<SiteList onSelect={() => {}} />, { route: "/?profile=built&hideRed=1" });
     await screen.findByTestId("site-row");
-    expect(screen.queryByRole("button", { name: "Wszystkie" })).not.toBeInTheDocument();
-    const built = screen.getByRole("button", { name: "Budowane" });
-    expect(built).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(built);
-    expect(screen.getByRole("button", { name: "Budowane" })).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => {
-      const urls = spy.mock.calls.map(([input]) => new URL((input as Request).url, "http://localhost"));
-      expect(urls.at(-1)!.searchParams.get("profile")).toBeNull();
-    });
+    expect(screen.getByRole("button", { name: "Budowane" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "PSE 100+" }));
+    expect(await screen.findByTestId("profile-badge")).toHaveTextContent("PSE 100+: Warunkowo");
+    expect(lastAsked().get("profile")).toBe("pse100");
+    expect(lastAsked().get("hide_red")).toBe("true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Wszystkie" }));
+    expect(screen.getByRole("button", { name: "Wszystkie" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(lastAsked().has("profile")).toBe(false));
+    expect(lastAsked().has("hide_red")).toBe(false);
+    await openFilters();
+    expect(screen.queryByLabelText(/Ukryj odrzucone/)).not.toBeInTheDocument();
   });
 
   it("shows no profile badge without a chosen profile", async () => {
@@ -480,15 +516,23 @@ describe("SiteList", () => {
       asked.length = 0;
     });
 
-    it("sends no box while the toggle is off, and offers the toggle off by default", async () => {
+    it("sends no box while the toggle is off", async () => {
       answer(3, 3400);
-      const onChange = vi.fn();
-      renderWithProviders(<SiteList onSelect={() => {}} viewSearch={{ on: false, bbox: BOX, onChange }} />);
+      renderWithProviders(<SiteList onSelect={() => {}} viewSearch={{ on: false, bbox: BOX, onChange: () => {} }} />);
       await screen.findAllByTestId("site-row");
       expect(asked.every((p) => !p.has("bbox"))).toBe(true);
-      expect(screen.getByLabelText("Szukaj w tym obszarze")).not.toBeChecked();
-      await userEvent.click(screen.getByLabelText("Szukaj w tym obszarze"));
-      expect(onChange).toHaveBeenCalledWith(true);
+    });
+
+    it("switches the box off with Wyczyść, and counts all sites under the same profile", async () => {
+      answer(3, 3400);
+      const onChange = vi.fn();
+      renderWithProviders(<SiteList onSelect={() => {}} viewSearch={{ on: true, bbox: BOX, onChange }} />, { route: "/?profile=built&hideRed=1" });
+      await screen.findByText(/W widoku: 3 z 3400/);
+      const everywhere = asked.find((p) => p.get("limit") === "1")!;
+      expect(everywhere.get("profile")).toBe("built");
+      expect(everywhere.get("hide_red")).toBe("true");
+      await userEvent.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
+      expect(onChange).toHaveBeenCalledWith(false);
     });
 
     it("asks for the box when on, and says how many of all are in view", async () => {

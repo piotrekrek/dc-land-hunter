@@ -11,15 +11,17 @@ import { ScoreBadge } from "@/components/sites/ScoreBadge";
 import { SiteFilterBar } from "@/components/sites/SiteFilterBar";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAreas } from "@/lib/areas";
 import { formatHa, formatMW } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
-  DEFAULT_FILTERS,
+  PROFILE_OPTIONS,
+  clearFilters,
   countActiveFilters,
   describeFilters,
-  isDefaultFilters,
   parseFilters,
   placeLine,
+  resultCount,
   toParams,
   uniqueBySiteId,
   type SiteFilters,
@@ -87,7 +89,7 @@ function SiteRow({ site, profile, selected, hovered, onSelect, onHover }: RowPro
             <Badge variant={GRID_BADGE[site.grid_badge]}>{site.grid_badge}</Badge>
             {category && (
               <Badge variant={PROFILE_BADGE[category].variant} data-testid="profile-badge">
-                {profile === "built" ? "Budowane" : "Kontenerowe"}: {PROFILE_BADGE[category].word}
+                {PROFILE_OPTIONS.find((o) => o.value === profile)?.label}: {PROFILE_BADGE[category].word}
               </Badge>
             )}
             {site.excluded && <Badge variant="bad">Wykluczona</Badge>}
@@ -118,7 +120,7 @@ function SiteRow({ site, profile, selected, hovered, onSelect, onHover }: RowPro
   );
 }
 
-/** "Szukaj w tym obszarze": the list follows the map. `bbox` is the map's visible box, null until the map has reported it. */
+/** "Szukaj w tym obszarze" (the box is on the map): the list follows the map. `bbox` is the map's visible box, null until the map has reported it. */
 export interface ViewSearch {
   on: boolean;
   bbox: string | null;
@@ -205,6 +207,8 @@ export function SiteList({
               include_excluded: filters.includeExcluded,
               voivodeship: filters.voivodeship || undefined,
               powiat: filters.powiat || undefined,
+              profile: filters.profile || undefined,
+              hide_red: filters.hideRed || undefined,
               grid_badge: filters.gridBadge || undefined,
               large_campus: filters.largeCampus || undefined,
               split_suggested: filters.splitSuggested || undefined,
@@ -249,43 +253,52 @@ export function SiteList({
     setParams(toParams(next), { replace: true });
   };
 
+  const voivodeships = useAreas("wojewodztwo");
+  const powiats = useAreas("powiat");
+  const areaName = (filters.powiat ? powiats : voivodeships).find((a) => a.teryt === areaKey)?.name;
+  const summary = describeFilters(filters, areaName);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b p-3">
-        <SiteFilterBar filters={filters} onChange={update} />
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <p aria-live="polite" className="text-muted-foreground">
-            {sites.data && (bbox ? <>W widoku: {total} z {everywhere.data ?? "…"}</> : <>Wyników: {total}</>)}
+      <div className="border-b">
+        <SiteFilterBar filters={filters} total={sites.data?.pages[0]?.total} onChange={update} />
+        {/* One line at any width: the count, the note and the button keep their size, the summary is cut with "…". */}
+        <div className="flex min-h-11 items-center gap-2 whitespace-nowrap px-3 text-sm">
+          <p aria-live="polite" className="shrink-0 font-semibold">
+            {sites.data && (bbox ? <>W widoku: {total} z {everywhere.data ?? "…"}</> : resultCount(total))}
           </p>
-          {viewSearch && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={viewSearch.on} onChange={(e) => viewSearch.onChange(e.target.checked)} />
-              Szukaj w tym obszarze
-            </label>
-          )}
           <button
             type="button"
             aria-expanded={noteOpen}
             aria-label="Jak czytać moc i wynik"
             onClick={() => setNoteOpen(!noteOpen)}
-            className="rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+            className="shrink-0 rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
           >
             <Info className="size-4" aria-hidden />
           </button>
-          {!isDefaultFilters(filters) && (
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => update(DEFAULT_FILTERS)}>
-              Wyczyść filtry
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={summary} data-testid="filter-summary">
+            {summary}
+          </p>
+          {(countActiveFilters(filters) > 0 || searchInView) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-mr-2 px-2 text-accent"
+              aria-label="Wyczyść filtry"
+              onClick={() => {
+                update(clearFilters(filters));
+                if (searchInView) viewSearch.onChange(false);
+              }}
+            >
+              Wyczyść
             </Button>
           )}
         </div>
         {noteOpen && (
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="px-3 pb-3 text-xs text-muted-foreground">
             Moc to szacunek na podstawie powierzchni. Wynik nie jest obietnicą przyłączenia: pokazuje, jak mocno lokalizacja pasuje do profilu i
             jakie dane jeszcze brakują.
           </p>
-        )}
-        {(countActiveFilters(filters) > 0 || filters.profile !== "") && (
-          <p className="mt-1 text-xs text-muted-foreground">{describeFilters(filters)}</p>
         )}
       </div>
       {(sites.isPending || waitingForMap) && (
@@ -300,7 +313,7 @@ export function SiteList({
       )}
       {sites.data && total === 0 && bbox && (
         <EmptyState icon={MapPinned} title="Brak lokalizacji w tym obszarze">
-          W widocznej części mapy nie ma lokalizacji pasujących do filtrów. Przesuń lub oddal mapę albo wyłącz „Szukaj w tym obszarze”.
+          W widocznej części mapy nie ma lokalizacji pasujących do filtrów. Przesuń lub oddal mapę albo wyłącz na niej „Szukaj w tym obszarze”.
         </EmptyState>
       )}
       {sites.data && total === 0 && !bbox && (

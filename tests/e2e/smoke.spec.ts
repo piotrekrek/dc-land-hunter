@@ -71,7 +71,10 @@ test("the list can follow the map, and the layers panel remembers how it was lef
   await page.getByRole("button", { name: /^Filtry/ }).click();
   await expect(page.getByLabel("Dane o sieci")).toBeVisible();
   await expect(page.getByLabel("Duży kampus")).not.toBeChecked();
-  if (isMobile) await page.getByRole("button", { name: "Mapa" }).click();
+  if (isMobile) {
+    await page.getByRole("button", { name: "Zamknij filtry" }).click(); // on a phone the filters cover the screen
+    await page.getByRole("button", { name: "Mapa" }).click();
+  }
   const panel = page.getByRole("button", { name: "Warstwy mapy" });
   const wasOpen = (await panel.getAttribute("aria-expanded")) === "true";
   await panel.click();
