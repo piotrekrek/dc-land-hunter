@@ -325,6 +325,7 @@ def test_reprofile_and_rescore_keep_the_site_held(seeded: None, ann: TestClient,
     _decide(admin, fid, "confirmed")
     reprofile_sites()
     rescore_all(dry_run=False)
+    assert rescore_all(dry_run=False).written == 0  # a held site compares equal, so a rerun writes nothing
     stored = _stored(sid)
     assert stored["score"] == 0 and stored["excluded"] is True and stored["verdict_built"] == "red"
     _decide(admin, fid, "rejected")

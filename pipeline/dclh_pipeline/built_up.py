@@ -109,7 +109,7 @@ def release_profiles(profiles: dict[str, Any]) -> dict[str, Any]:
 
 
 def hold_columns(columns: dict[str, Any], at: str | None) -> dict[str, Any]:
-    """The `sites` columns of `scoring/rating.py` (score, verdicts or both) held since `at`, or as they are."""
+    """The `sites` columns of `scoring/rating.py` held since `at`, or as they are."""
     if at is None:
         return columns
     out = dict(columns)
