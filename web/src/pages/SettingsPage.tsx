@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { LoaderCircle, ServerCrash } from "lucide-react";
-import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
+import { SettingsHeader } from "@/components/layout/SettingsHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { PageScroll } from "@/components/PageScroll";
 import { Badge } from "@/components/ui/badge";
@@ -29,10 +29,8 @@ export function SettingsPage() {
   return (
     <PageScroll label="Ustawienia">
       <div className="mx-auto max-w-4xl p-4 md:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold">Ustawienia</h1>
-          <Badge>tylko podgląd · edycja w Fazie 4</Badge>
-        </div>
+        <SettingsHeader />
+        <Badge className="mt-4">tylko podgląd · edycja w Fazie 4</Badge>
         {isPending && <EmptyState icon={LoaderCircle} title="Wczytuję konfigurację…" className="[&_svg]:animate-spin" />}
         {isError && <EmptyState icon={ServerCrash} title="Nie udało się pobrać konfiguracji" tone="bad" />}
         {data && (
@@ -95,18 +93,6 @@ export function SettingsPage() {
             </Card>
           </div>
         )}
-        <Card className="mt-4" data-testid="claude-link">
-          <CardHeader>
-            <CardTitle>Połączenie z Claude</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm">
-            Jak podłączyć Claude, połączone aplikacje i dostęp zespołu:{" "}
-            <Link to="/claude" className="font-medium text-accent underline-offset-2 hover:underline">
-              zakładka Claude
-            </Link>
-            .
-          </CardContent>
-        </Card>
       </div>
       <SourcesSection />
     </PageScroll>

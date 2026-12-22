@@ -80,7 +80,7 @@ export function invitation(connectorUrl: string): string {
   return [
     "Cześć! Możesz pytać Claude o lokalizacje z DC Land Hunter.",
     "",
-    `1. Zaloguj się w aplikacji: ${app} i otwórz zakładkę Claude.`,
+    `1. Zaloguj się w aplikacji: ${app} i wejdź w Ustawienia, zakładka Claude.`,
     "2. W claude.ai wejdź w Customize → Connectors → + Add → Add custom connector.",
     `3. Nazwa: DC Land Hunter, adres: ${connectorUrl}`,
     "4. Kliknij Connect, zaloguj się i wybierz Zezwól.",
