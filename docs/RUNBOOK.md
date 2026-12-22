@@ -111,6 +111,10 @@ To start a missed night by hand (the deadline is still the next 07:00):
 docker exec dclh-scheduler-1 dclh enqueue plan_searches --payload '{"limit": 16}'
 ```
 
+The same refresh runs on its own every Sunday at 08:00 (`dclh enqueue refresh_sources --payload '{"sources":
+["osm_power"]}'`): fetch, parse, `load-grid`, `backfill-node-id --redo` and `backfill-station-res` in one job. To run it now,
+enqueue that line in the day window; the result is in Zadania.
+
 ## Troubleshooting
 
 | Symptom | Check |
