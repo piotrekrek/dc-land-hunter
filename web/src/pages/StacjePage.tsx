@@ -75,7 +75,7 @@ function StationRail({
           className="mt-4 h-10 w-full rounded-md border border-rail-muted/40 bg-rail-2 px-3 text-sm placeholder:text-rail-muted"
         />
       </div>
-      <ul className="min-h-0 flex-1 overflow-y-auto pb-4">
+      <ul className="relative min-h-0 flex-1 overflow-y-auto pb-4">
         {shown.map((s) => {
           const current = s.station_id === selected.station_id;
           return (

@@ -98,7 +98,7 @@ export function SiteRail({ siteId, site }: { siteId: string; site?: SiteSummary 
             Nie udało się wczytać listy.
           </p>
         )}
-        <ul className="min-h-0 flex-1 overflow-y-auto pb-4">
+        <ul className="relative min-h-0 flex-1 overflow-y-auto pb-4">
           {rows.map((s) => (
             <Row key={s.site_id} site={s} current={s.site_id === siteId} profile={filters.profile} onPick={() => setOpen(false)} />
           ))}
