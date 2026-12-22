@@ -1,5 +1,25 @@
 # Status
 
+## Powered brownfield must lie on the plant; CI reads GML offline (22.12.2026)
+
+Why: an orthophoto review of the 34 largest built-up brownfields ("Do weryfikacji", 21.12.2026) found housing
+estates (Warszawa, Siechnice), fields (Łasin) and logistics parks among them.
+
+- **#299**: `powered_brownfield()` needs OSM industrial areas covering half of the site; before, an area within 200 m
+  was enough. Waterworks, PERN, ports, Gaz-System, the private DSO ESV, and operator tags naming a DSO in any `;`
+  value no longer count as a plant's own station (`is_plant_operator`; `is_foreign_operator` and station classes
+  are unchanged). New label "Teren przemysłowy z własną stacją 110 kV". New command `dclh backfill-brownfield`.
+- **#300**: tests set `GML_DOWNLOAD_SCHEMA=NO`. GDAL fetched the EGiB XSD from mapy.geoportal.gov.pl for every GML
+  fixture without a git-ignored `.gfs`; that host now hangs for GitHub runners, and the Python job timed out three
+  times (main too). Production still reads the schema.
+- **Production, 22.12.2026**: backup `dclh-nightly-20261222-0842.dump`; deployed cd9f5011; `backfill-brownfield --write`
+  changed 522 sites, flag 689 → 167; `reprofile`: red in both profiles 153,476 → 153,519, sites with the
+  brownfield built-up check 206 → 117. Spot checks: the Warszawa estate (site-66b9bfc79ddc) is red/red; Siechnice and
+  Łasin lost the flag; Anwil Włocławek and the PASS Błonie park keep it.
+- **Not done, owner to decide**: `rescore-all` was only dry-run. It would rewrite all 407,938 sites, change 34,617
+  scores and move "wykluczone" 117,264 → 83,150: rule drift since the last rescore, far beyond this change. Until it
+  runs (or the powiat is searched again), the 522 sites keep their old brownfield score bonus.
+
 ## R6 (C5): cable route proxy `route_corridor` (21.12.2026)
 
 - **What:** fact `route_corridor` per site (`source_id osm_power`, `confidence estimated`, informational, no points): a straight
