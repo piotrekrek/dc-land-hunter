@@ -169,3 +169,15 @@ def test_only_sites_whose_score_detail_differs_are_written() -> None:
     reworded = json.loads(row["score_json"])
     reworded["items"][0]["explanation_pl"] = "stary opis"  # older wording, same points
     assert needs_write(reworded, row, (row["score"], row["large_campus"], row["excluded"]))
+
+
+def test_a_full_rescore_keeps_a_site_outside_the_search_area_hidden() -> None:
+    """The planner's exclusion is not a scoring rule, so the features alone would bring the site back."""
+    features, _ = _stored()
+    stored = json.loads(rescored_row(features, CFG)["score_json"])
+    outside = {"key": "outside_aoi", "mode": "exclude", "reason_pl": "poza obszarem", "penalty_points": 0.0}
+    stored["exclusions"] = [*stored["exclusions"], outside]  # as `hide_sites_outside_aoi` leaves it
+    row = rescored_row(features, CFG, stored)
+    assert row["excluded"] is True
+    assert json.loads(row["score_json"])["exclusions"][-1] == outside
+    assert not needs_write(stored, row, (row["score"], row["large_campus"], True))  # nothing to rewrite
