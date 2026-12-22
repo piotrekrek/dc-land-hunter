@@ -84,6 +84,31 @@ test("the list can follow the map, and the layers panel remembers how it was lef
   if (!wasOpen) await expect(page.getByLabel("Sieć energetyczna")).toBeVisible();
 });
 
+test("a long list scrolls in its own column, never the page", async ({ page, isMobile }) => {
+  // The test database is empty, so the list's answer is made up. Its rows hold `sr-only` labels, which are placed
+  // absolutely: once they stretched the document, and the wheel over the picked site scrolled into empty space.
+  const items = Array.from({ length: 50 }, (_, i) => ({
+    site_id: `site-e2e-${i}`,
+    area_ha: 12,
+    estimated_mw: 72,
+    project_mw: 60,
+    score: 70,
+    lon: 17,
+    lat: 52,
+    flags: [],
+    profile_categories: { built: "yellow", container: "yellow", pse100: "red" },
+  }));
+  const groups = { promising: 50, manual: 0, red: 0 };
+  await page.route(/\/api\/sites(\?|$)/, (route) => route.fulfill({ json: { total: 50, groups, offset: 0, limit: 50, items, next_cursor: null } }));
+  for (const path of ["/", "/lokalizacje/site-e2e-0"]) {
+    await page.goto(path);
+    if (isMobile && path !== "/") await page.getByRole("button", { name: "Zmień lokalizację" }).click();
+    await expect(page.getByText("punktów, rokująca").nth(40)).toBeAttached();
+    const [height, view] = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
+    expect(height, path).toBeLessThanOrEqual(view);
+  }
+});
+
 test("settings page lists every configured source", async ({ page, isMobile }) => {
   await page.goto("/ustawienia");
   await expect(page.getByRole("heading", { name: "Źródła danych" })).toBeVisible();
