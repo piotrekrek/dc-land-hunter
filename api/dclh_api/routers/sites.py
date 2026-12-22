@@ -114,17 +114,21 @@ def _unavailable() -> HTTPException:
 SiteGroup = Literal["promising", "manual", "red"]
 
 
+def _promising_sql(profile: Literal["built", "container", "pse100"] | None) -> str:
+    # `profile` is a Literal, so the column names never come from the query string.
+    columns = [f"verdict_{profile}"] if profile else ["verdict_built", "verdict_container"]
+    return " OR ".join(f"{c} IN ('green', 'yellow')" for c in columns)
+
+
 def _group_sql(profile: Literal["built", "container", "pse100"] | None) -> str:
     """SQL for a site's group in the profile: green and yellow together are the sites worth a call.
 
     Without a profile the better of the two data-centre verdicts counts, so a site is rejected only when both
     reject it. A site stored before profiles existed has no verdict: nobody has judged it, so it is "manual".
     """
-    # `profile` is a Literal, so the column names never come from the query string.
     columns = [f"verdict_{profile}"] if profile else ["verdict_built", "verdict_container"]
-    promising = " OR ".join(f"{c} IN ('green', 'yellow')" for c in columns)
     red = " AND ".join(f"{c} = 'red'" for c in columns)
-    return f"CASE WHEN {promising} THEN 'promising' WHEN {red} THEN 'red' ELSE 'manual' END"
+    return f"CASE WHEN {_promising_sql(profile)} THEN 'promising' WHEN {red} THEN 'red' ELSE 'manual' END"
 
 
 @dataclass(frozen=True)
@@ -133,11 +137,17 @@ class SiteFilter:
 
     where: str  # every filter except the group, so the group counts can ignore it
     group_sql: str
+    promising_sql: str
     group: SiteGroup | None
     params: dict[str, Any]
 
     @property
     def where_group(self) -> str:
+        # Spelled out, not `CASE ... = 'promising'`: only then can the verdict indexes find these few hundred
+        # sites among 100k. The CASE read thousands of rows for the first list page
+        # and the whole table for a wide tile.
+        if self.group == "promising":
+            return f"{self.where} AND ({self.promising_sql})"
         return f"{self.where} AND {self.group_sql} = '{self.group}'" if self.group else self.where
 
 
@@ -190,7 +200,13 @@ def site_filter(
         # The generated column (migration 0022) is NULL without the fact, so such sites drop out.
         where += " AND dist_node_km <= :max_node_km"
         params["max_node_km"] = max_node_km
-    return SiteFilter(where=where, group_sql=_group_sql(profile), group=group, params=params)
+    return SiteFilter(
+        where=where,
+        group_sql=_group_sql(profile),
+        promising_sql=_promising_sql(profile),
+        group=group,
+        params=params,
+    )
 
 
 @router.get("/sites", response_model=SitesPage)
@@ -270,6 +286,14 @@ def list_sites(
 SITE_OUTLINE_ZOOM = 11
 # More points than this in one tile would cover each other: they are counted on a grid of 8 x 8 cells instead.
 MAX_TILE_POINTS = 800
+# Up to this zoom a tile covers a large part of Poland. Walking the spatial index then reads each table page
+# many times over (240k page reads for a table of 26k), so the box is compared without it (`{in_box}`).
+WIDE_TILE_ZOOM = 6
+_IN_BOX = "s.geom && env.area"
+_IN_BOX_WIDE = (
+    "ST_XMax(s.geom) >= ST_XMin(env.area) AND ST_XMin(s.geom) <= ST_XMax(env.area) "
+    "AND ST_YMax(s.geom) >= ST_YMin(env.area) AND ST_YMin(s.geom) <= ST_YMax(env.area)"
+)
 
 # The tile, and where to look for its sites in EPSG:2180: the tile (with a margin for outlines that cross its
 # edge) cut to a box around Poland, because EPSG:2180 is not defined far away from it. The edges are densified
@@ -300,7 +324,7 @@ _TILE_POINTS = f"""{_TILE_ENV},
         SELECT s.site_id, s.area_ha, s.tone, ST_X(c.p) AS px, ST_Y(c.p) AS py
         FROM env, (SELECT site_id, area_ha, geom, {{tone}} AS tone FROM sites {{where}}) s,
              LATERAL (SELECT ST_Transform(ST_Centroid(s.geom), 3857) AS p) c
-        WHERE s.geom && env.area
+        WHERE {{in_box}}
           AND ST_X(c.p) >= ST_XMin(env.g) AND ST_X(c.p) < ST_XMax(env.g)
           AND ST_Y(c.p) >= ST_YMin(env.g) AND ST_Y(c.p) < ST_YMax(env.g)
     ),
@@ -338,7 +362,7 @@ def site_tile(
     params = {**chosen.params, "z": z, "x": x, "y": y}
     template = _TILE_OUTLINES
     if z < SITE_OUTLINE_ZOOM:
-        template = _TILE_POINTS
+        template = _TILE_POINTS.replace("{in_box}", _IN_BOX_WIDE if z <= WIDE_TILE_ZOOM else _IN_BOX)
         params["max_points"] = MAX_TILE_POINTS
     # `replace`, not `format`: a filter's SQL may hold braces (the frozen gmina's JSON).
     sql = template.replace("{tone}", chosen.group_sql).replace("{where}", chosen.where_group)
