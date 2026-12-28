@@ -137,7 +137,9 @@ This file holds the current state and the entries since 13.12.2026, newest first
   every 220/400 kV line was compared with every station; Postgres compiled (JIT) the queries for longer than it ran them.
 - **Now:** the config is read once, the distance is the stored `node_km` (the one the verdict uses), lines are found by the
   index, JIT is off for this request, and migration 0032 adds a covering index (`sites_node_kept_ix`).
-- **Measured** on 170 000 generated sites: 1.6 s → 0.11 s, same answer. Not measured on production yet.
+- **Measured** on 170 000 generated sites: 1.6 s → 0.11 s, same answer. On production (28.12.2026, 581 000 sites) the list took
+  0.9 s: the join that shows the second station made Postgres read the table beside the index. Counting no longer has that
+  join; its two queries take 0.11 s there instead of 0.9 s.
 
 ## "Stacje PSE": new layout and station order (22.12.2026)
 

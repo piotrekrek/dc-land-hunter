@@ -27,6 +27,9 @@ CAPACITY_NOTE = "brak danych o mocy (PSE nie publikuje dla odbiorów)"
 
 # A site is in range of its station within `max_km` (outline to the station point, EPSG:2180). The distance is
 # the stored `node_km` (station_link.py), which the pse100 verdict reads too; computing it read every outline.
+# Counting and ranking read only the columns of `sites_node_kept_ix` (migration 0032). Any other column of
+# `sites`, also one used only in a join, can make Postgres read the table: 134 000 pages and 0.9 s instead of
+# 0.1 s on production (28.12.2026).
 # `profile` is a Literal, so the column name never comes from the query string.
 _IN_RANGE = """
     SELECT s.node_osm_id AS station_id, s.site_id, s.score, s.area_ha, s.estimated_mw,
@@ -34,19 +37,23 @@ _IN_RANGE = """
            s.verdict_{profile} IS DISTINCT FROM 'red' AS qualifying,
            CASE WHEN s.verdict_{profile} IN ('green', 'yellow') THEN 'promising'
                 WHEN s.verdict_{profile} = 'red' THEN 'red' ELSE 'manual' END AS verdict_group,
-           s.node2_km AS second_km, s.node2_osm_id AS second_id, n2.name AS second_name,
-           ST_X(ST_Transform(n2.geom, 4326)) AS second_lon,
-           ST_Y(ST_Transform(n2.geom, 4326)) AS second_lat,
-           coalesce(s.node2_km <= :max_km, false) AS two_stations,
-           ST_X(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lon,
-           ST_Y(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lat
+           s.node2_km AS second_km, coalesce(s.node2_km <= :max_km, false) AS two_stations{columns}
     FROM sites s
-    JOIN substations n ON n.osm_id = s.node_osm_id
-    LEFT JOIN substations n2 ON n2.osm_id = s.node2_osm_id
+    JOIN substations n ON n.osm_id = s.node_osm_id{joins}
     WHERE s.kind = 'standard' AND NOT s.excluded AND s.estimated_mw >= :min_mw
       AND n.cls = 'NODE_220_400' AND n.station_class = ANY(:classes)
       AND s.node_km <= :max_km{only}
 """
+
+# What a listed site shows on top: its map point and its second station.
+_PLACE_COLUMNS = """,
+           s.node2_osm_id AS second_id, n2.name AS second_name,
+           ST_X(ST_Transform(n2.geom, 4326)) AS second_lon,
+           ST_Y(ST_Transform(n2.geom, 4326)) AS second_lat,
+           ST_X(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lon,
+           ST_Y(ST_Transform(ST_PointOnSurface(s.geom), 4326)) AS lat"""
+_PLACE_JOINS = """
+    LEFT JOIN substations n2 ON n2.osm_id = s.node2_osm_id"""
 
 
 def _params(rules: Pse100, max_km: float, min_mw: float) -> dict[str, Any]:
@@ -57,8 +64,14 @@ def _params(rules: Pse100, max_km: float, min_mw: float) -> dict[str, Any]:
     }
 
 
-def _in_range(profile: Profile, only: str = "") -> str:
-    return _IN_RANGE.format(profile=profile, only=only)
+def _in_range(profile: Profile) -> str:
+    """The sites to count and rank."""
+    return _IN_RANGE.format(profile=profile, columns="", joins="", only="")
+
+
+def _listed(profile: Profile, only: str) -> str:
+    """The same sites with what a list shows, for the few rows that `only` keeps."""
+    return _IN_RANGE.format(profile=profile, columns=_PLACE_COLUMNS, joins=_PLACE_JOINS, only=only)
 
 
 _STATIONS = """
@@ -231,7 +244,7 @@ def top_stations(
         text(_BEST_IDS.format(in_range=_in_range(profile))), params | {"best": rules.best_sites}
     ).all()
     for b in session.execute(
-        text(_BEST.format(in_range=_in_range(profile, " AND s.site_id = ANY(:ids)"))),
+        text(_BEST.format(in_range=_listed(profile, " AND s.site_id = ANY(:ids)"))),
         params | {"ids": list(best_ids)},
     ).mappings():
         best.setdefault(b["station_id"], []).append(_site(b))
@@ -307,7 +320,7 @@ def station_sites(
     min_mw = rules.min_mw if min_mw is None else min_mw
     where = "" if group is None else " WHERE r.verdict_group = :group"
     order = "r.dist_km" if group is None else "(r.verdict = 'green') DESC NULLS LAST, r.score DESC"
-    in_range = _in_range(profile, " AND n.osm_id = :station_id")
+    in_range = _listed(profile, " AND n.osm_id = :station_id")
     sql = f"SELECT * FROM ({in_range}) r{where} ORDER BY {order}, r.site_id"
     rows = list(
         session.execute(

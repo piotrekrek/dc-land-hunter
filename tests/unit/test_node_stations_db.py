@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from mcp.server.fastmcp import FastMCP
 from sqlalchemy import text
 
+from dclh_api import stations as api_stations
 from dclh_pipeline.config import load_scoring
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.plan_refresh import reprofile_sites
@@ -580,3 +582,14 @@ def test_list_and_site_list_use_the_stored_distance(stations: None, client: Test
         session.execute(text("UPDATE sites SET node_km = 25 WHERE node_osm_id = :n"), {"n": NEAR})
     assert [r["station_id"] for r in _rows(client, min_mw=0)["items"]] == [FAR]
     assert client.get(f"/api/stations/{NEAR}/sites", params={"min_mw": 0}).json()["total"] == 0
+
+
+def test_counting_reads_only_columns_of_the_covering_index(stations: None) -> None:
+    # Checked by column, not by query plan: whether Postgres reads the table for a column that only a dropped join
+    # uses depends on its version (16.9 on production does, 16.16 does not).
+    with session_scope() as session:
+        index = str(session.scalar(text("SELECT pg_get_indexdef('sites_node_kept_ix'::regclass)")))
+    held = set(re.findall(r"\w+", index))
+    used = set(re.findall(r"\bs\.(\w+)", api_stations._in_range("pse100")))
+    assert {"node_km", "score", "verdict_pse100"} <= used
+    assert used <= held, used - held
