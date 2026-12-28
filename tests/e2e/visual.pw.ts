@@ -1,0 +1,67 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function capture(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, name).toBeLessThanOrEqual(0);
+  await expect(page).toHaveScreenshot(name + ".png");
+}
+
+for (const width of [320, 390, 768, 1440]) {
+  for (const theme of ["light", "dark"] as const) {
+    test.describe(width + "px " + theme, () => {
+      test.use({ viewport: { width, height: 900 }, colorScheme: theme, hasTouch: width < 1000 });
+      const prefix = width + "-" + theme + "-";
+      test.beforeEach(async ({ page, baseURL }) => {
+        await page.route("**/*", async (route) => {
+          const url = new URL(route.request().url());
+          if (url.origin !== baseURL) return route.abort();
+          if (!url.pathname.startsWith("/api/")) return route.continue();
+          const reply = (json: unknown, status = 200) => route.fulfill({ json, status });
+          switch (url.pathname) {
+            case "/api/auth/me":
+              return new URL(page.url()).pathname === "/logowanie"
+                ? reply({}, 401)
+                : reply({ email: "qa@example.org", role: "member", mcp_access: false });
+            case "/api/auth/login": return reply({}, 401);
+            case "/api/health": return reply({ status: "ok" });
+            case "/api/checks": return reply({ items: [] });
+            case "/api/parcels/resolve": return reply({ detail: "Źródło danych chwilowo niedostępne." }, 503);
+            default: return reply({}, 404);
+          }
+        });
+      });
+
+      test("login and rejected credentials", async ({ page }) => {
+        await page.goto("/logowanie");
+        expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+        const email = page.getByLabel("E-mail");
+        const password = page.getByLabel("Hasło");
+        const submit = page.getByRole("button", { name: "Zaloguj się" });
+        for (const control of [email, password, submit]) await expect(control).toBeInViewport({ ratio: 1 });
+        await capture(page, prefix + "login");
+        await email.fill("qa@example.org");
+        await password.fill("invalid-test-password");
+        await submit.click();
+        await expect(page.getByRole("alert")).toContainText("Nieprawidłowy e-mail lub hasło");
+        await expect(password).toHaveValue("");
+        await capture(page, prefix + "login-error");
+      });
+
+      test("parcel form and service outage", async ({ page }) => {
+        await page.goto("/sprawdz-dzialke");
+        await expect(page.getByText("Jeszcze nic nie sprawdzano")).toBeVisible();
+        const field = page.getByLabel("Numer działki, współrzędne lub link");
+        const submit = page.getByRole("button", { name: "Znajdź działkę" });
+        await expect(submit).toBeDisabled();
+        await capture(page, prefix + "parcel");
+        await field.fill("306201_1.0002.1573");
+        await submit.click();
+        await expect(page.getByRole("alert")).toContainText("Źródło danych chwilowo niedostępne.");
+        await expect(field).toHaveValue("306201_1.0002.1573");
+        await expect(submit).toBeEnabled();
+        await capture(page, prefix + "parcel-outage");
+      });
+    });
+  }
+}
