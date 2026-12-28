@@ -10,11 +10,13 @@ from typing import Any
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from shapely.geometry import Point
 
 from dclh_pipeline.config import ScoringConfig, load_scoring
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.scoring import Fact, GridBadge, SiteFeatures, ZoningKind, ramp_down, score_site
 from dclh_pipeline.scoring.types import SiteScore
+from dclh_pipeline.scoring.zones import area_zone, zoned_config
 
 CFG = load_scoring()
 
@@ -755,3 +757,31 @@ def test_any_site_yields_a_well_formed_score(features: SiteFeatures) -> None:
     for c in s.categories:
         assert -1e-9 <= c.points <= c.max_points + 1e-9
         assert c.points <= c.upside_points + 1e-9
+
+
+@pytest.mark.parametrize(("offset_m", "minimum", "density"), [(49999, 5, 12), (50000, 5, 12), (50001, 10, 6)])
+@pytest.mark.parametrize("area", [4.999, 5.0, 9.999, 10.0])
+@pytest.mark.parametrize("cover", ["clear", "forest", "flood"])
+def test_standard_sites_at_the_warsaw_boundary(
+    offset_m: int, minimum: int, density: int, area: float, cover: str
+) -> None:
+    # Freeze the EPSG:2180 centre independently of the rules under test.
+    point = Point(636979 + offset_m, 486965)
+    cfg = zoned_config(CFG, area_zone(CFG, point))
+    features = full_features(
+        area_ha=F(area),
+        residential_clear_ha=F(area),
+        built_free_ha=F(area),
+        forest_pct=F(100.0 if cover == "forest" else 0.0),
+        flood_10_or_1_pct=F(100.0 if cover == "flood" else 0.0),
+    )
+    result = score_site(features, cfg)
+    modes = {e.key: e.mode for e in result.exclusions}
+    assert result.estimated_mw == pytest.approx(area * density)
+    assert result.excluded is (cover == "flood")
+    if cover == "clear":
+        assert ("area_below_min" in modes) is (area < minimum)
+    elif cover == "forest":
+        assert modes["forest_pct_over"] == "penalty"
+    else:
+        assert modes["flood_10_or_1_pct"] == "exclude"
