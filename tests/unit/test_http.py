@@ -177,7 +177,7 @@ def test_download_honours_retry_after_and_asks_for_an_uncompressed_body(
 def test_partial_download_restarts_without_duplicate_bytes(make_client: ClientFactory, tmp_path: Path) -> None:
     class Interrupted(httpx.SyncByteStream):
         def __iter__(self):
-            yield b"partial-corrupt-prefix"
+            yield b"x" * (1 << 20)  # Force one complete download chunk to reach the file.
             raise httpx.ReadTimeout("interrupted feed")
 
     attempts = 0
@@ -189,6 +189,7 @@ def test_partial_download_restarts_without_duplicate_bytes(make_client: ClientFa
         attempts += 1
         if attempts == 1:
             return httpx.Response(200, stream=Interrupted())
+        assert target.stat().st_size == 1 << 20
         return httpx.Response(200, content=b"complete")
 
     target = tmp_path / "source.bin"

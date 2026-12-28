@@ -68,3 +68,25 @@ def test_station_index_recovers_from_lock_timeout_and_preserves_scored_sites(mon
         with session_scope() as session:
             session.execute(text("DELETE FROM sites WHERE powiat = '1421'"))
         command.upgrade(cfg, "head")
+
+
+def test_interrupted_replacement_preserves_the_previous_search(migrated_db: None) -> None:
+    scored = score_candidates(parcel_sites(), layers(), CFG)
+    when = datetime(2026, 10, 10, tzinfo=UTC)
+    try:
+        with session_scope() as session:
+            write_sites(session, scored, scored_at=when, powiat="1421")
+        before = snapshot()
+        assert len(before) == 3
+        with pytest.raises(RuntimeError, match="worker stopped"):
+            with session_scope() as session:
+                write_sites(session, scored[:1], scored_at=when, powiat="1421")
+                assert session.scalar(text("SELECT count(*) FROM sites")) == 1
+                raise RuntimeError("worker stopped before commit")
+        assert snapshot() == before
+        with session_scope() as session:
+            write_sites(session, scored[:1], scored_at=when, powiat="1421")
+        assert len(snapshot()) == 1
+    finally:
+        with session_scope() as session:
+            session.execute(text("DELETE FROM sites WHERE powiat = '1421'"))
