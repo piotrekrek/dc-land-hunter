@@ -171,6 +171,15 @@ anonymous("anonymous visitors are redirected to the login page, which has no a11
   await expectNoSeriousA11yViolations(page);
 });
 
+anonymous("fields on a phone do not make iOS zoom and are easy to tap", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "touch screens only");
+  await page.goto("/logowanie");
+  const email = page.getByLabel("E-mail");
+  await expect(email).toHaveCSS("font-size", "16px");
+  await expect(email).toHaveCSS("height", "44px");
+  await expect(page.getByRole("button", { name: "Zaloguj się" })).toHaveCSS("height", "44px");
+});
+
 anonymous("a wrong password shows an error and does not log in", async ({ page }) => {
   await page.goto("/logowanie");
   await page.getByLabel("E-mail").fill(EMAIL);
