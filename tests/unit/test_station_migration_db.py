@@ -78,11 +78,10 @@ def test_interrupted_replacement_preserves_the_previous_search(migrated_db: None
             write_sites(session, scored, scored_at=when, powiat="1421")
         before = snapshot()
         assert len(before) == 3
-        with pytest.raises(RuntimeError, match="worker stopped"):
-            with session_scope() as session:
-                write_sites(session, scored[:1], scored_at=when, powiat="1421")
-                assert session.scalar(text("SELECT count(*) FROM sites")) == 1
-                raise RuntimeError("worker stopped before commit")
+        with pytest.raises(RuntimeError, match="worker stopped"), session_scope() as session:
+            write_sites(session, scored[:1], scored_at=when, powiat="1421")
+            assert session.scalar(text("SELECT count(*) FROM sites")) == 1
+            raise RuntimeError("worker stopped before commit")
         assert snapshot() == before
         with session_scope() as session:
             write_sites(session, scored[:1], scored_at=when, powiat="1421")
