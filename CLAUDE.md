@@ -31,9 +31,8 @@ The phase plan is in `docs/PLAN.md` and the current state is in `docs/STATUS.md`
 - Always open a pull request for every change; never push straight to `main`.
 - A ready PR (CI green, checks done, clear path) is merged and deployed without asking the owner. Ask first when the path is
   not clear: failing or flaky CI, an unresolved design choice, anything destructive to data, or a paid service.
-- **Codex checks what Claude Code writes** (`AGENTS.md`, `docs/RUNBOOK.md` "Codex: review and QA"). Before merging a PR that
-  changes code, look for Codex's review. Fix its P0 and P1 findings, or answer in the PR why one is wrong. If no review came
-  within 15 minutes of the last push, merge as before and say in the report that Codex did not check it.
+- Codex reviews and tests only when the owner starts it (`docs/RUNBOOK.md`, "Codex: review and QA"). Do not wait for it
+  before a merge and do not trigger it yourself.
 - Force-push is blocked in this environment. If a PR conflicts with `main`, merge `main` into the branch (or push the
   rebased commits to a new branch and open a replacement PR).
 - Add tests when fixing anything bigger than a one-liner.

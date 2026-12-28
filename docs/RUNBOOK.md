@@ -171,11 +171,11 @@ cd tests/e2e && pnpm install && pnpm exec playwright install chromium && pnpm te
 ## Codex: review and QA
 
 Codex (OpenAI) checks what Claude Code writes. Its rules are in `AGENTS.md` and `web/AGENTS.md` ("Code Review Rules"),
-its test procedure in `.agents/skills/qa-pr/SKILL.md`. Set up once, by the owner:
+its test procedure in `.agents/skills/qa-pr/SKILL.md`. Only the owner starts it (28.12.2026); merges do not wait for it.
 
-1. **Review of every PR:** connect GitHub to Codex for this repository, then turn on "Automatic review" at
-   <https://chatgpt.com/settings/code-review>. On GitHub Codex reports only P0 and P1 findings. By hand: comment
-   `@codex review` on the PR.
+1. **Review of a PR on GitHub:** connect GitHub to Codex for this repository once and leave "Automatic review" off
+   (<https://chatgpt.com/settings/code-review>). Then comment `@codex review` on the PR to be checked. On GitHub Codex
+   reports only P0 and P1 findings.
 2. **QA in the app or CLI:** open the repository folder in Codex and ask for `qa-pr` with the PR number. This is the
    way to test the running app, because it can use Docker on the computer. Use your own clone, never the VPS checkout.
 3. **Codex cloud (optional):** in the environment set Python 3.12 and Node.js 22, and `bash scripts/codex_setup.sh` as
