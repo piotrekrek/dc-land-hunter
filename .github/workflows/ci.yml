@@ -50,7 +50,14 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run dclh config-check
-      - run: uv run pytest
+      - name: Run tests and measure Python coverage
+        run: |
+          uv run pytest --junitxml=pytest.xml --cov=pipeline/dclh_pipeline --cov=api/dclh_api \
+            --cov-report=term:skip-covered --cov-report=json:coverage.json
+      - name: Summarize coverage and known gaps
+        if: always() && hashFiles('pytest.xml') != ''
+        run: |
+          python scripts/qa_summary.py pytest.xml coverage.json >> "$GITHUB_STEP_SUMMARY"
       # The database tests skip silently without the service, so run them on their own and fail on any skip.
       - name: Database tests must run, not skip
         run: |
@@ -82,7 +89,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit=vitest.xml
+      - name: Summarize frontend tests
+        if: always() && hashFiles('web/vitest.xml') != ''
+        run: python ../scripts/qa_summary.py vitest.xml >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm build
       - name: Generated API types are up to date
         run: pnpm gen:api && git diff --exit-code src/api/schema.d.ts
