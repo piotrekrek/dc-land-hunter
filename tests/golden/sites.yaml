@@ -5,7 +5,8 @@
 # verified on Geoportal in Phase 0 before they are used. Do not fill them with guesses.
 #
 # expect: not_excluded_top20pct  -> must not be hard-excluded and should rank in the top 20% of its powiat
-#         excluded_too_small     -> must be excluded with the reason "za mała powierzchnia"
+#         area_review -> check the full site footprint before judging the standard area minimum.
+# A shortfall alone is a penalty. A known parcel may cover only part of the site.
 
 sites:
   - name: Hillwood Reguły
@@ -77,7 +78,7 @@ sites:
     sources: ["https://www.datacenterdynamics.com/en/news/plans-announced-for-260mw-data-center-in-konin-poland/"]
 
   - name: Data4 Jawczyce
-    expect: excluded_too_small
+    expect: area_review
     decision: "kept by owner (11.10.2026): address only (Przyparkowa 21, 4 ha); verified 22.10.2026 on Geoportal (parcel 141/9, see below)"
     lon: 20.85075
     lat: 52.21107
@@ -90,7 +91,7 @@ sites:
     sources: ["https://uldk.gugik.gov.pl/?request=GetParcelById&id=143206_5.0005.141/9&result=teryt,voivodeship,county,commune,region,parcel,geom_wkt&srid=2180"]
 
   - name: Atman Duchnice
-    expect: excluded_too_small
+    expect: area_review
     decision: "kept by owner (11.10.2026): address only (Duchnicka 66); verify via geocoding + ULDK or revisit"
     lon: null
     lat: null
@@ -98,7 +99,7 @@ sites:
     sources: []
 
   - name: Switch Mory
-    expect: excluded_too_small
+    expect: area_review
     decision: "kept by owner (11.10.2026): address only (Kręta 39-37, Mory); verify via geocoding + ULDK or revisit"
     lon: null
     lat: null

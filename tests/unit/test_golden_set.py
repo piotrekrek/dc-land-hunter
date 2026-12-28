@@ -1,4 +1,4 @@
-"""Shape checks for the golden set. The real check (scores per site) arrives with scoring in Phase 2."""
+"""Reference inventory and coordinate checks, independent of synthetic scoring tests."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ def test_golden_set_matches_brief() -> None:
     for s in sites:
         by_expect.setdefault(s["expect"], set()).add(s["name"])
     assert len(by_expect["not_excluded_top20pct"]) == 4
-    assert by_expect["excluded_too_small"] == {"Data4 Jawczyce", "Atman Duchnice", "Switch Mory"}
+    assert by_expect["area_review"] == {"Data4 Jawczyce", "Atman Duchnice", "Switch Mory"}
 
 
 def test_unverified_coordinates_stay_empty() -> None:
