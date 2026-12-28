@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { detail } from "../../web/src/test/visualSite";
+
 async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -23,8 +25,12 @@ for (const width of [320, 390, 768, 1440]) {
               return new URL(page.url()).pathname === "/logowanie"
                 ? reply({}, 401)
                 : reply({ email: "qa@example.org", role: "member", mcp_access: false });
-            case "/api/auth/login": return reply({}, 401);
+            case "/api/auth/login": return reply({ detail: "Nieprawidłowy e-mail lub hasło" }, 401);
             case "/api/health": return reply({ status: "ok" });
+            case "/api/sites/site-a": return reply(detail);
+            case "/api/sites": return reply({
+              total: 0, items: [], groups: { promising: 0, manual: 0, red: 0 }, next_cursor: null, limit: 50, offset: 0,
+            });
             case "/api/checks": return reply({ items: [] });
             case "/api/parcels/resolve": return reply({ detail: "Źródło danych chwilowo niedostępne." }, 503);
             default: return reply({}, 404);
@@ -46,6 +52,14 @@ for (const width of [320, 390, 768, 1440]) {
         await expect(page.getByRole("alert")).toContainText("Nieprawidłowy e-mail lub hasło");
         await expect(password).toHaveValue("");
         await capture(page, prefix + "login-error");
+      });
+
+      test("site card with missing zoning and a failed orthophoto", async ({ page }) => {
+        await page.goto("/lokalizacje/site-a");
+        await expect(page.getByTestId("score")).toBeVisible();
+        await expect(page.getByText(/Nie udało się pobrać zdjęcia z Geoportalu/)).toBeAttached();
+        await expect(page.getByRole("button", { name: "Dodaj do projektu" })).toBeVisible();
+        await capture(page, prefix + "site-card");
       });
 
       test("parcel form and service outage", async ({ page }) => {

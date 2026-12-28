@@ -21,7 +21,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:" + port,
     locale: "pl-PL",
     timezoneId: "Europe/Warsaw",
-    reducedMotion: "reduce",
+    contextOptions: { reducedMotion: "reduce" },
     serviceWorkers: "block",
     trace: "retain-on-failure",
   },
