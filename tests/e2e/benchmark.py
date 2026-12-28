@@ -4,6 +4,7 @@ import math
 import os
 import statistics
 import time
+from contextlib import ExitStack
 
 import httpx
 from sqlalchemy import text
@@ -81,11 +82,16 @@ def main() -> None:
     site = load(size)
     print(f"## Synthetic API benchmark ({size:,} sites)\n")
     print("Three repeated footprints, one warm-up, 20 sequential samples per endpoint. Times in ms.\n")
-    print("| Endpoint | Median | p95 | Budget | Result |")
-    print("| --- | ---: | ---: | ---: | --- |")
-    with httpx.Client(base_url="http://api:8000/api/", timeout=60, trust_env=False) as client:
+    print("| Endpoint | Median | p95 | Budget | Base p95 | Change | Result |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
+    with ExitStack() as stack:
+        clients = {}
+        hosts = ["api", "qa-reference"] if os.getenv("QA_COMPARE") == "1" else ["api"]
         credentials = {"email": "e2e-admin@example.org", "password": os.environ["E2E_PASSWORD"]}
-        client.post("auth/login", json=credentials).raise_for_status()
+        for host in hosts:
+            url = f"http://{host}:8000/api/"
+            clients[host] = stack.enter_context(httpx.Client(base_url=url, timeout=60, trust_env=False))
+            clients[host].post("auth/login", json=credentials).raise_for_status()
         cases = [
             ("List", "sites", size - math.ceil(size / 3), 300),
             ("Filtered", "sites?min_ha=20", size // 3, 300),
@@ -93,9 +99,19 @@ def main() -> None:
             ("Stations", "stations?max_km=25&min_mw=60", 1, 300),
         ]
         for label, path, expected, budget in cases:
-            median, p95 = measure(client, path, expected)
+            baseline = change = "n/a"
+            reference = clients.get("qa-reference")
+            if reference:
+                _, previous = measure(reference, path, expected)
+                baseline = f"{previous:.1f}"
+            median, p95 = measure(clients["api"], path, expected)
             status = "review" if p95 > budget else "within budget"
-            print(f"| {label} | {median:.1f} | {p95:.1f} | {budget} | {status} |")
+            if reference:
+                delta = p95 / previous - 1
+                change = f"{delta:+.1%}"
+                if delta > 0.20:
+                    status = "review regression"
+            print(f"| {label} | {median:.1f} | {p95:.1f} | {budget} | {baseline} | {change} | {status} |")
     station_plan()
 
 

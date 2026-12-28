@@ -25,13 +25,17 @@ concurrency:
 
 jobs:
   benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        rows: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '[benchmark-all]') && '[1000,100000,500000]' || '[1000]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       COMPOSE_FILE: infra/docker-compose.yml
       COMPOSE_PROJECT_NAME: dclh-benchmark
       POSTGRES_DB: dclh_qa_test
-      QA_ROWS: ${{ inputs.rows || '1000' }}
+      QA_ROWS: ${{ inputs.rows || matrix.rows }}
       E2E_PASSWORD: e2e-benchmark-local-only
     steps:
       - uses: actions/checkout@v4
@@ -41,11 +45,29 @@ jobs:
           docker compose up -d api
           docker compose exec -T -e E2E_PASSWORD api \
             dclh user create e2e-admin@example.org --role admin --password-env E2E_PASSWORD
+      - name: Get the base API for a matched comparison
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: qa-base
+          persist-credentials: false
+          sparse-checkout: |
+            api
+            pipeline
+      - name: Start the base API with the same dependencies and database
+        if: github.event_name == 'pull_request'
+        run: |
+          docker compose run -d --rm --no-deps --name qa-reference \
+            -v "$PWD/qa-base/api:/app/api:ro" -v "$PWD/qa-base/pipeline:/app/pipeline:ro" api
+          echo "QA_COMPARE=1" >> "$GITHUB_ENV"
       - name: Check results and report latency and query plan
         run: |
           set -o pipefail
-          docker compose run -T --rm --no-deps -e QA_ROWS -e E2E_PASSWORD \
+          docker compose run -T --rm --no-deps -e QA_ROWS -e E2E_PASSWORD -e QA_COMPARE \
             -v "$PWD/tests:/app/tests:ro" api python -m tests.e2e.benchmark | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove disposable database
         if: always()
-        run: docker compose down -v
+        run: |
+          docker rm -f qa-reference || true
+          docker compose down -v
