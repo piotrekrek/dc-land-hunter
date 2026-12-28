@@ -17,6 +17,12 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Fields and buttons on a phone (28.12.2026)
+
+- On touch screens text fields are 16px, so iOS does not zoom into them, and fields and buttons are 44px tall.
+  The search hint in Kolejka is shorter, so it fits a phone.
+- Checked in an emulated phone only, with an empty database: not on a real iPhone, and not the site card.
+
 ## "Mapa i lista" in three columns, the map follows the list (22.12.2026)
 
 - **Goal of the page:** from the whole country to a few sites whose cards are worth opening. Jobs: pick promising sites

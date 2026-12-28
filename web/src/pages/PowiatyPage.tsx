@@ -149,7 +149,7 @@ export function PowiatyPage() {
                 value={rawQuery}
                 onChange={(e) => setRawQuery(e.target.value)}
                 aria-label="Szukaj powiatu"
-                placeholder={`Szukaj powiatu lub województwa (min. ${MIN_QUERY} litery)`}
+                placeholder={`Powiat lub województwo (min. ${MIN_QUERY} litery)`}
                 className="h-10 w-full rounded-md border bg-surface pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>

@@ -215,6 +215,20 @@
 }
 
 /* The RTB annex is printed to PDF on A4: no scroll heights, paper colours, no browser headers' margins. */
+/* Touch screens: iOS zooms the page into a field with text under 16px, and 44px is a comfortable tap target.
+   Unlayered on purpose, so it wins over the `text-sm` and `h-9` utilities on the fields. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select {
+    min-height: 2.75rem;
+  }
+}
+
 @media print {
   @page {
     size: A4;
