@@ -31,6 +31,8 @@ The phase plan is in `docs/PLAN.md` and the current state is in `docs/STATUS.md`
 - Always open a pull request for every change; never push straight to `main`.
 - A ready PR (CI green, checks done, clear path) is merged and deployed without asking the owner. Ask first when the path is
   not clear: failing or flaky CI, an unresolved design choice, anything destructive to data, or a paid service.
+- Codex reviews and tests only when the owner starts it (`docs/RUNBOOK.md`, "Codex: review and QA"). Do not wait for it
+  before a merge and do not trigger it yourself.
 - Force-push is blocked in this environment. If a PR conflicts with `main`, merge `main` into the branch (or push the
   rebased commits to a new branch and open a replacement PR).
 - Add tests when fixing anything bigger than a one-liner.
@@ -157,8 +159,10 @@ Out of scope by design: dense urban sites under 10 ha (for example Warsaw coloca
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues (`piotrekrek/dc-land-hunter`), used through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Tasks, specs and acceptance criteria live in `docs/PLAN.md`. GitHub Issues (`piotrekrek/dc-land-hunter`) are not used so far; if the
+owner asks for one, see `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: one `GLOSSARY.md` at the repo root. `docs/adr/` does not exist yet; decisions are in `docs/PLAN.md` ("Key decisions")
+and `docs/SCORING.md`. See `docs/agents/domain.md`.

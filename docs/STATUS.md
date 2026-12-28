@@ -17,6 +17,12 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Repo ready for Codex as reviewer and QA (28.12.2026)
+
+- `AGENTS.md`, `web/AGENTS.md`, the `qa-pr` skill and `scripts/codex_setup.sh`; owner's steps in `RUNBOOK.md`, "Codex: review
+  and QA". `STACK_MAP.md` brought up to date with the code.
+- **Not tested with Codex itself:** the owner has to connect the repository first.
+
 ## Fields and buttons on a phone (28.12.2026)
 
 - On touch screens text fields are 16px, so iOS does not zoom into them, and fields and buttons are 44px tall.
