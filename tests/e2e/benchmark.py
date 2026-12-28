@@ -75,15 +75,27 @@ def measure(client: httpx.Client, path: str, expected: int | str) -> tuple[float
     return statistics.median(samples), samples[math.ceil(0.95 * len(samples)) - 1]
 
 
+def wait_until_ready(client: httpx.Client) -> None:
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        try:
+            response = client.get("health", timeout=3)
+            if response.is_success and response.json().get("status") == "ok":
+                return
+        except httpx.TransportError:
+            pass  # The container can start before Uvicorn accepts requests.
+        time.sleep(2)
+    raise RuntimeError(f"API not ready: {client.base_url}")
+
+
 def main() -> None:
     size = int(os.environ["QA_ROWS"])
     if size not in (1000, 100000, 500000):
         raise ValueError("Unsupported dataset size")
-    site = load(size)
     print(f"## Synthetic API benchmark ({size:,} sites)\n")
     print("Three repeated footprints, one warm-up, 20 sequential samples per endpoint. Times in ms.\n")
-    print("| Endpoint | Median | p95 | Budget | Base p95 | Change | Result |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
+    print("| Endpoint | Median | p95 | Budget | Base p95 | Change | Repeat | Result |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
     with ExitStack() as stack:
         clients = {}
         hosts = ["api", "qa-reference"] if os.getenv("QA_COMPARE") == "1" else ["api"]
@@ -91,7 +103,9 @@ def main() -> None:
         for host in hosts:
             url = f"http://{host}:8000/api/"
             clients[host] = stack.enter_context(httpx.Client(base_url=url, timeout=60, trust_env=False))
+            wait_until_ready(clients[host])
             clients[host].post("auth/login", json=credentials).raise_for_status()
+        site = load(size)
         cases = [
             ("List", "sites", size - math.ceil(size / 3), 300),
             ("Filtered", "sites?min_ha=20", size // 3, 300),
@@ -99,7 +113,7 @@ def main() -> None:
             ("Stations", "stations?max_km=25&min_mw=60", 1, 300),
         ]
         for label, path, expected, budget in cases:
-            baseline = change = "n/a"
+            baseline = change = repeat = "n/a"
             reference = clients.get("qa-reference")
             if reference:
                 _, previous = measure(reference, path, expected)
@@ -110,8 +124,17 @@ def main() -> None:
                 delta = p95 / previous - 1
                 change = f"{delta:+.1%}"
                 if delta > 0.20:
-                    status = "review regression"
-            print(f"| {label} | {median:.1f} | {p95:.1f} | {budget} | {baseline} | {change} | {status} |")
+                    # Reverse the order to check for shared-runner noise and cache effects.
+                    _, second = measure(clients["api"], path, expected)
+                    _, second_base = measure(reference, path, expected)
+                    again = second / second_base - 1
+                    repeat = f"{again:+.1%}"
+                    if again > 0.20:
+                        status = "review repeated slowdown"
+            print(
+                f"| {label} | {median:.1f} | {p95:.1f} | {budget} | "
+                f"{baseline} | {change} | {repeat} | {status} |"
+            )
     station_plan()
 
 
