@@ -3,7 +3,8 @@
 Where everything lives on the VPS, what each piece does and why it is there. Read this before changing infra, deploy or data paths.
 Product goal and rules: `PROJECT_BRIEF.md` and `CLAUDE.md`. Phase plan: `docs/PLAN.md`. Current state: `docs/STATUS.md`.
 
-Last checked: 19.10.2026 (host `vps37201457`).
+Checked against the code on 28.12.2026: sections 1, 2, 4 and 5. Sizes and counts measured on the VPS (sections 1, 3 and 6)
+are from 19.10.2026 and are history, not the current state.
 
 ## 1. Runtime: one Docker Compose project
 
@@ -11,12 +12,12 @@ Compose file: `infra/docker-compose.yml`, project name `dclh`. Start or update w
 
 | Service | Image | What it does | Why it exists |
 |---|---|---|---|
-| `db` | `postgis/postgis:16-3.5` | PostgreSQL with PostGIS. Stores jobs, sources, snapshots, search runs, sites, users, sessions, substations, the `tiles` schema. | All geometry is EPSG:2180 in PostGIS. Published on `127.0.0.1:55432` only, for local tools. |
-| `migrate` | `dclh-python:local` | One-off `alembic upgrade head` (`api/alembic/versions/0001`–`0005`). | Schema changes run before API, worker and scheduler start. |
-| `api` | `dclh-python:local` | FastAPI app (`api/dclh_api`, routers `auth`, `config`, `health`, `sites`, `sources`). Port 8000 inside the network only. | Serves the web app's JSON. Health check on `/api/health`. |
-| `worker` | `dclh-python:local` | Runs `dclh worker --exclude-kinds check_parcel`: takes queued jobs from the `jobs` table one at a time. | Long work (EGiB downloads, searches, discovery) must not run inside a web request. |
-| `check-worker` | `dclh-python:local` | Runs `dclh worker --kinds check_parcel --interval 2` (`mem_limit` 800m). Idle until the Sprawdź działkę job exists. | A person's check must not wait behind a nightly search that runs for hours. The two workers split the queue by job kind. |
-| `scheduler` | `dclh-python:local` | supercronic reads `infra/crontab`. It only enqueues jobs, the worker runs them. TZ `Europe/Warsaw`. | Nightly powiat searches (21:00–07:00) and the Monday discovery check (07:30). |
+| `db` | `postgis/postgis:16-3.5` | PostgreSQL with PostGIS: sources and snapshots, jobs and search runs, sites with their history and feedback, stations and lines, parcel checks, projects and watches, land prices, users, sessions and OAuth, the `tiles` schema. | All geometry is EPSG:2180 in PostGIS. Published on `127.0.0.1:55432` only, for local tools. |
+| `migrate` | `dclh-python:local` | One-off `alembic upgrade head` (hand-written migrations in `api/alembic/versions/`). | Schema changes run before API, worker and scheduler start. |
+| `api` | `dclh-python:local` | FastAPI app (`api/dclh_api`, one file per area in `routers/`) and the MCP connector for Claude (`mcp/`, on only when `DCLH_PUBLIC_URL` is set). Port 8000 inside the network only. | Serves the web app's JSON. Health check on `/api/health`. |
+| `worker` | `dclh-python:local` | Takes queued jobs from the `jobs` table one at a time, every kind except `check_parcel` and `deepen_site`. Exits after 15 idle minutes and restarts, to give memory back. | Long work (EGiB downloads, searches, discovery) must not run inside a web request. |
+| `check-worker` | `dclh-python:local` | Runs only `check_parcel` (Sprawdź działkę) and `deepen_site` (Sprawdź glebę i plan). `mem_limit` 1200m. | A person's request must not wait behind a nightly search that runs for hours. |
+| `scheduler` | `dclh-python:local` | supercronic reads `infra/crontab` (section 4). It enqueues jobs, the worker runs them. TZ `Europe/Warsaw`. | Nightly searches and scheduled source refreshes. |
 | `martin` | `ghcr.io/maplibre/martin:1.16.1` | Vector tile server. Publishes only the `tiles` schema (`infra/martin/config.yaml`). Routed at `/tiles`. | Map layers come from database views the pipeline creates. The PostGIS image also has TIGER geocoder tables, which must never be exposed. |
 | `web` | `dclh-web:local` | Caddy: serves the built React app from `/srv`, reverse-proxies `/api/*` and `/tiles/*`, proxies the basemap at `/basemap/*` to OpenFreeMap. Ports 80 and 443. | One origin for the browser (no CORS), security headers, HTTPS automatically when `SITE_ADDRESS` is a domain. |
 
@@ -42,6 +43,8 @@ Important: the bind mount on `/data/raw` hides whatever is under `/data/raw` in 
 | `.env` (repo root) | Local development only: `pipeline/dclh_pipeline/settings.py` reads it from the working directory when you run `uv run` without Docker | No (gitignored). Template: `.env.example`. | Points at the compose db on `:55432`. Not used on the VPS. |
 | `config/sources.yaml` | `dclh` CLI and pipeline | Yes | Every data source: id, URL, probes, plan (`mvp` / `v2` / `manual`). |
 | `config/scoring.yaml` | Scoring engine | Yes | Weights and thresholds for the site score. |
+| `config/profiles.yaml` | Investor profiles | Yes | Rules behind the three verdicts (DC budowane, DC kontenerowe, Kampus PSE 100+). |
+| `config/aoi.yaml` | `dclh aoi build` | Yes | How the area of interest is built, with the include list. |
 | `infra/crontab` | `scheduler` | Yes | Schedule. |
 
 ## 2. Code: what is where
@@ -50,13 +53,15 @@ Important: the bind mount on `/data/raw` hides whatever is under `/data/raw` in 
 |---|---|---|
 | `api/` | FastAPI app and Alembic migrations | `dclh_api/main.py` wires routers. `export_openapi.py` writes the OpenAPI schema used by the web app's typed client. |
 | `pipeline/dclh_pipeline/` | The `dclh` CLI and all data work | `cli.py` is the entry point (`discover`, `fetch`, `search`, `load-grid`, `kw-probe`, `worker`, `enqueue`, `user`, and more). |
-| `pipeline/dclh_pipeline/sources/` | One module per data source: `prg`, `egib`, `gdos`, `osm_power`, `uldk`, `manual`, plus `runner.py` and `base.py` | Each source writes snapshots through `snapshots.py`. |
-| `pipeline/dclh_pipeline/snapshots.py` | Content-addressed raw store | Writes `data/raw/<source>/objects/…` and `manifest.jsonl`. See section 3. |
+| `pipeline/dclh_pipeline/sources/` | One module per data source (parcels, plans, soil, flood, nature, grid operators, OSM layers, prices, and more), plus `runner.py` and `base.py` | Each source writes snapshots through `snapshots.py`. Status of each: `docs/SOURCES.md`. |
+| `pipeline/dclh_pipeline/snapshots.py`, `r2.py`, `response_cache.py` | Content-addressed raw store, its copy in Cloudflare R2, the answer cache for repeat searches | Writes `data/raw/<source>/objects/…` and `manifest.jsonl`. With R2 set up, `data/raw` is a bounded cache. See section 3. |
 | `pipeline/dclh_pipeline/search.py`, `powiat_search.py`, `grid_load.py`, `aoi_build.py` | Site search: seed area, clusters, hard filters, scoring, writing sites | `powiat_search` is the nightly per-powiat job. |
-| `pipeline/dclh_pipeline/scoring/` | Scoring engine | Config in `config/scoring.yaml`. |
+| `pipeline/dclh_pipeline/scoring/`, `profiles.py` | Scoring engine and investor profiles. `rating.py` is the one path that rates a stored site, used by search, deepening and rescore | Rules in `docs/SCORING.md`, config in `config/scoring.yaml` and `config/profiles.yaml`. |
+| `pipeline/dclh_pipeline/jobs.py` | The job queue: `HANDLERS` lists every job kind | `deepen.py`, `check_job.py`, `rcn_import.py`, `source_refresh.py` and `plan_refresh.py` hold the work of single kinds. |
+| `pipeline/dclh_pipeline/rescore.py`, `backfill*.py`, `*_backfill.py` | Redo scores or fill facts on stored sites | They change stored data: read the procedure first. Procedures in `docs/RUNBOOK.md`. |
 | `pipeline/dclh_pipeline/discovery.py`, `followup.py`, `kw_probe.py`, `capture.py` | Source discovery, the weekly live check, KW probe, Playwright network capture | Discovery output goes to `docs/SOURCES.md` and `data/discovery/`. |
-| `pipeline/dclh_pipeline/db/models.py` | SQLAlchemy tables | `sources`, `snapshots`, `runs`, `search_runs`, `jobs`, `substations`, `users`, `sessions`. |
-| `web/` | React + Vite + TypeScript SPA, all UI text in Polish | `src/pages` (Home, Settings, Sources, Site card, Login), `src/components/map` (MapLibre), `src/lib/format.ts` (Polish number and date formats), `src/api` (typed client, generated). |
+| `pipeline/dclh_pipeline/db/models.py` | SQLAlchemy models for some of the tables | The rest (`sites`, `site_history`, `parcel_checks`, and others) is read and written with SQL; the migrations are the full schema. |
+| `web/` | React + Vite + TypeScript SPA, all UI text in Polish | Routes in `src/App.tsx`, pages in `src/pages`, shared parts in `src/components`, logic and Polish formats in `src/lib`, typed API client in `src/api` (generated). |
 | `infra/docker/` | `python.Dockerfile`, `web.Dockerfile` | Both images are built on the VPS by compose. |
 | `infra/martin/` | Martin config | |
 | `scripts/deploy.sh` | Safe deploy: refuses dirty tree or non-`main` branch, `git pull --ff-only`, rebuild | |
@@ -65,7 +70,9 @@ Important: the bind mount on `/data/raw` hides whatever is under `/data/raw` in 
 | `data/aoi/aoi.geojson` | Area of interest (west and north of the Vistula) | Tracked in git (about 1.8 MB). |
 | `data/manual/` | CSV templates for manually imported sources (PSI, investment offers) | Tracked. |
 | `tests/` | `unit`, `golden`, `fixtures` (recorded responses, `live`, `egib`, `ogc`, `prg`, `pages`), `e2e` | |
-| `.github/workflows/ci.yml` | CI: Python (ruff, mypy, `dclh config-check`, pytest); Web (lint, typecheck, test, build, generated API types up to date); Docker images and Playwright smoke | |
+| `scripts/backup_db.sh` | Nightly database dump, kept locally and in R2 | Host cron on the VPS, see `docs/RUNBOOK.md`. |
+| `.github/workflows/` | `ci.yml`: Python and web checks. `stack.yml`: Docker images and the Playwright smoke test | Neither runs for a change that only touches docs. |
+| `CLAUDE.md`, `AGENTS.md`, `web/AGENTS.md`, `.claude/skills/`, `.agents/skills/` | Rules for the agents: Claude Code writes, Codex reviews and tests | Setup in `docs/RUNBOOK.md`, "Codex: review and QA". |
 
 ## 3. Data: the raw snapshot store
 
@@ -89,8 +96,14 @@ Current content (19.10.2026):
 
 | When (Warsaw time) | Job | Effect |
 |---|---|---|
-| Daily 21:00 | `plan_searches`, limit 16 powiats, window ends 07:00 | Queues the 16 powiats searched longest ago, after the priority powiats (the list saved in the Powiaty tab, table `powiat_priority`) that have no successful search yet. Each search fetches EGiB parcels for its seed area. |
+| Daily 21:00 | `plan_searches`, limit 16 powiats | Queues `deepen` (soil and zoning of the best sites) first, then one `search` per powiat; the window closes at 07:00. Order: `pick_powiats` in `powiat_search.py`. |
+| Daily 04:30 | `dclh oauth purge` | Deletes expired tokens of the Claude connector (runs directly, not a job). |
+| Daily 07:15 | `scripts/backup_db.sh` | Database dump. Host cron, not the scheduler container. |
 | Monday 07:30 | `discover` | Live check of every source; reports only, never blocks. |
+| Sunday 08:00 | `refresh_sources` (`osm_power`) | New electricity grid: stations and lines. |
+| Sunday 10:00 | `refresh_plan_register` | Refetches the plan register's act list and redoes the verdicts. |
+| 1st of the month 10:00 | `import_rcn` | One land price import per powiat. |
+| 2nd of the month 08:00 | `refresh_sources` (`gdos`, `tauron`, `energa`) | Protected areas and the operators' lists. |
 
 Manual runs: `docker compose -f infra/docker-compose.yml exec worker dclh …` (see `docs/RUNBOOK.md`). The "Uruchom teraz" button on the Sources page is for admins.
 
@@ -102,14 +115,15 @@ browser ──HTTPS──> web (Caddy)
                      ├─ /tiles/*   ──> martin ─────────┤
                      ├─ /basemap/* ──> OpenFreeMap     │
                      └─ /          ──> static SPA      ▼
-scheduler (cron) ──enqueue──> db.jobs <──poll── worker (dclh CLI) ──> public data services (WFS, PRG, OSM, GDOŚ, …)
+scheduler (cron) ──enqueue──> db.jobs <──poll── workers (dclh CLI) ─> public data services (WFS, PRG, OSM, GDOŚ, …)
                                  │                    │
                                  └──── PostGIS ◄──────┴──> data/raw (snapshots, bind mount)
 ```
 
+Claude (MCP) reaches `api` through the same Caddy, and raw snapshots and dumps are copied to Cloudflare R2 when it is set up.
 Only `web` is exposed to the internet (ports 80 and 443). `db` is bound to localhost. Everything else is on the Compose network.
 
-## 6. Disk usage (checked 19.10.2026: `/` at 97%, 981 MB free)
+## 6. Disk usage (history, checked 19.10.2026: `/` at 97%, 981 MB free)
 
 Total used: 27 GB of 29 GB.
 

@@ -168,6 +168,20 @@ End-to-end smoke tests (Playwright, against the running stack):
 cd tests/e2e && pnpm install && pnpm exec playwright install chromium && pnpm test
 ```
 
+## Codex: review and QA
+
+Codex (OpenAI) checks what Claude Code writes. Its rules are in `AGENTS.md` and `web/AGENTS.md` ("Code Review Rules"),
+its test procedure in `.agents/skills/qa-pr/SKILL.md`. Set up once, by the owner:
+
+1. **Review of every PR:** connect GitHub to Codex for this repository, then turn on "Automatic review" at
+   <https://chatgpt.com/settings/code-review>. On GitHub Codex reports only P0 and P1 findings. By hand: comment
+   `@codex review` on the PR.
+2. **QA in the app or CLI:** open the repository folder in Codex and ask for `qa-pr` with the PR number. This is the
+   way to test the running app, because it can use Docker on the computer. Use your own clone, never the VPS checkout.
+3. **Codex cloud (optional):** in the environment set Python 3.12 and Node.js 22, and `bash scripts/codex_setup.sh` as
+   both the setup and the maintenance script. Add no secrets. It runs the checks, but not the Docker stack or the
+   database tests.
+
 ## API types for the web app
 
 The TypeScript types are generated from the FastAPI schema. After changing an API model:
