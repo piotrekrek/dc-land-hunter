@@ -188,3 +188,34 @@ anonymous("a wrong password shows an error and does not log in", async ({ page }
   await expect(page.getByRole("alert")).toContainText("Nieprawidłowy e-mail lub hasło");
   await expect(page).toHaveURL(/\/logowanie$/);
 });
+
+test("a failed site search is distinct from an empty result and recovers on reload", async ({ page }) => {
+  const sites = /\/api\/sites(\?|$)/;
+  const empty = page.getByText("Brak lokalizacji dla tych filtrów");
+  const error = page.getByRole("alert").filter({ hasText: "Nie udało się wczytać lokalizacji." });
+
+  // Keep failing through automatic retries. A full navigation starts with a fresh query cache.
+  await page.route(sites, (route) => route.fulfill({ status: 503, json: { detail: "Service unavailable" } }));
+  await page.goto("/");
+  await expect(error).toBeVisible({ timeout: 15_000 });
+  await expect(empty).not.toBeVisible();
+
+  await page.unroute(sites);
+  await page.reload();
+  await expect(empty).toBeVisible();
+  await expect(error).not.toBeVisible();
+});
+
+anonymous("login controls fit the viewport at each supported width", async ({ page }) => {
+  await page.goto("/logowanie");
+  const controls = [page.getByLabel("E-mail"), page.getByLabel("Hasło"), page.getByRole("button", { name: "Zaloguj się" })];
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `login page at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
