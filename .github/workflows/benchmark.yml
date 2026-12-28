@@ -1,0 +1,51 @@
+name: Synthetic API benchmark
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/benchmark.yml"
+      - "tests/e2e/benchmark.py"
+      - "tests/e2e/seed.py"
+      - "api/dclh_api/stations.py"
+      - "api/dclh_api/routers/sites.py"
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: Synthetic site count
+        type: choice
+        options: ["1000", "100000", "500000"]
+        default: "1000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      COMPOSE_FILE: infra/docker-compose.yml
+      COMPOSE_PROJECT_NAME: dclh-benchmark
+      POSTGRES_DB: dclh_qa_test
+      QA_ROWS: ${{ inputs.rows || '1000' }}
+      E2E_PASSWORD: e2e-benchmark-local-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start fresh PostGIS and API
+        run: |
+          docker compose build api
+          docker compose up -d api
+          docker compose exec -T -e E2E_PASSWORD api \
+            dclh user create e2e-admin@example.org --role admin --password-env E2E_PASSWORD
+      - name: Check results and report latency and query plan
+        run: |
+          set -o pipefail
+          docker compose run -T --rm --no-deps -e QA_ROWS -e E2E_PASSWORD \
+            -v "$PWD/tests:/app/tests:ro" api python -m tests.e2e.benchmark | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Remove disposable database
+        if: always()
+        run: docker compose down -v
