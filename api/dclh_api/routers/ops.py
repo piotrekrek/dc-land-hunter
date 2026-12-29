@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from dclh_api.deps import db_session
 from dclh_api.security import admin_user
 from dclh_pipeline.db.models import UserRow
+from dclh_pipeline.job_outcome import Outcome, job_outcome
 
 router = APIRouter(tags=["ops"], dependencies=[Depends(admin_user)])
 
@@ -41,6 +42,10 @@ class JobItem(BaseModel):
     error: str | None
     # A search the worker took after the night window had closed: it did nothing and is not an attempt.
     skipped: bool = False
+    # What the job really did (`job_outcome.py`): "done" above also covers a search the night window cut off.
+    outcome: Outcome = "completed"
+    reason_code: str | None = None
+    stopped_before: str | None = None
 
 
 class FailingPowiat(BaseModel):
@@ -85,11 +90,13 @@ _FAILING_POWIATS = text(
     """
     SELECT l.teryt, a.name, l.finished_at AS failed_at, left(l.error, :chars) AS error
     FROM (
-        SELECT DISTINCT ON (payload->>'powiat')
-               payload->>'powiat' AS teryt, status, finished_at, error
-        FROM jobs
-        WHERE kind = 'search' AND payload ? 'powiat' AND status IN ('done', 'failed')
-        ORDER BY payload->>'powiat', created_at DESC
+        SELECT DISTINCT ON (j.payload->>'powiat')
+               j.payload->>'powiat' AS teryt, j.status, j.finished_at, j.error
+        FROM jobs j
+        LEFT JOIN runs r ON r.id = j.run_id
+        WHERE j.kind = 'search' AND j.payload ? 'powiat' AND j.status IN ('done', 'failed')
+          AND NOT COALESCE(r.summary ? 'skipped', false)  -- it saved nothing: the failure stands
+        ORDER BY j.payload->>'powiat', j.created_at DESC
     ) l
     LEFT JOIN admin_units a ON a.level = 'powiat' AND a.teryt = l.teryt
     WHERE l.status = 'failed'
@@ -108,7 +115,7 @@ _RECENT = text(
     """
     SELECT j.id, j.kind, j.status, j.payload->>'powiat' AS powiat, a.name AS powiat_name,
            j.requested_by, j.created_at, j.finished_at, left(j.error, :chars) AS error,
-           COALESCE(r.summary ? 'skipped', false) AS skipped
+           COALESCE(r.summary ? 'skipped', false) AS skipped, r.summary, j.error AS full_error
     FROM jobs j
     LEFT JOIN runs r ON r.id = j.run_id
     LEFT JOIN admin_units a ON a.level = 'powiat' AND a.teryt = j.payload->>'powiat'
@@ -116,6 +123,11 @@ _RECENT = text(
     LIMIT :limit
     """
 )
+
+
+def _job_item(row: dict[str, Any]) -> JobItem:
+    did = job_outcome(row["kind"], row["status"], row.pop("summary"), row.pop("full_error"))
+    return JobItem(**row, outcome=did.outcome, reason_code=did.reason_code, stopped_before=did.stopped_before)
 
 
 @router.get("/ops/jobs", response_model=OpsJobs)
@@ -130,7 +142,7 @@ def job_health(
     ]
     other_failed = int(session.execute(_FAILED_OTHER_24H).scalar_one())
     recent = [
-        JobItem(**row)
+        _job_item(dict(row))
         for row in session.execute(_RECENT, {"chars": ERROR_CHARS, "limit": RECENT_JOBS}).mappings()
     ]
     seen_at = session.execute(_SEEN_AT, {"email": user.email}).scalar_one_or_none()

@@ -4615,6 +4615,41 @@
             "type": "boolean",
             "title": "Skipped",
             "default": false
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "completed",
+              "partial",
+              "skipped",
+              "failed"
+            ],
+            "title": "Outcome",
+            "default": "completed"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "stopped_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped Before"
           }
         },
         "type": "object",

@@ -17,6 +17,14 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex audit fixes 4: what a job really did (29.12.2026)
+
+- A search the night window stopped is `done` in the queue although it saved nothing. `job_outcome.py` now gives each job
+  `completed`, `partial`, `skipped` or `failed` with a short reason code; `/api/ops/jobs` returns it next to `status` and
+  `skipped`, which stay as they were, and Zadania shows "Częściowo" and the reason.
+- **Fixed:** a skipped search hid the failure before it, so the powiat vanished from "Powiaty, których ostatnie wyszukiwanie
+  się nie udało". Skipped searches no longer count there. A skip is still not an attempt: the powiat stays first in line.
+
 ## Codex audit fixes 3: source versions, schedule, request interval (29.12.2026)
 
 - **Last good version:** searches, backfills and the nightly planner now read the newest PRG, OSM and GDOŚ version that

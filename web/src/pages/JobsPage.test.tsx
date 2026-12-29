@@ -19,6 +19,9 @@ const ops: OpsJobs = {
       kind: "search",
       status: "failed",
       skipped: false,
+      outcome: "failed",
+      reason_code: "database_error",
+      stopped_before: null,
       powiat: "0202",
       powiat_name: "powiat dzierżoniowski",
       requested_by: "planner",
@@ -31,6 +34,9 @@ const ops: OpsJobs = {
       kind: "discover",
       status: "done",
       skipped: false,
+      outcome: "completed",
+      reason_code: null,
+      stopped_before: null,
       powiat: null,
       powiat_name: null,
       requested_by: "ala@example.org",
@@ -43,6 +49,9 @@ const ops: OpsJobs = {
       kind: "search",
       status: "done",
       skipped: true,
+      outcome: "skipped",
+      reason_code: "window_closed",
+      stopped_before: "score",
       powiat: "0201",
       powiat_name: "powiat bolesławiecki",
       requested_by: "planner",
@@ -82,6 +91,17 @@ function accountServer(payload: () => OpsJobs) {
 }
 
 describe("JobsPage", () => {
+  it("says what a finished job really did: skipped, or only part of the work, and why", async () => {
+    const partial = { ...ops.recent[1]!, id: 62, kind: "deepen", outcome: "partial" as const, reason_code: "window_closed" };
+    mockFetch({ "/api/ops/jobs": { ...ops, recent: [partial, ops.recent[2]!, ops.recent[1]!] }, "/api/auth/me": admin });
+    renderWithProviders(<JobsPage />);
+    const rows = await screen.findAllByTestId("job-row");
+    expect(within(rows[0]!).getByText("Częściowo")).toBeInTheDocument();
+    expect(within(rows[0]!).getByText("Skończyło się okno nocne.")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Pominięte")).toBeInTheDocument();
+    expect(within(rows[2]!).getByText("Zakończone")).toBeInTheDocument();
+  });
+
   it("shows the failing powiat, the counts and the recent jobs in Polish", async () => {
     mockFetch({ "/api/ops/jobs": ops, "/api/auth/me": admin });
     renderWithProviders(<JobsPage />);
