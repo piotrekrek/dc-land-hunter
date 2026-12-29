@@ -219,9 +219,9 @@ def resolve(body: ResolveIn, session: Annotated[Session, Depends(db_session)]) -
     layout = None
     if resolution.items and not resolution.issues and not resolution.dropped:
         try:
-            layout = preview(
-                {p.parcel_id: p.geom for p in resolution.items}, load_scoring(), datetime.now(UTC)
-            )
+            # The oldest outline dates the set: ULDK answers are cached for up to 40 days.
+            as_of = min((p.fetched_at for p in resolution.items if p.fetched_at), default=datetime.now(UTC))
+            layout = preview({p.parcel_id: p.geom for p in resolution.items}, load_scoring(), as_of)
         except GEOSException:
             logger.warning("Skipping layout for invalid parcel topology")
     return ResolveOut(

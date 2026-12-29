@@ -176,6 +176,7 @@ class ResolvedParcel:
     lat: float
     in_aoi: bool | None  # None: the area of interest is not loaded
     source_text: str  # what the person typed
+    fetched_at: datetime | None = None  # when ULDK answered (the answer may come from the cache)
 
 
 @dataclass(frozen=True)
@@ -270,6 +271,7 @@ def _resolved(record: UldkParcel, source_text: str, aoi: BaseGeometry | None) ->
         lat=float(lat),
         in_aoi=None if aoi is None else bool(aoi.intersects(point)),
         source_text=source_text,
+        fetched_at=record.fetched_at,
     )
 
 

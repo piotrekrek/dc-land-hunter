@@ -6,7 +6,8 @@ Response format, confirmed by the CGE Konin live sample: a status line ("0" = ok
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 from pyproj import Transformer
@@ -25,6 +26,7 @@ class UldkParcel:
     county: str
     commune: str
     wkt: str | None  # SRID=2180;POLYGON(...), when requested
+    fetched_at: datetime | None = None  # when ULDK answered; a cached answer keeps its own date
 
 
 def parse_records(text: str) -> list[UldkParcel]:
@@ -79,4 +81,6 @@ def lookup(client: PoliteClient, params: dict[str, Any]) -> list[UldkParcel]:
     """Ask ULDK and parse the answer. A "no result" answer raises ValueError with ULDK's own text."""
     response = client.get(ULDK_URL, params=params)
     response.raise_for_status()
-    return parse_records(response.text)
+    cached_at = response.extensions.get("fetched_at")
+    fetched_at = datetime.now(UTC) if cached_at is None else datetime.fromtimestamp(cached_at, UTC)
+    return [replace(parcel, fetched_at=fetched_at) for parcel in parse_records(response.text)]
