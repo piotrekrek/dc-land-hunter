@@ -34,6 +34,9 @@
 # (about 10 minutes) and redo the verdicts, so a plan adopted since the last search shows up.
 0 10 * * 0 dclh enqueue refresh_plan_register
 
+# The prepared QA reports (docs/QA_REPORTS.md), daily at 12:30: one read-only pass over the sites, files only.
+30 12 * * * dclh enqueue qa_reports
+
 # One line about the host (memory, swap, disk) for the QA report `resources`. A shell script: starting Python every
 # 10 minutes would cost the memory it measures.
 */10 * * * * sh /app/infra/host_sample.sh

@@ -1,0 +1,234 @@
+"""The prepared QA reports on a real database with made-up sites: they add up, name what is unknown, and hold
+nothing that leads to a plot or a person."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+
+from dclh_pipeline.config import load_sources
+from dclh_pipeline.db import session_scope
+from dclh_pipeline.qa import common, generate
+from dclh_pipeline.scoring.run import score_candidates, write_sites
+from dclh_pipeline.settings import get_settings
+from tests.unit.test_scoring_run import CFG, X0, Y0, layers, parcel_sites
+
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
+NOW = datetime.now(UTC)
+TABLES = ("sites", "search_runs", "jobs", "runs", "lines", "substations", "admin_units", "aoi")
+
+
+def _wipe() -> None:
+    with session_scope() as session:
+        for table in TABLES:
+            session.execute(text(f"DELETE FROM {table}"))
+
+
+def _job(
+    session: Any, powiat: str, status: str, summary: dict[str, Any] | None, error: str | None = None
+) -> None:
+    run = session.execute(
+        text(
+            "INSERT INTO runs (kind, status, summary) VALUES ('search', 'ok', CAST(:s AS jsonb)) RETURNING id"
+        ),
+        {"s": json.dumps(summary or {})},
+    ).scalar_one()
+    session.execute(
+        text(
+            "INSERT INTO jobs (kind, status, payload, requested_by, run_id, error, finished_at) VALUES "
+            "('search', :st, CAST(:p AS jsonb), 'ala@example.org', :r, :e, now())"
+        ),
+        {"st": status, "p": json.dumps({"powiat": powiat}), "r": run, "e": error},
+    )
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Three powiats: searched, only failed, never tried; and one east of the search area."""
+    monkeypatch.setenv("DCLH_DATA_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    _wipe()
+    with session_scope() as session:
+        write_sites(session, score_candidates(parcel_sites(), layers(), CFG), scored_at=NOW, powiat="1421")
+        box = f"ST_MakeEnvelope({X0 - 1000}, {Y0 - 1000}, {X0 + 9000}, {Y0 + 9000}, 2180)"
+        session.execute(text(f"INSERT INTO aoi (geom) VALUES (ST_Multi({box}))"))
+        for i, (teryt, shift) in enumerate((("1421", 0), ("1422", 2000), ("1423", 4000), ("1499", 90_000))):
+            session.execute(
+                text(
+                    "INSERT INTO admin_units (level, teryt, name, geom) VALUES ('powiat', :t, :n, "
+                    f"ST_Multi(ST_MakeEnvelope({X0 + shift}, {Y0}, {X0 + shift + 1500}, {Y0 + 1500}, 2180)))"
+                ),
+                {"t": teryt, "n": f"powiat próbny {i}"},
+            )
+        session.execute(
+            text(
+                "INSERT INTO lines (osm_id, voltage, confidence, source_id, as_of, geom) VALUES (10, 110000, "
+                f"'estimated', 'osm_power', :at, ST_MakeLine(ST_SetSRID(ST_MakePoint({X0 + 1000}, {Y0 - 5000}), "
+                f"2180), ST_SetSRID(ST_MakePoint({X0 + 1000}, {Y0 + 5000}), 2180)))"
+            ),
+            {"at": NOW},
+        )
+        session.execute(
+            text(
+                "INSERT INTO search_runs (teryt, last_attempt_at, last_ok_at, status, sites, error) VALUES "
+                "('1421', now(), now(), 'ok', 3, NULL), ('1422', now(), NULL, 'failed', NULL, :e)"
+            ),
+            {"e": "ReadTimeout: https://example.org/parcel/143402_2.0001.77"},
+        )
+        _job(session, "1421", "done", {"sites": 3, "tiles": 40, "parcels_fetched": 900, "ru": {}})
+        _job(session, "1421", "done", {"skipped": "after the night window closed"})
+        _job(session, "1422", "failed", None, "ReadTimeout: https://example.org/parcel/143402_2.0001.77")
+    yield tmp_path / "qa"
+    _wipe()
+    get_settings.cache_clear()
+
+
+def _report(folder: Path, name: str) -> dict[str, Any]:
+    out: dict[str, Any] = json.loads((folder / "latest" / f"{name}.json").read_text())
+    return out
+
+
+def test_all_reports_describe_one_snapshot_and_have_the_common_fields(world: Path) -> None:
+    generate.generate_reports()
+    reports = {name: _report(world, name) for name in generate.REPORTS}
+    assert len({r["snapshot_id"] for r in reports.values()}) == 1
+    for name, r in reports.items():
+        assert r["report"] == name
+        assert {
+            "schema_version",
+            "generated_at_utc",
+            "data_as_of",
+            "application_commit",
+            "limitations",
+        } <= set(r)
+        assert r["scoring_config_version"] == common.config_version()
+        assert r["population_count"] is not None and 0 <= r["coverage_pct"] <= 100
+
+
+def test_nothing_in_the_reports_leads_to_a_plot_or_a_person(world: Path) -> None:
+    generate.generate_reports()
+    with session_scope() as session:
+        ids = session.execute(text("SELECT site_id, parcel_ids FROM sites")).all()
+    raw = "".join(p.read_text() for p in (world / "latest").glob("*.json"))
+    for site_id, parcels in ids:
+        assert site_id not in raw
+        assert not any(f'"{p}"' in raw for p in parcels)
+    assert "example.org" not in raw and "143402_2" not in raw
+    assert not re.search(r"\b\d{6}\.\d{2,}", raw)  # EPSG:2180 coordinates
+
+
+def test_scoring_histogram_and_verdicts_add_up_to_the_population(world: Path) -> None:
+    generate.generate_reports()
+    data = _report(world, "scoring")["data"]
+    assert (data["totals"]["standard_active"], data["totals"]["standard_excluded"]) == (2, 1)
+    for group in data["scores"].values():
+        assert group["histogram_sums_to_population"] is True
+    assert sum(v["n"] for v in data["verdicts"]["built"].values()) == 2
+    assert data["top_exclusion_reasons"][0]["key"] == "flood_10_or_1_pct"
+    lines = data["lines_110kv"]
+    assert lines["count_vs_n1_points_mismatch"] == lines["count_vs_stored_text_mismatch"] == 0
+    recount = lines["recount"]
+    # The sites were measured without a grid date, so a difference could not be blamed on the code.
+    assert recount["older_extract"]["equal"] == recount["sample"] == 2
+
+
+def test_powiaty_tell_never_tried_failed_and_skipped_apart(world: Path) -> None:
+    generate.generate_reports()
+    data = _report(world, "powiaty")["data"]
+    rows = {r["teryt"]: r for r in data["rows"]}
+    assert set(rows) == {"1421", "1422", "1423"}  # the one east of the river is not ours
+    assert {t: r["state"] for t, r in rows.items()} == {
+        "1421": "ok",
+        "1422": "failed_never_ok",
+        "1423": "never",
+    }
+    searches = rows["1421"]["searches"]
+    assert (searches["attempts"], searches["full"], searches["skipped"]) == (1, 1, 1)
+    last = rows["1421"]["last_search"]
+    assert last["parcels_fetched"] == 900
+    assert last["clusters"] is None  # an older run: not measured, not zero
+    assert rows["1422"]["last_failure_code"] == "source_timeout"
+    assert rows["1422"]["last_search"] is None
+    assert rows["1423"]["layers_pct"]["zoning"] is None  # no sites: not 0%
+    assert rows["1421"]["layers_pct"]["grid_lines"] == 100.0
+
+
+def test_top100_follows_the_app_order_and_is_not_padded(world: Path) -> None:
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET verdict_built = 'yellow', score = 50 WHERE NOT excluded"))
+        expected = list(
+            session.execute(
+                text("SELECT site_id FROM sites WHERE NOT excluded ORDER BY score DESC, site_id")
+            ).scalars()
+        )
+    generate.generate_reports()
+    key = common.pseudonym_key(world)
+    top = _report(world, "top100")["data"]["profiles"]["built"]
+    assert [p["site"] for p in top["positions"]] == [common.pseudonym(key, i) for i in expected]
+    assert (top["summary"]["listed"], top["summary"]["shortfall"]) == (2, 98)
+    assert top["summary"]["new"] is None  # nothing to compare with yet
+
+
+def test_the_next_snapshot_is_compared_with_the_one_before(world: Path) -> None:
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET verdict_built = 'yellow' WHERE NOT excluded"))
+    first = generate.generate_reports()["snapshot_id"]
+    assert generate.generate_reports()["snapshot_id"] == first  # same data, same id
+    assert _report(world, "scoring")["changes_since_previous"]["previous_snapshot_id"] is None
+    with session_scope() as session:
+        session.execute(
+            text(
+                "UPDATE sites SET score = score + 1, verdict_built = 'green' WHERE site_id = "
+                "(SELECT min(site_id) FROM sites WHERE NOT excluded)"
+            )
+        )
+    assert generate.generate_reports()["snapshot_id"] != first
+    changes = _report(world, "scoring")["changes_since_previous"]
+    assert (changes["previous_snapshot_id"], changes["mean"]) == (first, 0.5)
+    assert changes["verdicts"]["built"] == {"green": 1, "yellow": -1}
+    summary = _report(world, "top100")["data"]["profiles"]["built"]["summary"]
+    assert summary["new"] == summary["dropped"] == []
+    assert [(c["from"], c["to"]) for c in summary["verdict_changes"]] == [("yellow", "green")]
+    generate.generate_reports()  # a rerun on the same data keeps the comparison
+    assert _report(world, "scoring")["changes_since_previous"]["previous_snapshot_id"] == first
+
+
+def test_sources_account_for_every_configured_one(world: Path) -> None:
+    generate.generate_reports()
+    data = _report(world, "sources")["data"]
+    ids = [s.id for s in load_sources().sources]
+    assert [s["source_id"] for s in data["sources"]] == ids
+    assert data["accounted_for"] == data["configured"] == len(ids) == sum(data["by_status"].values())
+    by_id = {s["source_id"]: s for s in data["sources"]}
+    assert by_id["prg"]["status"] == "no_data"
+    assert by_id["nid"]["status"] == "not_implemented"
+    assert by_id["egib"]["powiats_with_data"] == 1
+    assert by_id["egib"]["published_at"] is None and by_id["egib"]["published_at_reason"]
+
+
+def test_the_generator_writes_nothing_to_the_database(world: Path) -> None:
+    def state() -> list[Any]:
+        with session_scope() as session:
+            return [
+                session.execute(
+                    text(f"SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) FROM {t} t")
+                ).scalar()
+                for t in TABLES
+            ]
+
+    before = state()
+    generate.generate_reports()
+    assert state() == before
+
+
+def test_the_job_kind_exists() -> None:
+    from dclh_pipeline.jobs import HANDLERS
+
+    assert "qa_reports" in HANDLERS

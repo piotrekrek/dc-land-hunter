@@ -36,7 +36,8 @@ the owner. Codex drafts (#336, #337, #339, #340, #344) are not merged as they ar
 - [f] Job outcome in the API and Zadania (P2.1).
 - [f] Job outcome, image commit and host resources in `ssh dclh-qa` (P2.1, P2.3, P2.5).
 - [x] Sources: last good snapshot, schedule, request intervals (P2.2, P2.4).
-- [ ] Read-only reports `sources`, `powiaty`, `scoring`, `top100`, `gpz`, `granice` (`docs/QA_REPORTS.md`).
+- [f] Read-only reports `sources`, `powiaty`, `scoring`, `top100`, `gpz` (`docs/QA_REPORTS.md`).
+- [ ] Report `granice`, made on an isolated copy.
 - [f] Published MW tied to one station (P1.1). Owner's decision 29.12.2026: keep the nearest station **with data**, name it,
   and say when another station is nearer but has no data. No change of points. Stored sites: `dclh backfill-gpz`, **owner decides** when.
 - [ ] Sites across powiat borders. **Owner decides** after `granice` has measured how many there are.

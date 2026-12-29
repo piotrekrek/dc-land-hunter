@@ -158,6 +158,13 @@ def search_summary(found: PowiatSearch, sites: int) -> dict[str, Any]:
         "scored": report.scored,
         "excluded": report.excluded,
         "parcels_fetched": report.parcels_fetched,
+        # Since 30.12.2026; older runs lack them, which is "not measured", not zero.
+        "parcels_in_seed": report.parcels_in_seed,
+        "parcels_below_min": report.parcels_below_min,
+        "clusters": report.clusters,
+        "clusters_below_min_area": report.clusters_below_min_area,
+        "small_candidates": report.small_candidates,
+        "small_kept": report.small_kept,
         "tiles": report.tiles,
         "seconds": round(found.seconds, 1),
         "step_seconds": {step: round(sec, 1) for step, sec in report.seconds.items()},
@@ -291,6 +298,13 @@ def _job_deepen(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
     return run_deepen(payload)
 
 
+def _job_qa_reports(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    """Prepare the QA reports (docs/QA_REPORTS.md). Reads as the `dclh_qa` role and writes files only."""
+    from dclh_pipeline.qa.generate import generate_reports
+
+    return generate_reports()
+
+
 # The same work for sites a person asked about: its own kind, so the check worker takes it and it does not
 # wait behind the nightly searches (infra/docker-compose.yml).
 DEEPEN_SITE = "deepen_site"
@@ -306,6 +320,7 @@ HANDLERS: dict[str, JobHandler] = {
     "import_rcn": _job_import_rcn,
     "refresh_plan_register": _job_refresh_plan_register,
     "refresh_sources": _job_refresh_sources,
+    "qa_reports": _job_qa_reports,
 }
 
 

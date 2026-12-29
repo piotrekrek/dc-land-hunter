@@ -43,6 +43,7 @@ const KIND: Record<string, string> = {
   deepen_site: "Gleba i plan na żądanie",
   refresh_plan_register: "Odświeżenie planów gmin",
   refresh_sources: "Odświeżenie danych źródłowych",
+  qa_reports: "Raporty kontrolne",
 };
 
 function Counts({ counts }: { counts: OpsJobs["counts"] }) {

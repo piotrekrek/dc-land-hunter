@@ -9,6 +9,12 @@ All examples below are made up.
 | Kind | Commands | How it is made |
 |---|---|---|
 | On request | `version`, `jobs`, `resources` | Small queries with a 5 s limit when the command is run. |
+| Prepared | `sources`, `powiaty`, `scoring`, `top100`, `gpz` | Job `qa_reports`, daily at 12:30 Warsaw. The command prints the file and never starts the job. |
+
+`granice` is not made yet: the command answers "not ready". A prepared report is at most a day old on a normal day; when
+`generated_at_utc` is more than 26 hours old, the job did not run (look for `qa_reports` in `jobs`). All prepared reports of
+one run come from one database snapshot and share a `snapshot_id`. When the data changes, the old reports are kept once more as
+the version to compare with.
 
 `status`, `health`, `disk` and `logs` print plain text, as before.
 
@@ -70,3 +76,63 @@ nightly dump, whether it could be listed and whether the copy to R2 worked; the 
 across restarts of the server; `kernel_oom_kills_complete: false` means that the journal starts less than 7 days ago.
 
 `restarts` counts from the container's creation, so a deploy resets it, and the workers restart on purpose after a quiet spell.
+
+## `sources`
+
+One row per source of `config/sources.yaml`; `accounted_for` must equal `configured`.
+
+- `delivery`: `scheduled` (own job, see `schedule_warsaw_time`), `powiat_search` (downloaded again with every powiat),
+  `per_site` (asked by deepening), `rcn_import`, `by_hand`, `on_demand`, `not_built`.
+- `status`: `current`, `delayed`, `stale`, `no_data`, `fetch_error`, `parse_error`, `manual`, `on_demand`, `not_implemented`.
+  The rule is in `staleness_rule`: up to 1.25 times the expected cadence is current, up to 2 times delayed, beyond stale.
+- `version_in_use` is what a search reads now: the newest version that parsed. `older_good_version_in_use` is true when a
+  newer one failed. `last_fetch_brought_the_same_file` tells a download from news.
+- `published_at` is the date printed in the data, never the fetch date. Null comes with `published_at_reason`.
+
+## `powiaty`
+
+Every powiat with at least 1% of its area in the search area, searched or not.
+
+| `state` | Meaning |
+|---|---|
+| `ok` | The last search was complete. |
+| `ok_plans_incomplete` | Complete except for the plan register; the planner comes back to it. |
+| `ok_then_failed` | Data from an earlier search; the last one failed. |
+| `failed_never_ok` | Tried, never finished. No data. |
+| `never` | Never tried. |
+
+`searches` counts attempts; a skipped job is not one. `last_search` is the funnel of the newest search that saved sites:
+parcels fetched, in the seed area, dropped before clustering, clusters, sites. `found_no_site: true` is a complete search with
+no result. `layers_pct` is the share of the powiat's active standard sites that have a value, per layer; null without sites.
+
+```json
+{"teryt": "9901", "state": "ok", "searches": {"attempts": 2, "full": 1, "failed": 1, "skipped": 3},
+ "last_search": {"parcels_fetched": 41200, "parcels_in_seed": null, "found_no_site": false}}
+```
+
+## `scoring`
+
+Standard and small sites, active and excluded, each with a histogram in steps of 5 and 100 on its own. The histogram and the
+missing scores add up to the population (`histogram_sums_to_population`). Then points by category, verdicts per profile,
+exclusion reasons, red flags, green verdicts that rest on an unknown layer, and the age of the scores.
+
+`lines_110kv` compares the stored count with the N-1 points, with the stored text, and with a new count for a fixed sample of
+2000 sites. A difference on the `same_extract` points at the code; on an `older_extract` the map may have changed.
+
+`changes_since_previous` gives the difference to the last report made from other data, and says whether the scoring config
+or the application changed too.
+
+## `top100`
+
+The app's own list per profile: standard, not excluded, verdict green or yellow, by the site's score, then by site id. It is
+never padded; `shortfall` says how many places are empty. `site` is a pseudonym that stays the same from report to report.
+Distances and areas are rounded. `possibly_the_same_land` lists pairs within 50 m of each other.
+
+## `gpz`
+
+Per operator: rows in the published list, how they were matched, zero values, group values, conflicts, and differences to
+OpenStreetMap in name, operator or class. `unmatched_rows` names public stations that match nothing; they can be added to
+`data/manual/gpz_mapping.csv`. `sites` counts what the active standard sites hold: the MW, whether the station is known, and
+how many have a nearer GPZ without data.
+
+`compared_with_nearest_station_only` (the rule of draft PR 339) is made on an isolated copy and is null until imported.
