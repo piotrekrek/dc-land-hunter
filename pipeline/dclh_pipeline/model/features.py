@@ -8,6 +8,7 @@ with nothing near a site gives a real zero or False.
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -66,6 +67,9 @@ MIN_ZONING_OVERLAP_SHARE = 0.01
 # OSM splits one physical line into many ways and maps busbars and portal spans inside a substation as short
 # `power=line` ways. Joined ways shorter than this in total are such stubs, not a feed, so N-1 skips them.
 MIN_PHYSICAL_LINE_M = 200.0
+# An unnamed joined line shorter than this is station equipment (busbars, bay links up to about 400 m near
+# Włocławek, Lubocza and Jaworzno), not a line that feeds a site.
+MIN_UNNAMED_LINE_M = 500.0
 # Second GPZ (backup feed): stations this close to the nearest GPZ are the same station mapped twice in OSM.
 SAME_STATION_M = 300.0
 SECOND_GPZ_START_M = 10_000.0  # first search radius; doubled until a second station is found
@@ -146,7 +150,7 @@ class Line:
     osm_id: int
     voltage: int | None  # highest voltage in volts; None when the tag is missing
     geom: BaseGeometry  # LineString, EPSG:2180
-    # Descriptive OSM tags for the map popup only (PLAN R5); no score reads them.
+    # Descriptive OSM tags for the map popup (PLAN R5). The N-1 count also reads `name` (`count_lines`).
     name: str | None = None
     ref: str | None = None
     operator: str | None = None
@@ -163,6 +167,9 @@ class GridIndex:
     confidence: Confidence
     line110: _IdIndex
     line110_physical: _IdIndex  # 110 kV ways keyed by physical line (`physical_lines`), stubs left out
+    line110_names: Mapping[
+        int, frozenset[str]
+    ]  # physical line id -> the named lines it carries, may be empty
     gpz110: _IdIndex  # GPZs that can be a connection point: operator_gpz and unknown (not generator/customer)
     gpz110_operator: _IdIndex  # operator_gpz only: full weight in the score
     gpz110_unknown: _IdIndex  # unknown class: reduced weight (`grid.unknown_station_weight`)
@@ -313,6 +320,44 @@ def physical_lines(ways: Sequence[tuple[int, BaseGeometry]]) -> list[int | None]
     return [line_id[root(i)] if length[root(i)] >= MIN_PHYSICAL_LINE_M else None for i in range(len(ways))]
 
 
+_NAME_SPLIT = re.compile(r"[,;+]")
+_NAME_NOISE = re.compile(r"\bodg\b.*|\b(?:\d+\s*x\s*)?\d+\s*kv\b|\b\d+\s*x\s", re.IGNORECASE)
+
+
+def line_names(name: str | None) -> frozenset[str]:
+    """The lines an OSM way carries, from its `name`: "Dobrzeń–Ozimek I, Dobrzeń–Ozimek II" is two.
+
+    Voltage and a branch ("odg. ...") are dropped and the ends sorted, so "A–B", "110kV B - A" and
+    "A–B odg. C" match.
+    """
+    out = set()
+    for part in _NAME_SPLIT.split(name or ""):
+        ends = [e.strip(" .") for e in re.split(r"[-–—]", _NAME_NOISE.sub("", part).lower())]
+        if key := "-".join(sorted(e for e in ends if e)):
+            out.add(key)
+    return frozenset(out)
+
+
+def count_lines(near: Iterable[int], names: Mapping[int, frozenset[str]]) -> int:
+    """How many distinct lines the physical lines `near` are.
+
+    One line is often several physical lines, cut where a second one joins or leaves its towers. So named
+    lines are counted, not pieces. Lines on exactly the same pieces share all their towers here and count
+    once, and a line whose pieces are all shared with a line that has more of them adds nothing. A
+    piece without a name counts as a line of its own. Never more than the pieces.
+    """
+    pieces = set(near)
+    on: dict[str, set[int]] = {}
+    unnamed = 0
+    for p in pieces:
+        unnamed += not names[p]
+        for name in names[p]:
+            on.setdefault(name, set()).add(p)
+    routes = {frozenset(s) for s in on.values()}
+    distinct = sum(not any(r < other for other in routes) for r in routes)
+    return min(distinct + unnamed, len(pieces))
+
+
 _COUNTED = frozenset({StationClass.OPERATOR_GPZ, StationClass.UNKNOWN})
 
 
@@ -325,8 +370,16 @@ def build_grid_index(
     confidence: Confidence = Confidence.ESTIMATED,
 ) -> GridIndex:
     subs = list(substations)
-    ways110 = [(ln.osm_id, ln.geom) for ln in lines if ln.voltage is not None and V_110 <= ln.voltage < V_220]
+    lines110 = [ln for ln in lines if ln.voltage is not None and V_110 <= ln.voltage < V_220]
+    ways110 = [(ln.osm_id, ln.geom) for ln in lines110]
     line_ids = physical_lines(ways110)
+    names: dict[int, frozenset[str]] = {}
+    length: Counter[int] = Counter()
+    for pid, ln in zip(line_ids, lines110, strict=True):
+        if pid is not None:
+            names[pid] = names.get(pid, frozenset()) | line_names(ln.name)
+            length[pid] += ln.geom.length
+    names = {pid: n for pid, n in names.items() if n or length[pid] >= MIN_UNNAMED_LINE_M}
     gpz = [s for s in subs if s.cls is SubstationClass.GPZ_110_SN]
     return GridIndex(
         source_id=source_id,
@@ -334,8 +387,9 @@ def build_grid_index(
         confidence=confidence,
         line110=_IdIndex(ways110),
         line110_physical=_IdIndex(
-            [(pid, geom) for pid, (_, geom) in zip(line_ids, ways110, strict=True) if pid is not None]
+            [(pid, geom) for pid, (_, geom) in zip(line_ids, ways110, strict=True) if pid in names]
         ),
+        line110_names=names,
         gpz110=_IdIndex([(s.osm_id, s.geom) for s in gpz if s.station_class in _COUNTED]),
         gpz110_operator=_IdIndex(
             [(s.osm_id, s.geom) for s in gpz if s.station_class is StationClass.OPERATOR_GPZ]
@@ -426,11 +480,11 @@ def second_gpz_km_fact(site: BaseGeometry, grid: GridIndex) -> Fact[float] | Non
 
 
 def independent_lines_fact(site: BaseGeometry, grid: GridIndex, cfg: ScoringConfig) -> Fact[int] | None:
-    """The N-1 count: physical 110 kV lines (`physical_lines`) within the N-1 radius. Missing without them."""
+    """The N-1 count: distinct 110 kV lines (`count_lines`) within the N-1 radius. Missing without them."""
     if not len(grid.line110):
         return None
     radius = cfg.grid.two_independent_110_lines_within_km * M_PER_KM
-    n = len(grid.line110_physical.ids_within_m(site, radius))
+    n = count_lines(grid.line110_physical.ids_within_m(site, radius), grid.line110_names)
     return _fact(n, grid.source_id, grid.as_of, grid.confidence)
 
 

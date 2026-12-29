@@ -24,7 +24,10 @@ This file holds the current state and the entries since 13.12.2026, newest first
   searched in December.
 - **Fix:** `dclh backfill-lines` recounts every stored site by the search's own rule (`independent_lines_fact`). The card's
   text and the points follow with `rescore-all`. Steps: `RUNBOOK.md`, "Recount of 110 kV lines".
-- **Not run on the VPS yet.** Counts of today's rule are still a proxy: a T-tapped line counts once per leg (`SCORING.md`).
+- **The rule itself counted pieces too:** checked on 21 sites with their real OSM lines, one line cut where others join its
+  towers counted several times (Opole 12, Kraków 30). It now counts lines by name (`count_lines`, `SCORING.md`): Opole 5,
+  Kraków 18, Włocławek 3. The count can only fall; a site falling below 2 loses its N-1 points.
+- **Not run on the VPS yet.** Run `backfill-lines` once, with this rule, then `rescore-all`.
 
 ## Repo ready for Codex as reviewer and QA (28.12.2026)
 

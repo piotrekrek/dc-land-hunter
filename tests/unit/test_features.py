@@ -22,6 +22,7 @@ from dclh_pipeline.model.features import (
     built_up_facts,
     constraint_facts,
     grid_facts,
+    line_names,
     overlap_pct,
     passes_grid_prefilter,
     physical_lines,
@@ -96,8 +97,8 @@ def test_n1_counts_distinct_110kv_lines_within_radius() -> None:
     assert facts["dist_line110_km"].value == pytest.approx(1.0)  # type: ignore[union-attr]
 
 
-def seg(osm_id: int, *coords: tuple[float, float]) -> Line:
-    return Line(osm_id, 110_000, LineString(coords))
+def seg(osm_id: int, *coords: tuple[float, float], name: str | None = None) -> Line:
+    return Line(osm_id, 110_000, LineString(coords), name=name)
 
 
 def n1(lines: list[Line]) -> int:
@@ -130,6 +131,49 @@ def test_n1_keeps_the_legs_of_a_branch_apart() -> None:
     # Three ways meet at one tower: a branch point, not a line split in two, so nothing is joined.
     t = (1_500, 250)
     assert n1([seg(1, t, (1_500, 9_000)), seg(2, t, (1_500, -9_000)), seg(3, t, (9_000, 250))]) == 3
+
+
+def test_n1_counts_named_lines_not_the_pieces_between_shared_towers() -> None:
+    # Near Opole: A and B share towers for a stretch and part ways, A then runs with C. Four pieces, three lines.
+    p, q = (1_500, -500), (1_500, 500)
+    ways = [
+        seg(1, p, q, name="Dobrzeń–Gosławice, Harcerska–Groszowice"),
+        seg(2, q, (1_500, 3_000), name="110kV Gosławice - Dobrzeń"),
+        seg(3, q, (3_000, 500), name="Harcerska–Groszowice odg. Huta"),
+        seg(4, (1_500, 3_000), (1_500, 9_000), name="Dobrzeń–Gosławice, Zakrzów–Harcerska"),
+        seg(5, (1_500, 3_000), (3_000, 3_000), name="Zakrzów–Harcerska"),
+    ]
+    assert n1(ways) == 3
+
+
+def test_n1_two_lines_on_the_same_towers_are_not_two_feeds() -> None:
+    shared = seg(1, (1_500, -9_000), (1_500, 500), name="A–B I, A–B II")
+    assert n1([shared]) == 1
+    # Only one of them goes on alone near the site: the other has no route of its own here.
+    assert (
+        n1([shared, seg(2, (1_500, 500), (1_500, 9_000), name="A–B I"), seg(3, (1_500, 500), (90_000, 500))])
+        == 2
+    )
+
+
+def test_n1_skips_short_unnamed_station_links_but_keeps_short_named_lines() -> None:
+    assert n1([seg(1, (1_500, 0), (1_500, 400)), line(10, 2_500)]) == 1
+    assert n1([seg(1, (1_500, 0), (1_500, 400), name="GPZ A–GPZ B"), line(10, 2_500)]) == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        (None, set()),
+        ("110 kV", set()),
+        ("2x110kV Dąbska - Pomorska + Pomorska - Załom", {"dąbska-pomorska", "pomorska-załom"}),
+        ("2x Bytków–Wełnowiec", {"bytków-wełnowiec"}),
+        ("Szombierki–Powstańców odg. Kopalnia Szombierki", {"powstańców-szombierki"}),
+        ("Łęg–Wanda I, Łęg–Wanda II", {"wanda i-łęg", "wanda ii-łęg"}),
+    ],
+)
+def test_line_names(name: str | None, expected: set[str]) -> None:
+    assert line_names(name) == expected
 
 
 def test_ways_ending_where_another_line_passes_are_not_joined() -> None:
