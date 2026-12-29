@@ -6,6 +6,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from dclh_pipeline.snapshots import SnapshotStore
 
 
@@ -108,3 +110,19 @@ def test_a_manifest_snapshot_still_resolves_after_compaction(store: SnapshotStor
     latest = store.latest_good("rcn")
     assert latest is not None and latest.path.name.endswith(".json.gz")
     assert gzip.decompress(latest.path.read_bytes()) == body
+
+
+def test_current_passes_over_a_newer_version_that_has_not_parsed(
+    store: SnapshotStore, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert store.current("src") is None
+    first = store.save("src", b"one", suffix=".txt")
+    assert store.current("src") == first  # nothing was ever checked: read what there is
+    good = store.mark_good(first)
+    newer = store.save("src", b"two", suffix=".txt")
+    assert store.latest("src") == newer
+    assert store.current("src") == good
+    assert "has not parsed" in caplog.text
+    assert store.current("src") != newer
+    marked = store.mark_good(newer)
+    assert store.current("src") == marked

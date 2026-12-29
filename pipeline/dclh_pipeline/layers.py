@@ -171,8 +171,8 @@ def load_static_layers(
     PSI and the UKE fibre nodes when `dclh fetch heat|psi|uke` has run, the plan ogólny act list when
     `dclh fetch ru_acts` has. A source never fetched stays missing in the scores.
     """
-    prg_snapshot, osm_snapshot = store.latest("prg"), store.latest("osm_power")
-    gdos_snapshot = store.latest("gdos")
+    prg_snapshot, osm_snapshot = store.current("prg"), store.current("osm_power")
+    gdos_snapshot = store.current("gdos")
     # gdos is required too: without it the protected-area exclusion would silently never apply.
     for name, snap in (("prg", prg_snapshot), ("osm_power", osm_snapshot), ("gdos", gdos_snapshot)):
         if snap is None:

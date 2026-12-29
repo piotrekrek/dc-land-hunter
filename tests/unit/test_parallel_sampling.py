@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import threading
 import time
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 
@@ -63,56 +64,86 @@ def test_a_failing_sampler_stops_the_other_and_its_error_is_raised() -> None:
     assert set(seconds) == {"kimpzp", "kiug"}
 
 
-def _client(times: dict[str, list[float]], lock: threading.Lock, rate: float) -> PoliteClient:
-    def handler(request: httpx.Request) -> httpx.Response:
-        with lock:
-            times.setdefault(request.url.host, []).append(time.monotonic())
-        return httpx.Response(200, text="ok")
+class LateClock:
+    """A fake clock whose sleeps end late, as on a busy machine: every other one by 0.8 s. Nothing really waits."""
 
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.woke: list[float] = []
+        self._lock = threading.Lock()
+
+    def __call__(self) -> float:
+        with self._lock:
+            return self.now
+
+    def sleep(self, seconds: float) -> None:
+        with self._lock:
+            self.now += seconds + (0.8 if len(self.woke) % 2 == 0 else 0.0)
+            self.woke.append(self.now)
+
+
+def _client(clock: Callable[[], float], sleep: Callable[[float], None]) -> PoliteClient:
     return PoliteClient(
-        user_agent="test", rate_limit_per_s=rate, respect_robots=False, transport=httpx.MockTransport(handler)
+        user_agent="test",
+        rate_limit_per_s=1.0,
+        respect_robots=False,
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, text="ok")),
+        clock=clock,
+        sleep=sleep,
     )
 
 
-def test_one_host_keeps_its_interval_across_threads() -> None:
-    times: dict[str, list[float]] = {}
-    client = _client(times, threading.Lock(), rate=20.0)  # 50 ms apart
+def test_a_late_wake_up_does_not_shorten_the_next_gap() -> None:
+    clock = LateClock()
+    sent: list[float] = []
+    client = _client(clock, clock.sleep)
+    for i in range(6):
+        client.get(f"https://a.example/{i}")
+        sent.append(clock.now)
+    assert min(b - a for a, b in itertools.pairwise(sent)) >= 1.0 - 1e-9
 
-    def ask(n: int) -> None:
-        for i in range(n):
+
+def test_one_host_keeps_its_interval_across_threads() -> None:
+    clock = LateClock()
+    client = _client(clock, clock.sleep)
+    start = threading.Barrier(3, timeout=5)
+
+    def ask() -> None:
+        start.wait()
+        for i in range(5):
             client.get(f"https://a.example/{threading.get_ident()}/{i}")
 
-    threads = [threading.Thread(target=ask, args=(5,)) for _ in range(3)]
+    threads = [threading.Thread(target=ask) for _ in range(3)]
     for t in threads:
         t.start()
     for t in threads:
-        t.join()
-    stamps = sorted(times["a.example"])
-    assert len(stamps) == 15
-    gaps = [b - a for a, b in itertools.pairwise(stamps)]
-    assert min(gaps) >= 0.045  # 50 ms, less a little for timer granularity
+        t.join(timeout=10)
+    # The first request goes at once, each of the other 14 after one sleep; only sleeps move the clock.
+    assert len(clock.woke) == 14
+    assert min(b - a for a, b in itertools.pairwise([0.0, *clock.woke])) >= 1.0 - 1e-9
 
 
 def test_two_hosts_do_not_wait_for_each_other() -> None:
-    times: dict[str, list[float]] = {}
-    client = _client(times, threading.Lock(), rate=10.0)  # 100 ms apart per host
+    a_sleeps, let_a_go = threading.Event(), threading.Event()
 
-    def ask(host: str) -> None:
-        for i in range(5):
-            client.get(f"https://{host}/{i}")
+    def sleep(_: float) -> None:
+        a_sleeps.set()
+        assert let_a_go.wait(timeout=10)
 
-    started = time.monotonic()
-    threads = [threading.Thread(target=ask, args=(h,)) for h in ("a.example", "b.example")]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    elapsed = time.monotonic() - started
-    # 5 requests per host at 100 ms: about 0.4 s side by side; one after the other would be about 0.9 s.
-    assert elapsed < 0.75
-    for host in ("a.example", "b.example"):
-        stamps = times[host]
-        assert min(b - a for a, b in itertools.pairwise(stamps)) >= 0.095
+    client = _client(lambda: 0.0, sleep)
+    client.get("https://a.example/1")
+    a = threading.Thread(target=client.get, args=("https://a.example/2",))
+    a.start()
+    assert a_sleeps.wait(timeout=10)
+    b = threading.Thread(target=client.get, args=("https://b.example/1",))
+    b.start()
+    b.join(timeout=5)
+    try:
+        assert not b.is_alive()  # b went out while a was still held back
+        assert a.is_alive()
+    finally:
+        let_a_go.set()
+        a.join(timeout=10)
 
 
 def test_the_cache_counts_every_lookup_from_several_threads(tmp_path: Path) -> None:
