@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,15 @@ from sqlalchemy.orm import Session
 
 from dclh_pipeline.config import load_scoring, load_sources
 from dclh_pipeline.grid_capacity import GridCapacity, load_grid_capacity
-from dclh_pipeline.qa.common import config_version, envelope, pseudonym_key, qa_dir, qa_session, write_report
+from dclh_pipeline.qa.common import (
+    config_version,
+    envelope,
+    pseudonym_key,
+    qa_dir,
+    qa_session,
+    report_body,
+    write_file,
+)
 from dclh_pipeline.qa.gpz import GpzCounter, gpz_data, load_stations
 from dclh_pipeline.qa.powiaty import powiaty_data
 from dclh_pipeline.qa.scan import by_powiat, stream_sites
@@ -40,7 +49,8 @@ _FINGERPRINT = text(
     """
     SELECT count(*) AS sites, count(*) FILTER (WHERE excluded) AS excluded, max(scored_at) AS newest,
            sum(round(score::numeric, 3)) AS total, count(DISTINCT powiat) AS powiats,
-           count(*) FILTER (WHERE verdict_built = 'green' OR verdict_container = 'green') AS greens,
+           sum(hashtext(concat_ws('|', site_id, verdict_built, verdict_container, verdict_pse100))::bigint)
+               AS verdicts,
            (SELECT max(last_attempt_at) FROM search_runs) AS attempt,
            (SELECT max(as_of) FROM lines) AS grid,
            (SELECT version_num FROM alembic_version) AS migration
@@ -64,15 +74,24 @@ def _read(folder: Path, name: str) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
-def keep_previous(folder: Path, name: str, new_id: str) -> dict[str, Any] | None:
-    """The report to compare with: the newest one made from other data (`latest` moves there)."""
+def compared_with(folder: Path, name: str, new_id: str) -> dict[str, Any] | None:
+    """The report to compare with: the newest one made from other data. Moves nothing: `latest` stays readable
+    until its successor is ready (`publish`)."""
     latest = _read(folder / "latest", name)
     if latest is not None and latest["snapshot_id"] != new_id:
-        target = folder / "previous" / f"{name}.json"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        (folder / "latest" / f"{name}.json").replace(target)
         return latest
     return _read(folder / "previous", name)
+
+
+def publish(
+    folder: Path, reports: Sequence[dict[str, Any]], previous: Mapping[str, dict[str, Any] | None]
+) -> None:
+    """Replace `latest` once every report is made and fits, and keep what each was compared with."""
+    bodies = [(r["report"], report_body(r)) for r in reports]
+    for name, body in bodies:
+        if (old := previous[name]) is not None:
+            write_file(folder / "previous" / f"{name}.json", report_body(old))
+        write_file(folder / "latest" / f"{name}.json", body)
 
 
 def _published(capacity: GridCapacity) -> dict[str, tuple[date | datetime | None, int]]:
@@ -92,7 +111,7 @@ def generate_reports() -> dict[str, Any]:
     data: dict[str, dict[str, Any]] = {}
     with qa_session(timeout_s=STATEMENT_S) as session:
         ident, seen = snapshot_id(session, store)
-        previous = {name: keep_previous(folder, name, ident) for name in REPORTS}
+        previous = {name: compared_with(folder, name, ident) for name in REPORTS}
         scores, gpz_sites, powiats = ScoringCounter(), GpzCounter(), by_powiat()
         for row in stream_sites(session):
             scores.add(row)
@@ -119,6 +138,7 @@ def generate_reports() -> dict[str, Any]:
         "top100": (active, data["scoring"]["scores"]["standard_active"]["missing_score"]),
         "gpz": (active, active - data["gpz"]["sites"]["with_published_mw"]["n"]),
     }
+    reports = []
     for name in REPORTS:
         population, missing = counts[name]
         report = envelope(
@@ -136,7 +156,8 @@ def generate_reports() -> dict[str, Any]:
         elif name != "sources":
             old = previous[name]
             report["previous_snapshot_id"] = old["snapshot_id"] if old else None
-        write_report(folder, report)
+        reports.append(report)
+    publish(folder, reports, previous)
     return {
         "reports": len(REPORTS),
         "snapshot_id": ident,

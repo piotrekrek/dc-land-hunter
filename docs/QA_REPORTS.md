@@ -87,6 +87,8 @@ One row per source of `config/sources.yaml`; `accounted_for` must equal `configu
   The rule is in `staleness_rule`: up to 1.25 times the expected cadence is current, up to 2 times delayed, beyond stale.
 - `version_in_use` is what a search reads now: the newest version that parsed. `older_good_version_in_use` is true when a
   newer one failed. `last_fetch_brought_the_same_file` tells a download from news.
+- A finished job is not proof of a download. KIMPZP and KIUG count only answers that hold something, `rcn` only an import of a
+  powiat, and `ru` only searches that got every page of the register (`powiats_with_incomplete_or_unrecorded_data` has the rest).
 - `published_at` is the date printed in the data, never the fetch date. Null comes with `published_at_reason`.
 
 ## `powiaty`

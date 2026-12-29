@@ -10,7 +10,7 @@ import pytest
 
 from dclh_pipeline.config import load_sources
 from dclh_pipeline.qa.scoring import ScoreSpread, text_count
-from dclh_pipeline.qa.sources import ROLES, Attempt, _stored, freshness, source_attempts
+from dclh_pipeline.qa.sources import ROLES, Attempt, _from_jobs, _stored, fetched, freshness, source_attempts
 from dclh_pipeline.snapshots import Snapshot
 from dclh_pipeline.source_refresh import REFRESHABLE
 
@@ -134,3 +134,36 @@ def test_the_histogram_keeps_100_apart_and_counts_missing_scores() -> None:
 
 def test_an_empty_group_has_no_mean_instead_of_zero() -> None:
     assert ScoreSpread().report()["mean"] is None
+
+
+def _run(
+    kind: str, summary: dict[str, object] | None, status: str = "done", error: str | None = None
+) -> dict[str, object]:
+    return {"kind": kind, "status": status, "finished_at": NOW, "summary": summary, "error": error}
+
+
+@pytest.mark.parametrize(
+    ("source_id", "job", "got"),
+    [
+        ("kiug", _run("deepen", {"deepened": 0, "stopped_before": "the night window closed", "kiug_answers": {}}), None),
+        ("kiug", _run("deepen", {"deepened": 0, "requested": 0}), None),  # no site to ask about
+        ("kiug", _run("deepen", {"deepened": 5, "kiug_answers": {"parcel": 9, "error": 1}}), True),
+        ("kimpzp", _run("deepen", {"deepened": 5, "kimpzp_answers": {"no_plan": 9}}), True),
+        ("kimpzp", _run("deepen", {"deepened": 5, "kiug_answers": {"parcel": 9}, "kimpzp_answers": {"error": 9}}), False),
+        ("kiug", _run("deepen", {"deepened": 0, "chunks_failed": 3}), False),
+        ("kiug", _run("deepen", None, "failed", "ReadTimeout: x"), False),
+        ("rcn", _run("import_rcn", {"queued": 180, "already_queued": []}), None),  # it only queued the imports
+        ("rcn", _run("import_rcn", {"powiat": "0805", "transactions": 0, "land_rows": 0}), True),
+    ],
+)  # fmt: skip
+def test_a_finished_job_is_a_download_only_when_the_source_answered(
+    source_id: str, job: dict[str, object], got: bool | None
+) -> None:
+    assert fetched(source_id, job) is got
+
+
+def test_a_skipped_night_does_not_refresh_the_date() -> None:
+    old = _run("deepen", {"kiug_answers": {"parcel": 9}}) | {"finished_at": NOW - timedelta(days=30)}
+    out = _from_jobs("weekly", "kiug", [old, _run("deepen", {"deepened": 0, "stopped_before": "x"})], NOW)
+    assert (out["status"], out["age_days"]) == ("stale", 30.0)
+    assert _from_jobs("weekly", "kiug", [_run("deepen", {"deepened": 0})], NOW)["status"] == "no_data"

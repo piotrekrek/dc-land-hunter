@@ -180,6 +180,21 @@ _JOBS = text(
 )
 
 
+# Older summaries say nothing about the register: not counted, rather than taken for complete.
+_FULL_PLANS = text(
+    """
+    WITH newest AS (
+        SELECT DISTINCT ON (powiat) powiat, finished_at, summary FROM qa_jobs
+        WHERE kind = 'search' AND status = 'done' AND summary ? 'sites'
+        ORDER BY powiat, finished_at DESC
+    )
+    SELECT count(*) AS complete, max(finished_at) AS newest, min(finished_at) AS oldest FROM newest
+    WHERE summary->>'ru_budget_exhausted' = 'false'
+      AND powiat IN (SELECT teryt FROM search_runs WHERE last_ok_at IS NOT NULL)
+    """
+)
+
+
 def _by_powiat(cadence: str, runs: Any, now: datetime) -> dict[str, Any]:
     """Downloaded again with every powiat search, so its age differs from powiat to powiat."""
     age = now - runs.newest if runs.newest else None
@@ -196,20 +211,67 @@ def _by_powiat(cadence: str, runs: Any, now: datetime) -> dict[str, Any]:
     }
 
 
-def _from_jobs(cadence: str, kind: str, jobs: Sequence[Mapping[str, Any]], now: datetime) -> dict[str, Any]:
+_NO_ANSWER = ("error", "unparsed")  # answer statuses of KIUG and KIMPZP that brought nothing
+
+
+def fetched(source_id: str, job: Mapping[str, Any]) -> bool | None:
+    """Whether this job got data from the source; None when it never asked (skipped, only queued others).
+
+    The queue's `done` says that the job ended, not that a source answered.
+    """
+    if job["status"] == "failed":
+        return False
+    summary = job["summary"] or {}
+    if source_id == "rcn":
+        return True if "transactions" in summary else None
+    answers = summary.get(f"{source_id}_answers") or {}
+    if any(n for status, n in answers.items() if status not in _NO_ANSWER):
+        return True
+    return False if any(answers.values()) or summary.get("chunks_failed") else None
+
+
+def _from_jobs(
+    cadence: str, source_id: str, jobs: Sequence[Mapping[str, Any]], now: datetime
+) -> dict[str, Any]:
     """A source asked by its own jobs, one per powiat or per batch of sites."""
-    mine = [j for j in jobs if j["kind"] == kind and j["finished_at"]]
-    done = [j["finished_at"] for j in mine if j["status"] == "done"]
+    kind = "import_rcn" if source_id == "rcn" else "deepen"
+    tried = [
+        (j, got)
+        for j in jobs
+        if j["kind"] == kind and j["finished_at"] and (got := fetched(source_id, j)) is not None
+    ]
+    done = [j["finished_at"] for j, got in tried if got]
     age = now - done[-1] if done else None
-    failed = bool(mine) and mine[-1]["status"] != "done"
+    last, last_ok = tried[-1] if tried else (None, True)
+    code = None
+    if last is not None and not last_ok:
+        code = error_code(last["error"] or "") if last["status"] == "failed" else "no_usable_answer"
     return {
-        "status": "fetch_error" if failed else freshness(age, cadence),
-        "last_attempt_at": iso(mine[-1]["finished_at"]) if mine else None,
+        "status": freshness(age, cadence) if last_ok else "fetch_error",
+        "last_attempt_at": iso(last["finished_at"]) if last else None,
         "last_fetched_at": iso(done[-1]) if done else None,
         "last_parsed_at": iso(done[-1]) if done else None,
         "age_days": round(age.total_seconds() / 86400, 1) if age else None,
         "records": None,
-        "last_error_code": error_code(mine[-1]["error"] or "") if failed else None,
+        "last_error_code": code,
+    }
+
+
+def _plan_register(cadence: str, runs: Any, searches: Any, now: datetime) -> dict[str, Any]:
+    """Rejestr Urbanistyczny: a search is ok without it when its time budget ran out, so the search's own date
+    proves nothing here. `searches` is the newest search per powiat that got every page."""
+    age = now - searches.newest if searches.newest else None
+    return {
+        "status": freshness(age, cadence),
+        "last_attempt_at": iso(runs.attempt),
+        "last_fetched_at": iso(searches.newest),
+        "last_parsed_at": iso(searches.newest),
+        "powiats_with_data": searches.complete,
+        "powiats_with_incomplete_or_unrecorded_data": runs.ok - searches.complete,
+        "powiats_whose_last_search_failed": runs.failing,
+        "oldest_powiat_at": iso(searches.oldest),
+        "age_days": round((now - searches.oldest).total_seconds() / 86400, 1) if searches.oldest else None,
+        "records": None,
     }
 
 
@@ -238,12 +300,12 @@ def sources_data(
             )
             if found["records"] is None and spec.id in published:
                 found["records"] = published[spec.id][1]
+        elif spec.id == "ru":
+            found = _plan_register(spec.cadence, runs, session.execute(_FULL_PLANS).one(), now)
         elif role.delivery == "powiat_search":
             found = _by_powiat(spec.cadence, runs, now)
         elif role.delivery in ("per_site", "rcn_import"):
-            found = _from_jobs(
-                spec.cadence, "deepen" if role.delivery == "per_site" else "import_rcn", jobs, now
-            )
+            found = _from_jobs(spec.cadence, spec.id, jobs, now)
         else:
             found = {"status": "on_demand" if role.delivery == "on_demand" else "not_implemented"}
         at = dates.get(spec.id)

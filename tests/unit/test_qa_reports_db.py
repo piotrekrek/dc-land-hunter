@@ -232,3 +232,45 @@ def test_the_job_kind_exists() -> None:
     from dclh_pipeline.jobs import HANDLERS
 
     assert "qa_reports" in HANDLERS
+
+
+def test_a_search_without_the_plan_register_is_not_plan_data(world: Path) -> None:
+    def ru() -> dict[str, Any]:
+        generate.generate_reports()
+        return next(s for s in _report(world, "sources")["data"]["sources"] if s["source_id"] == "ru")
+
+    # The search of 1421 is ok, but its summary does not say whether the register answered.
+    first = ru()
+    assert (first["status"], first["powiats_with_incomplete_or_unrecorded_data"]) == ("no_data", 1)
+    with session_scope() as session:
+        _job(session, "1421", "done", {"sites": 3, "ru_budget_exhausted": True})
+    assert (ru()["status"], ru()["last_fetched_at"]) == ("no_data", None)
+    with session_scope() as session:
+        _job(session, "1421", "done", {"sites": 3, "ru_budget_exhausted": False})
+    last = ru()
+    assert (last["powiats_with_data"], last["powiats_with_incomplete_or_unrecorded_data"]) == (1, 0)
+    assert last["last_fetched_at"] is not None
+
+
+def test_a_failed_run_leaves_the_published_reports_readable(
+    world: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    generate.generate_reports()
+    before = {p.name: p.read_text() for p in (world / "latest").iterdir()}
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET score = score + 1 WHERE NOT excluded"))
+
+    def broken(*_: Any) -> None:
+        raise RuntimeError("statement timeout")
+
+    monkeypatch.setattr(generate, "gpz_data", broken)
+    with pytest.raises(RuntimeError):
+        generate.generate_reports()
+    assert {p.name: p.read_text() for p in (world / "latest").iterdir()} == before
+
+
+def test_a_changed_verdict_alone_is_another_snapshot(world: Path) -> None:
+    first = generate.generate_reports()["snapshot_id"]
+    with session_scope() as session:
+        session.execute(text("UPDATE sites SET verdict_pse100 = 'yellow' WHERE NOT excluded"))
+    assert generate.generate_reports()["snapshot_id"] != first

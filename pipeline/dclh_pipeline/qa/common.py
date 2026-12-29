@@ -120,14 +120,16 @@ def pseudonym(key: bytes, site_id: str) -> str:
     return "L-" + hmac.new(key, site_id.encode(), hashlib.sha256).hexdigest()[:12]
 
 
-def write_report(folder: Path, report: dict[str, Any]) -> Path:
-    """`latest/<name>.json`, replaced in one step, so a reader never sees half a file."""
+def report_body(report: dict[str, Any]) -> bytes:
     body = json.dumps(report, ensure_ascii=False, indent=1, allow_nan=False).encode()
     if len(body) > MAX_REPORT_BYTES:
         raise ValueError(f"report {report['report']} is {len(body)} bytes, over {MAX_REPORT_BYTES}")
-    target = folder / "latest" / f"{report['report']}.json"
+    return body
+
+
+def write_file(target: Path, body: bytes) -> None:
+    """Replaced in one step, so a reader never sees half a file."""
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(".tmp")
     tmp.write_bytes(body)
     tmp.replace(target)
-    return target
