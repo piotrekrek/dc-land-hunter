@@ -33,3 +33,7 @@
 # Plan ogólny of each gmina: Sundays at 10:00 (outside the search window) refetch the register's act list
 # (about 10 minutes) and redo the verdicts, so a plan adopted since the last search shows up.
 0 10 * * 0 dclh enqueue refresh_plan_register
+
+# One line about the host (memory, swap, disk) for the QA report `resources`. A shell script: starting Python every
+# 10 minutes would cost the memory it measures.
+*/10 * * * * sh /app/infra/host_sample.sh

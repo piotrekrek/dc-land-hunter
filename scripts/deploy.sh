@@ -28,6 +28,11 @@ fi
 
 git pull --ff-only origin main
 
+# Stamped on the images (label org.opencontainers.image.revision), so `ssh dclh-qa version` can tell what runs.
+DCLH_GIT_SHA=$(scripts/image_revision.sh python)
+DCLH_WEB_GIT_SHA=$(scripts/image_revision.sh web)
+export DCLH_GIT_SHA DCLH_WEB_GIT_SHA
+
 compose=(docker compose -f infra/docker-compose.yml)
 "${compose[@]}" up --build -d
 "${compose[@]}" ps

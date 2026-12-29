@@ -32,6 +32,8 @@ x-python: &python
   build:
     context: ..
     dockerfile: infra/docker/python.Dockerfile
+    args:
+      DCLH_GIT_SHA: ${DCLH_GIT_SHA:-} # set by scripts/deploy.sh
   environment: *python-env
   volumes:
     - dclh-data:/data
@@ -148,6 +150,8 @@ services:
     build:
       context: ..
       dockerfile: infra/docker/web.Dockerfile
+      args:
+        DCLH_GIT_SHA: ${DCLH_WEB_GIT_SHA:-}
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports:

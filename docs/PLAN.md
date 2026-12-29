@@ -34,11 +34,11 @@ the owner. Codex drafts (#336, #337, #339, #340, #344) are not merged as they ar
 - [x] Exact pre-filter distances and one owner for a parcel on a powiat border (P1.2, P1.3).
 - [f] 110 kV wording: routes counted on a map, never "independent supply" (P1.4). No change of points.
 - [f] Job outcome in the API and Zadania (P2.1).
-- [ ] Job outcome, image commit and host resources in `ssh dclh-qa` (P2.1, P2.3, P2.5).
+- [f] Job outcome, image commit and host resources in `ssh dclh-qa` (P2.1, P2.3, P2.5).
 - [f] Sources: last good snapshot, schedule, request intervals (P2.2, P2.4).
 - [ ] Read-only reports `sources`, `powiaty`, `scoring`, `top100`, `gpz`, `granice` (`docs/QA_REPORTS.md`).
-- [ ] Published MW tied to one station (P1.1). **Owner decides** between the nearest station with a publication and the
-  nearest station only.
+- [ ] Published MW tied to one station (P1.1). Owner's decision 29.12.2026: keep the nearest station **with data**, name it,
+  and say when another station is nearer but has no data. No change of points.
 - [ ] Sites across powiat borders. **Owner decides** after `granice` has measured how many there are.
 - [ ] Offline experiments: net area, no 1 ha parcel floor, 3 ha near Warsaw, heritage layers, planned PSE stations.
 

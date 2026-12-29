@@ -97,6 +97,7 @@ Current content (19.10.2026):
 | When (Warsaw time) | Job | Effect |
 |---|---|---|
 | Daily 21:00 | `plan_searches`, limit 16 powiats | Queues `deepen` (soil and zoning of the best sites) first, then one `search` per powiat; the window closes at 07:00. Order: `pick_powiats` in `powiat_search.py`. |
+| Every 10 minutes | `infra/host_sample.sh` | One line about memory, swap and disk for `ssh dclh-qa resources` (runs directly, not a job). |
 | Daily 04:30 | `dclh oauth purge` | Deletes expired tokens of the Claude connector (runs directly, not a job). |
 | Daily 07:15 | `scripts/backup_db.sh` | Database dump. Host cron, not the scheduler container. |
 | Monday 07:30 | `discover` | Live check of every source; reports only, never blocks. |

@@ -14,3 +14,5 @@ RUN pnpm build
 FROM caddy:2.11.7-alpine
 COPY infra/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/web/dist /srv
+ARG DCLH_GIT_SHA=
+LABEL org.opencontainers.image.revision=${DCLH_GIT_SHA}
