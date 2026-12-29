@@ -25,6 +25,17 @@ line and two mapped stations cannot confirm deliverable power or independent sup
 
 ## Optional input files
 
+Build the layers of one powiat from the scratch database and a local copy of `data/raw`:
+
+```sh
+uv run python -m scripts.export_layers 1421 /tmp/raw /tmp/layers
+uv run python -m scripts.shadow_score 1421 built --layers /tmp/layers/1421-layers.json > /tmp/sites.json
+```
+
+It needs the `manifest.jsonl` of gdos, isok, midas and bdot10k first. It then names the raw files to copy.
+It takes the exact downloads the sites were scored with and never fetches anything. Sites scored with other
+downloads (`other_dates`) keep the `snapshot_conflict` hold when a layer touches them.
+
 Pass `--layers /tmp/layers.json` with four entries like
 `{"forest":{"file":"constraints.gpkg","source_id":"example","as_of":"2026-01-01T00:00:00+00:00"}}`.
 Keys and GeoPackage layer names are forest, flood_10_or_1, mining_area and protected_nature.

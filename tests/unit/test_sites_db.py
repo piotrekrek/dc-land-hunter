@@ -583,3 +583,11 @@ def test_shadow_snapshot_read_only(seeded: None) -> None:
         assert (
             before == session.execute(text("SELECT site_id, score, detail FROM sites ORDER BY site_id")).all()
         )
+
+
+def test_layer_dates_come_from_the_stored_features(seeded: None) -> None:
+    from scripts.export_layers import stored_dates
+
+    dates = stored_dates("1421")
+    assert len(dates) == 3 and all(len(d) == 4 for d in dates)
+    assert stored_dates("9999") == []
