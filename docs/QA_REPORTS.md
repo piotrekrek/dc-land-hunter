@@ -152,6 +152,8 @@ It reads stored EGiB pages, asks no server and writes nothing. Imported, it is `
 - `variants`: sites and hectares of A (today), B (joint across borders) and both without the 1 ha parcel minimum (D).
 - `joint_vs_per_powiat`: every site of B is `same`, `new`, `extension`, `merge` or `changed`; `cross_border_sites` counts those with
   parcels of two powiaty, `cross_border_for_manual_review` those that the 80 ha cut touched.
+- `compact_minimum_vs_per_powiat`: what a 3 ha minimum near Warsaw would add (E). An experiment; production keeps 5 ha.
+- `contiguity`: sites that reach the minimum only across a gap of up to 5 m, such as a road.
 - `retrieval`: parcels the distance rule before 29.12.2026 missed (C), and the check that a wider download changes nothing.
 - `parcels.multiply_assigned` and `parcels.unassigned` must be 0.
 

@@ -10,7 +10,7 @@ import pytest
 from shapely.geometry import LineString, Point, box
 from shapely.geometry.base import BaseGeometry
 
-from dclh_pipeline.config import load_scoring
+from dclh_pipeline.config import ScoringConfig, load_scoring
 from dclh_pipeline.model.features import GridIndex, Line, Substation, build_grid_index
 from dclh_pipeline.model.grid import SubstationClass
 from dclh_pipeline.qa.borders import borders_data
@@ -22,9 +22,11 @@ AREAS = {"9901": WEST, "9902": EAST}
 GRID = build_grid_index([], [Line(1, 110_000, LineString([(X, Y - 9_000), (X, Y + 9_000)]))])
 
 
-def run(rows: dict[str, BaseGeometry], grid: GridIndex = GRID, areas: Any = AREAS) -> dict[str, Any]:
+def run(
+    rows: dict[str, BaseGeometry], grid: GridIndex = GRID, areas: Any = AREAS, cfg: ScoringConfig = CFG
+) -> dict[str, Any]:
     frame = gpd.GeoDataFrame({"parcel_id": list(rows)}, geometry=list(rows.values()), crs=2180)
-    return borders_data(areas, frame, grid, CFG)
+    return borders_data(areas, frame, grid, cfg)
 
 
 def west(ha: float, y: float = Y) -> BaseGeometry:
@@ -117,7 +119,12 @@ def test_every_new_site_has_one_kind_and_no_parcel_is_named() -> None:
             "secret-4": east(6, Y + 1_000),
         }
     )
-    for key in ("joint_vs_per_powiat", "no_parcel_minimum_vs_per_powiat", "no_parcel_minimum_joint_vs_joint"):
+    for key in (
+        "joint_vs_per_powiat",
+        "no_parcel_minimum_vs_per_powiat",
+        "no_parcel_minimum_joint_vs_joint",
+        "compact_minimum_vs_per_powiat",
+    ):
         diff = out[key]
         assert sum(diff[k] for k in ("same", "new", "extension", "merge", "changed")) == diff["sites_after"]
     assert "secret" not in json.dumps(out)
@@ -135,3 +142,33 @@ def test_the_command_wants_two_powiaty(codes: str) -> None:
     from dclh_pipeline.cli import app
 
     assert CliRunner().invoke(app, ["qa", "borders", codes]).exit_code == 2
+
+
+def test_a_3_ha_minimum_counts_only_near_warsaw_and_leaves_the_config_alone() -> None:
+    real = load_scoring()
+    wx, wy = real.area_zones[0].centre_2180
+    areas = {
+        "9901": box(wx - 9_000, wy - 9_000, wx, wy + 9_000),
+        "9902": box(wx, wy - 9_000, wx + 9_000, wy + 9_000),
+    }
+    grid = build_grid_index([], [Line(1, 110_000, LineString([(wx, wy - 9_000), (wx, wy + 9_000)]))])
+    near = run({"a": box(wx - 400, wy, wx - 200, wy + 200)}, grid, areas, real)  # 4 ha
+    assert near["variants"]["A_per_powiat"]["sites"] == 0
+    assert near["compact_minimum_vs_per_powiat"]["new"] == 1
+    far = run({"a": west(4)}, cfg=real)
+    assert far["compact_minimum_vs_per_powiat"]["new"] == 0
+    assert real.area_zones[0].ha_min == 5
+
+
+def test_a_site_that_is_large_enough_only_across_a_road_is_counted() -> None:
+    # 6 + 6 ha with a 4 m strip between them, all in one powiat, next to one 12 ha plot.
+    out = run(
+        {
+            "a": box(X - 1_004, Y, X - 704, Y + 200),
+            "b": box(X - 700, Y, X - 400, Y + 200),
+            "c": west(12, Y + 1_000),
+        }
+    )
+    assert out["variants"]["A_per_powiat"]["sites"] == 2
+    assert out["contiguity"]["sites_in_pieces"] == 1
+    assert out["contiguity"]["largest_piece_under_minimum"]["n"] == 1

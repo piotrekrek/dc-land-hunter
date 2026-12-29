@@ -7,6 +7,9 @@ Everything runs on frozen data with the production functions, and changes no rul
 - C `approximate_buffer`: A with the grid distance as before 29.12.2026, a polygon that lies up to 0.5% inside
   the circle; and `wider_seed`, which must find what A finds.
 - D `no_parcel_minimum`: A and B without the minimum parcel size before clustering.
+- E `compact_minimum`: A with a lower minimum area inside the `area_zones` circles (Warsaw), an experiment.
+
+It also counts sites whose largest piece without a gap is under the minimum (gaps of up to 5 m join parcels).
 
 Meant for an isolated copy: a joint search of large powiats takes minutes and memory.
 """
@@ -31,14 +34,21 @@ from dclh_pipeline.config import ScoringConfig, load_scoring, load_sources
 from dclh_pipeline.layers import load_static_layers, powiat_unit
 from dclh_pipeline.model.features import GridIndex
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites
-from dclh_pipeline.qa.common import envelope
+from dclh_pipeline.qa.common import envelope, share
 from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config
 from dclh_pipeline.search import BUFFER_SEGMENTS, _prefilter_limits, near_grid, owned_by
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore, stored_object
 from dclh_pipeline.sources.egib import _combine, read_page
 
-VARIANTS = ("A_per_powiat", "B_joint", "D_per_powiat_no_parcel_minimum", "D_joint_no_parcel_minimum")
+VARIANTS = (
+    "A_per_powiat",
+    "B_joint",
+    "D_per_powiat_no_parcel_minimum",
+    "D_joint_no_parcel_minimum",
+    "E_compact_minimum",
+)
+COMPACT_HA = 3.0  # the experimental minimum near Warsaw (production: 5 ha)
 
 
 @dataclass
@@ -143,6 +153,27 @@ def compare(old: Sequence[Site], new: Sequence[Site], owner: Mapping[str, str]) 
     }
 
 
+def with_compact_minimum(cfg: ScoringConfig, ha_min: float) -> ScoringConfig:
+    """The config with at most `ha_min` as the minimum inside the area zones. For this comparison only."""
+    zones = tuple(z.model_copy(update={"ha_min": min(z.ha_min, ha_min)}) for z in cfg.area_zones)
+    return cfg.model_copy(update={"area_zones": zones})
+
+
+def contiguity(sites: Sequence[Site], cfg: ScoringConfig) -> dict[str, Any]:
+    """Sites that reach the minimum only by adding pieces with a gap (a road, a ditch) between them."""
+    short = [
+        s
+        for s in sites
+        if max(g.area for g in getattr(s.geom, "geoms", [s.geom])) / 10_000
+        < zoned_config(cfg, area_zone(cfg, s.geom)).target.ha_min
+    ]
+    in_pieces = sum(len(getattr(s.geom, "geoms", [s.geom])) > 1 for s in sites)
+    return {
+        "sites_in_pieces": in_pieces,
+        "largest_piece_under_minimum": share(len(short), len(sites), "sites of A_per_powiat"),
+    }
+
+
 def approximate_near(frozen: Frozen, grid: GridIndex, cfg: ScoringConfig, widen: float) -> np.ndarray:
     """Which owned parcels a buffer polygon `widen` times the distance finds (1.0 is the rule before)."""
     p = frozen.parcels
@@ -169,6 +200,8 @@ def borders_data(
     owner = dict(zip(p["parcel_id"].astype(str), p["owner"], strict=True))
     a, b = per_powiat(frozen, cfg, minimum), joint(frozen, cfg, minimum)
     a0, b0 = per_powiat(frozen, cfg, 0.0), joint(frozen, cfg, 0.0)
+    compact_cfg = with_compact_minimum(cfg, COMPACT_HA)
+    e = per_powiat(frozen, compact_cfg, minimum)
     old_rule = approximate_near(frozen, grid, cfg, 1.0)
     exact_widen = 1 / math.cos(math.pi / (4 * BUFFER_SEGMENTS))
     wide = approximate_near(frozen, grid, cfg, exact_widen * 1.02)
@@ -197,11 +230,13 @@ def borders_data(
         },
         "variants": {
             name: {"sites": len(s), "ha": round(sum(x.area_ha for x in s), 1)}
-            for name, s in zip(VARIANTS, (a, b, a0, b0), strict=True)
+            for name, s in zip(VARIANTS, (a, b, a0, b0, e), strict=True)
         },
         "joint_vs_per_powiat": compare(a, b, owner),
         "no_parcel_minimum_vs_per_powiat": compare(a, a0, owner),
         "no_parcel_minimum_joint_vs_joint": compare(b, b0, owner),
+        "compact_minimum_vs_per_powiat": {"ha_min_in_area_zones": COMPACT_HA, **compare(a, e, owner)},
+        "contiguity": contiguity(a, cfg),
         "meaning": "Sites are clusters of the minimum area before scoring and filters. `merge` joins two "
         "or more sites, `extension` keeps one and adds parcels, `changed` regroups an oversized cluster.",
     }
