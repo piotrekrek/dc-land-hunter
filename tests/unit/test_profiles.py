@@ -319,10 +319,7 @@ def test_features_survive_the_stored_json_round_trip() -> None:
     from dclh_pipeline.scoring.rating import to_jsonable
 
     original = full_features(
-        flood_10_or_1_pct=F(5.0),
-        zoning=F(ZoningKind.PLAN_OGOLNY_SG),
-        mining_area_pct=None,
-        published_gpz_osm_id=F(123),
+        flood_10_or_1_pct=F(5.0), zoning=F(ZoningKind.PLAN_OGOLNY_SG), mining_area_pct=None
     )
     rebuilt = features_from_detail(to_jsonable(original))
     assert rebuilt == original

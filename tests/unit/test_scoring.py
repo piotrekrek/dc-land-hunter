@@ -31,7 +31,7 @@ def full_features(**overrides: object) -> SiteFeatures:
         area_ha=F(20.0), compactness=F(0.8), parcel_count=F(3), expansion_ha=F(10.0),
         dist_line110_km=F(0.5), dist_gpz110_km=F(1.0), dist_node_220_400_km=F(10.0),
         independent_110_lines_near=F(2), dist_pse_planned_station_km=F(10.0), closed_switchyard_nearby=F(False),
-        published_gpz_headroom_mw=F(5.0, conf=Confidence.VERIFIED), dist_pse_odb_km=F(5.0), powered_brownfield=F(False),
+        published_gpz_osm_id=F(123), published_gpz_headroom_mw=F(5.0, conf=Confidence.VERIFIED), dist_pse_odb_km=F(5.0), powered_brownfield=F(False),
         zoning=F(ZoningKind.MPZP_PRODUCTION), dist_telecom_node_km=F(1.0), dist_big_city_km=F(25.0),
         dist_heat_network_km=F(2.0), psi_aid_pts=F(3.0), dist_res_cluster_km=F(5.0), env_decision_found=F(True),
         public_seller=F(True), protected_nature_pct=F(0.0), flood_10_or_1_pct=F(0.0), flood_0_2_pct=F(0.0),
