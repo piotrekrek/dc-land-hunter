@@ -1659,6 +1659,37 @@ export interface components {
             /** Expansion Ha Bonus Per 10Ha */
             expansion_ha_bonus_per_10ha: number;
         };
+        /** LayoutPreview */
+        LayoutPreview: {
+            /** Source Id */
+            source_id: string;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Confidence
+             * @constant
+             */
+            confidence: "estimated";
+            /** Minimum Ha */
+            minimum_ha: number;
+            /** Largest Ha */
+            largest_ha: number;
+            /** Width M */
+            width_m: number;
+            /** Depth M */
+            depth_m: number;
+            /** Outlines */
+            outlines: {
+                [key: string]: number[][][];
+            };
+            /** Footprint */
+            footprint: number[][] | null;
+            /** Losses */
+            losses: components["schemas"]["ParcelLoss"][];
+        };
         /**
          * Level2Out
          * @description Search funnel level 2 of a site: have KIUG (soil) and KIMPZP (point zoning) been asked? (PLAN.md F2)
@@ -1742,6 +1773,18 @@ export interface components {
             powiat_teryt: string;
             /** Registered Area Ha */
             registered_area_ha: number;
+        };
+        /** ParcelLoss */
+        ParcelLoss: {
+            /** Parcel Id */
+            parcel_id: string;
+            /** Remaining Ha */
+            remaining_ha: number;
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "below_minimum" | "no_fit_found" | "retained";
         };
         /** Penalties */
         Penalties: {
@@ -2194,6 +2237,7 @@ export interface components {
             dropped: number;
             /** Duplicates */
             duplicates: number;
+            layout?: components["schemas"]["LayoutPreview"] | null;
         };
         /** ResolvedParcelOut */
         ResolvedParcelOut: {

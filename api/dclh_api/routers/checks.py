@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 import statistics
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, field_validator
+from shapely.errors import GEOSException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -18,7 +19,9 @@ from dclh_api.routers.sites import _SUMMARY_COLUMNS, _site_detail
 from dclh_api.schemas import SiteDetail
 from dclh_api.security import current_user
 from dclh_pipeline.check_job import DEFAULT_STEP_SECONDS, HISTORY, build_client, create_check
+from dclh_pipeline.config import load_scoring
 from dclh_pipeline.db.models import UserRow
+from dclh_pipeline.model.layout import LayoutPreview, preview
 from dclh_pipeline.orthophoto import OrthophotoUnavailable, fetch_orthophoto, request_for_sheet
 from dclh_pipeline.parcel_check import load_aoi, resolve_parcels
 from dclh_pipeline.parcel_input import MAX_INPUTS, parse_inputs
@@ -60,6 +63,7 @@ class ResolveOut(BaseModel):
     issues: list[IssueOut]
     dropped: int
     duplicates: int
+    layout: LayoutPreview | None = None
 
 
 class PointIn(BaseModel):
@@ -212,7 +216,16 @@ def resolve(body: ResolveIn, session: Annotated[Session, Depends(db_session)]) -
         aoi = None  # a missing area of interest only removes the label, it must not stop the lookup
     with client:
         resolution = resolve_parcels(client, parsed, aoi)
+    layout = None
+    if resolution.items and not resolution.issues and not resolution.dropped:
+        try:
+            layout = preview(
+                {p.parcel_id: p.geom for p in resolution.items}, load_scoring(), datetime.now(UTC)
+            )
+        except GEOSException:
+            logger.warning("Skipping layout for invalid parcel topology")
     return ResolveOut(
+        layout=layout,
         items=[_outline(p) for p in resolution.items],
         issues=[IssueOut(text=i.text, message_pl=i.message_pl) for i in resolution.issues],
         dropped=resolution.dropped,

@@ -203,12 +203,14 @@ def _land(f: _Builder, cfg: ScoringConfig) -> Workstream:
     parcels = f.number("parcel_count")
     if parcels is None:
         f.say_from("yellow", "Brak danych o liczbie działek ewidencyjnych.", "egib")
-    elif parcels > cfg.land.parcels_zero:
-        text = f"{_n(parcels, 0)} działek (powyżej {cfg.land.parcels_zero}): zbyt wielu właścicieli."
-        f.say("red", text, "parcel_count")
-    elif parcels > cfg.rtb.parcels_yellow_over:
-        text = f"{_n(parcels, 0)} działek (powyżej {cfg.rtb.parcels_yellow_over}): wielu właścicieli."
-        f.say("yellow", text, "parcel_count")
+    elif parcels > cfg.rtb.parcels_yellow_over or parcels > cfg.land.parcels_zero:
+        high = parcels > cfg.land.parcels_zero
+        limit = cfg.land.parcels_zero if high else cfg.rtb.parcels_yellow_over
+        text = (
+            f"{_n(parcels, 0)} działek (powyżej {limit}). Liczba właścicieli nieustalona. "
+            "Sprawdź możliwość wspólnego zakupu."
+        )
+        f.say("red" if high else "yellow", text, "parcel_count")
     else:
         f.say(None, f"{_n(parcels, 0)} działek ewidencyjnych.", "parcel_count")
     return f.done("land", "Grunt")

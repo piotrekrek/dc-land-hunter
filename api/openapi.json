@@ -4721,6 +4721,94 @@
         ],
         "title": "LandParams"
       },
+      "LayoutPreview": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "confidence": {
+            "type": "string",
+            "const": "estimated",
+            "title": "Confidence"
+          },
+          "minimum_ha": {
+            "type": "number",
+            "title": "Minimum Ha"
+          },
+          "largest_ha": {
+            "type": "number",
+            "title": "Largest Ha"
+          },
+          "width_m": {
+            "type": "integer",
+            "title": "Width M"
+          },
+          "depth_m": {
+            "type": "integer",
+            "title": "Depth M"
+          },
+          "outlines": {
+            "additionalProperties": {
+              "items": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Outlines"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Footprint"
+          },
+          "losses": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelLoss"
+            },
+            "type": "array",
+            "title": "Losses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "as_of",
+          "confidence",
+          "minimum_ha",
+          "largest_ha",
+          "width_m",
+          "depth_m",
+          "outlines",
+          "footprint",
+          "losses"
+        ],
+        "title": "LayoutPreview"
+      },
       "Level2Out": {
         "properties": {
           "depth": {
@@ -4987,6 +5075,34 @@
           "registered_area_ha"
         ],
         "title": "ParcelInfoOut"
+      },
+      "ParcelLoss": {
+        "properties": {
+          "parcel_id": {
+            "type": "string",
+            "title": "Parcel Id"
+          },
+          "remaining_ha": {
+            "type": "number",
+            "title": "Remaining Ha"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "below_minimum",
+              "no_fit_found",
+              "retained"
+            ],
+            "title": "Effect"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parcel_id",
+          "remaining_ha",
+          "effect"
+        ],
+        "title": "ParcelLoss"
       },
       "Penalties": {
         "properties": {
@@ -6024,6 +6140,16 @@
           "duplicates": {
             "type": "integer",
             "title": "Duplicates"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LayoutPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
