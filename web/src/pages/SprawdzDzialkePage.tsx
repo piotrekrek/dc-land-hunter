@@ -1,3 +1,4 @@
+import { LayoutPanel } from "@/components/check/LayoutPanel";
 import { CircleAlert, LoaderCircle, MapPin } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -43,6 +44,7 @@ function Confirm({ resolved, onBack, onStart, starting, error }: { resolved: Res
         {many ? "Czy to te działki?" : "Czy to ta działka?"}
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">Sprawdzenie zwykle trwa około minuty. Upewnij się, że obrys się zgadza.</p>
+      <LayoutPanel layout={resolved.layout} />
       <ul className="mt-4 grid list-none gap-4 p-0 sm:grid-cols-2">
         {resolved.items.map((parcel) => (
           <li key={parcel.parcel_id} className="flex flex-col gap-2" data-testid="confirm-parcel">
