@@ -66,4 +66,7 @@ Load, memory, swap and disk now; the lowest values of the last night (21:00-07:0
 `infra/host_sample.sh`); restarts and out-of-memory kills per container; kernel out-of-memory kills in 7 days; the newest
 nightly dump, whether it could be listed and whether the copy to R2 worked; the longest jobs of 14 days.
 
+`backup.upload` is `ok` only when the log shows a verified upload; null means that nothing proves one. Kernel kills are counted
+across restarts of the server; `kernel_oom_kills_complete: false` means that the journal starts less than 7 days ago.
+
 `restarts` counts from the container's creation, so a deploy resets it, and the workers restart on purpose after a quiet spell.

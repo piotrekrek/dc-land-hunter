@@ -141,7 +141,12 @@ def test_resources_report_last_night_and_the_newest_dump(
     assert data["containers"]["worker"]["oom_killed"] is True
     assert data["containers"]["web"]["started_at"] is None
     assert data["longest_jobs"][0]["kind"] == "search"
-    assert live.resources_report([])["warnings"]
+    assert data["kernel_oom_kills_complete"] is False  # nothing says how far back the journal goes
+    old = int(datetime.now(UTC).timestamp()) - 8 * 86_400
+    assert live.resources_report([*facts, f"journal_from={old}"])["data"]["kernel_oom_kills_complete"] is True
+    empty = live.resources_report([])
+    assert empty["data"]["backup"]["upload"] is None
+    assert any("uploaded" in w for w in empty["warnings"])
 
 
 @pytest.mark.parametrize(

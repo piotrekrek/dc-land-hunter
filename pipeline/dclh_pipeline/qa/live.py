@@ -22,6 +22,7 @@ from dclh_pipeline.qa.common import application_commit, config_version, envelope
 RECENT_JOBS = 60
 LONGEST_JOBS = 10
 LONGEST_DAYS = 14
+UPLOADS = ("ok", "failed", "not_configured")  # anything else is unknown (null)
 QUERY_S = 5
 APP_SERVICES = ("api", "worker", "check-worker", "scheduler", "web")
 SAMPLES_FILE = "host_samples.csv"  # written by infra/host_sample.sh every 10 minutes
@@ -242,8 +243,15 @@ def resources_report(lines: Iterable[str]) -> dict[str, Any]:
     warnings = []
     if not backups:
         warnings.append("no nightly dump was found")
+    if facts.get("backup_upload") not in UPLOADS:
+        warnings.append("nothing confirms that the last dump was uploaded")
     if night["samples"] == 0:
         warnings.append("no host samples for the last night: its minimums are unknown")
+    journal_from = _int(facts.get("journal_from"))
+    week_ago = now - timedelta(days=7)
+    journal_covers = journal_from is not None and journal_from <= week_ago.timestamp()
+    if not journal_covers:
+        warnings.append("the system journal does not reach back 7 days: kernel_oom_kills_7d can be too low")
     load = facts.get("load1", "")
     upload = facts.get("backup_upload")
     return envelope(
@@ -262,11 +270,12 @@ def resources_report(lines: Iterable[str]) -> dict[str, Any]:
                 for name, c in sorted(_containers(repeated["container"]).items())
             },
             "kernel_oom_kills_7d": _int(facts.get("oom_kills_7d")),
+            "kernel_oom_kills_complete": journal_covers,
             "backup": {
                 "last_good": backups[-1] if backups else None,
                 "kept_on_disk": len(backups),
                 "validation": "listed" if backups else None,
-                "upload": upload if upload in ("ok", "failed", "not_configured") else None,
+                "upload": upload if upload in UPLOADS else None,
             },
             "longest_jobs": longest,
         },

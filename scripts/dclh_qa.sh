@@ -54,7 +54,9 @@ resource_facts() {
        /^SwapTotal:/ {print "swap_total_kb=" $2} /^SwapFree:/ {print "swap_free_kb=" $2}' /proc/meminfo
   df -Pk / | awk 'NR==2 {print "disk_total_kb=" $2; print "disk_free_kb=" $4}'
   if command -v journalctl >/dev/null; then
-    echo "oom_kills_7d=$(journalctl -k -q --since '7 days ago' 2>/dev/null | grep -c 'Out of memory: Killed\|oom-kill:' || true)"
+    # `journalctl -k` reads the current boot only, and a restart is exactly what memory trouble can end in.
+    echo "oom_kills_7d=$(journalctl _TRANSPORT=kernel -q --since '7 days ago' 2>/dev/null | grep -c 'Out of memory: Killed\|oom-kill:' || true)"
+    echo "journal_from=$(journalctl -q -o short-unix 2>/dev/null | head -n 1 | cut -d. -f1 || true)"
   fi
   find "$backups" -maxdepth 1 -name 'dclh-nightly-*.dump' -printf 'backup=%Ts|%s\n' 2>/dev/null || true
   # What the newest finished backup run wrote before its closing line ("... backup ...; kept N").
@@ -63,7 +65,8 @@ resource_facts() {
     case "$last" in
       *"R2 upload failed"*) echo "backup_upload=failed" ;;
       *"R2 not configured"*) echo "backup_upload=not_configured" ;;
-      *) echo "backup_upload=ok" ;;
+      *"r2 backups/"*" sha256 "*) echo "backup_upload=ok" ;; # printed after the size and checksum matched
+      *) ;; # no finished run in the log, or R2_UPLOAD=0: nothing proves an upload, so it stays unknown
     esac
   fi
   containers
