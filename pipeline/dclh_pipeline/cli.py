@@ -605,6 +605,23 @@ def backfill_lines_cmd(
     )
 
 
+@app.command("backfill-gpz")
+def backfill_gpz_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the stations (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Store which GPZ the published MW belongs to and the nearer GPZ without data, on every stored site (no
+    new search, no change of MW or score). Dry run by default; see `gpz_backfill.py`."""
+    from dclh_pipeline.gpz_backfill import backfill_gpz
+
+    st = backfill_gpz(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, do zapisu: "
+        f"{st.written}\nz opublikowaną mocą: {st.with_mw}, w tym z bliższym GPZ bez danych: {st.nearer}\n"
+        f"inna moc niż zapisana (pominięte, rozstrzygnie następne wyszukiwanie): {st.mw_differs}"
+    )
+
+
 @app.command("backfill-nature")
 def backfill_nature_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,

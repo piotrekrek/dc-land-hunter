@@ -78,7 +78,9 @@ class SiteFeatures:
     independent_110_lines_near: Fact[int] | None = None  # distinct 110 kV lines within the N-1 radius
     dist_pse_planned_station_km: Fact[float] | None = None
     closed_switchyard_nearby: Fact[bool] | None = None
-    published_gpz_headroom_mw: Fact[float] | None = None  # DSO capacity data for the nearest GPZ
+    # DSO capacity data of the nearest GPZ that has any, and which station that is (`published_gpz_fact`).
+    published_gpz_headroom_mw: Fact[float] | None = None
+    published_gpz: Fact[dict[str, Any]] | None = None
     dist_pse_odb_km: Fact[float] | None = None
     powered_brownfield: Fact[bool] | None = None
     # zoning, connectivity, bonus

@@ -30,6 +30,7 @@ from dclh_api.routers.sites import (
     project_capacity_of,
 )
 from dclh_pipeline.config import load_scoring
+from dclh_pipeline.model.gpz_text import published_gpz_text
 from dclh_pipeline.scoring.engine import line_routes_text
 
 Profile = Literal["built", "container", "pse100"]
@@ -180,7 +181,9 @@ def _fact_value(features: dict[str, Any], key: str) -> Any:
 def _completeness(features: dict[str, Any]) -> dict[str, int]:
     """Facts by confidence. `missing` means the data is absent (not that the site is bad)."""
     counts = {"verified": 0, "estimated": 0, "missing": 0}
-    for fact in (features or {}).values():
+    for key, fact in (features or {}).items():
+        if key == "published_gpz":  # names the station of `published_gpz_headroom_mw`, not a fact of its own
+            continue
         confidence = "missing" if fact is None else fact.get("confidence", "missing")
         counts[confidence if confidence in counts else "missing"] += 1
     return counts
@@ -477,6 +480,18 @@ def _lines_note(fact: dict[str, Any] | None) -> str | None:
     return line_routes_text(int(fact["value"]), load_scoring().grid.two_independent_110_lines_within_km)
 
 
+def _published_gpz(fact: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The station `published_gpz_headroom_mw` belongs to and the nearer one without data; None when the site
+    has no published MW or was measured before the station was stored."""
+    if fact is None:
+        return None
+    return {
+        **fact["value"],
+        **{k: fact[k] for k in ("source_id", "as_of", "confidence")},
+        "text_pl": published_gpz_text(fact["value"]),
+    }
+
+
 def _compare_extras(row: dict[str, Any]) -> dict[str, Any]:
     """What `compare_sites` adds to a line: the score by category and the grid facts behind it."""
     features = row["features"] or {}
@@ -492,5 +507,6 @@ def _compare_extras(row: dict[str, Any]) -> dict[str, Any]:
             for c in row["categories"] or []
         ],
         "grid": grid | {"independent_110_lines_near_pl": _lines_note(grid["independent_110_lines_near"])},
+        "published_gpz": _published_gpz(features.get("published_gpz")),
         "airport": airport_line(features),
     }

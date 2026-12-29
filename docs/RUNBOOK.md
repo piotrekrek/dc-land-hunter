@@ -315,6 +315,17 @@ docker exec dclh-api-1 dclh backfill-lines --write --limit 30000 # repeat, vacuu
 docker exec dclh-api-1 dclh rescore-all                          # dry run; --write (points and card text) with the owner's yes
 ```
 
+## Which GPZ the published MW belongs to (`backfill-gpz`)
+
+Fills `published_gpz` (station name, distance, group, and the nearer GPZ without data) on stored sites. The MW, the score
+and the verdicts do not change; a site whose MW would differ today is only counted. New searches write it by themselves.
+Back up first and run outside 21:00-07:00:
+
+```bash
+docker exec dclh-api-1 dclh backfill-gpz                       # dry run
+docker exec dclh-api-1 dclh backfill-gpz --write --limit 30000 # with the owner's yes; vacuum `sites` between, until 0 written
+```
+
 ## PSE station information (`backfill-station-res`, `import-manual pse_station_notes`)
 
 Wind and PV MW near each PSE node (from the latest `osm_power` snapshot) and the owner's station notes; informational.

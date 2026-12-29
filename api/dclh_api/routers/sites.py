@@ -34,6 +34,7 @@ from dclh_api.schemas import (
     PowerEvidenceOut,
     ProjectBody,
     ProjectState,
+    PublishedGpzOut,
     SiteDetail,
     SiteGroups,
     SiteMapOut,
@@ -49,6 +50,7 @@ from dclh_pipeline.config import load_scoring
 from dclh_pipeline.db.models import UserRow
 from dclh_pipeline.deepen import fresh_site_ids
 from dclh_pipeline.jobs import DEEPEN_SITE, enqueue
+from dclh_pipeline.model.gpz_text import published_gpz_text
 from dclh_pipeline.orthophoto import OrthophotoUnavailable, fetch_orthophoto, request_for_sheet
 from dclh_pipeline.scoring.engine import project_capacity, with_current_wording
 from dclh_pipeline.scoring.level2 import depth_of
@@ -387,8 +389,28 @@ _NOT_WEAKEST_KEYS = frozenset({"bonus_env", "bonus_seller"})
 _NOT_WEAKEST_CATEGORIES = frozenset({"bonus", "penalty"})
 
 
-def _items(score: dict[str, Any]) -> list[dict[str, Any]]:
-    return with_current_wording(score["items"], load_scoring().grid.two_independent_110_lines_within_km)
+def _items(detail: dict[str, Any]) -> list[dict[str, Any]]:
+    station = (detail.get("features") or {}).get("published_gpz") or {}
+    return with_current_wording(
+        detail["score"]["items"],
+        load_scoring().grid.two_independent_110_lines_within_km,
+        station.get("value"),
+    )
+
+
+def _published_gpz(features: dict[str, Any]) -> PublishedGpzOut | None:
+    fact = features.get("published_gpz")
+    if not fact:
+        return None
+    station = fact["value"]
+    nearer = station["nearer"] or {}
+    return PublishedGpzOut(
+        **{k: station[k] for k in ("label", "km", "group", "match")},
+        **{k: fact[k] for k in ("source_id", "as_of", "confidence")},
+        nearer_label=nearer.get("label"),
+        nearer_km=nearer.get("km"),
+        text_pl=published_gpz_text(station) or "",
+    )
 
 
 def weakest_label(items: list[dict[str, Any]]) -> str | None:
@@ -457,7 +479,7 @@ def _summary(row: Mapping[str, Any]) -> SiteSummary:
     categories = {"built": built, "container": container} if built and container else None
     if categories and row.get("verdict_pse100"):
         categories["pse100"] = row["verdict_pse100"]
-    weakest = weakest_label(_items(row["detail"]["score"]))
+    weakest = weakest_label(_items(row["detail"]))
     return SiteSummary(
         **fields,
         project_mw=project_mw,
@@ -862,12 +884,13 @@ def _site_detail(row: RowMapping) -> SiteDetail:
         scored_at=row["scored_at"],
         exclusions=score["exclusions"],
         categories=score["categories"],
-        items=_items(score),
+        items=_items(detail),
         features=_fact_map(detail["features"]),
         geometry=json.loads(row["geojson"]),
         map=SiteMapOut(**build_sheet(wkb.loads(row["geom"], hex=True), [], margin_m=MAP_MARGIN_M)),
         profiles=row.get("profiles"),
         level2=_level2(detail),
+        published_gpz=_published_gpz(detail["features"]),
     )
 
 

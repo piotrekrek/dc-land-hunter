@@ -17,6 +17,18 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex audit fixes 6: which GPZ the published MW belongs to (30.12.2026)
+
+- Owner's decision 29.12.2026: use the nearest station **with data** and say when a nearer one has none. The MW and the points
+  are what they were; the card, `/api/sites/{id}` (`published_gpz`), MCP and the RTB annex now name the station, its distance and
+  group, and the nearer station.
+- **Matching:** the operator's coordinates find the OSM station within 150 m even under another name; two busbar sections with one
+  value are one station; two different values for one station are ambiguous and not used (none today). A tie in distance no
+  longer depends on row order. On the lists of 19.10.2026: 761 of 787 used rows are tied to an OSM station, 26 have none at that place.
+- **Known gap:** 122 of Energa's 396 stations match no OSM name. They can be added by hand in `gpz_mapping.csv`.
+- **Stored sites** show the MW without the station until their next search or `dclh backfill-gpz` (docs/RUNBOOK.md). No migration,
+  no rescore.
+
 ## Codex audit fixes 5: `version`, `jobs`, `resources` for Codex (29.12.2026)
 
 - `ssh dclh-qa` answers in JSON (`docs/QA_REPORTS.md`): which commit each image runs and whether it matches the checkout,

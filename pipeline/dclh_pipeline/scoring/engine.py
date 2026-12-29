@@ -18,6 +18,7 @@ from datetime import datetime
 from typing import Any
 
 from dclh_pipeline.config import ScoringConfig, Target
+from dclh_pipeline.model.gpz_text import published_gpz_text
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import EXPANSION_GAP_M
 from dclh_pipeline.scoring.types import (
@@ -115,20 +116,31 @@ def line_routes_text(n: int, radius_km: float) -> str:
     return f"{text} Niezależność zasilania wymaga potwierdzenia przez operatora."
 
 
-def with_current_wording(items: list[dict[str, Any]], radius_km: float) -> list[dict[str, Any]]:
+def with_current_wording(
+    items: list[dict[str, Any]], radius_km: float, published_gpz: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """Stored score items with today's words for the 110 kV line count; points and values stay as stored.
+
+    `published_gpz` is the stored `published_gpz` value: the published MW then says which station it is.
 
     Texts are stored with the score, so sites scored before 29.12.2026 still say "niezależne linie". A missing
     count keeps its text and gets only the label.
     """
-    return [
-        i
-        if i["key"] != "grid_n1"
-        else i
-        | {"label_pl": LINE_ROUTES_LABEL}
-        | ({} if i.get("value") is None else {"explanation_pl": line_routes_text(int(i["value"]), radius_km)})
-        for i in items
-    ]
+    station = published_gpz_text(published_gpz)
+
+    def reword(i: dict[str, Any]) -> dict[str, Any]:
+        if i["key"] == "grid_n1":
+            text = (
+                {}
+                if i.get("value") is None
+                else {"explanation_pl": line_routes_text(int(i["value"]), radius_km)}
+            )
+            return i | {"label_pl": LINE_ROUTES_LABEL} | text
+        if i["key"] == "grid_headroom" and station and station not in i["explanation_pl"]:
+            return i | {"explanation_pl": f"{i['explanation_pl']} {station}"}
+        return i
+
+    return [reword(i) for i in items]
 
 
 @dataclass
@@ -360,6 +372,8 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
     # All three DSO tables are for loads, not generation (checked 06.12.2026, docs/SOURCES.md). Enea's map
     # covers only MV/LV customers, so its value says nothing about a 110 kV connection.
     headroom = f.published_gpz_headroom_mw
+    station = published_gpz_text(f.published_gpz.value if f.published_gpz else None)
+    station_note = f" {station}" if station else ""
     enea_note = (
         " Enea podaje moc tylko dla odbiorców SN/nN, nie dla przyłączy 110 kV."
         if headroom is not None and headroom.source_id == "enea"
@@ -379,10 +393,15 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
                     g.published_gpz_headroom_bonus * min(mw / cfg.target.target_mw, 1.0),
                     f"OSD publikuje {_n(mw)} MW dostępnej mocy odbiorczej (dla odbiorców, nie dla źródeł) w GPZ lub "
                     "jego grupie. Operator podaje ją jako szacunek. To sygnał rezerwy, nie odpowiedź dla "
-                    f"{_n(cfg.target.target_mw, 0)} MW. Punkty proporcjonalnie do celu projektu." + enea_note,
+                    f"{_n(cfg.target.target_mw, 0)} MW. Punkty proporcjonalnie do celu projektu."
+                    + enea_note
+                    + station_note,
                 )
                 if mw > 0
-                else (0.0, "OSD publikuje brak wolnej mocy odbiorczej w pobliskim GPZ." + enea_note)
+                else (
+                    0.0,
+                    "OSD publikuje brak wolnej mocy odbiorczej w pobliskim GPZ." + enea_note + station_note,
+                )
             ),
             "opublikowana moc OSD dla pobliskiego GPZ",
         )

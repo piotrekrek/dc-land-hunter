@@ -150,8 +150,9 @@ function SiteCard({ site }: { site: SiteDetail }) {
         <CardSection title="Przyłączenie i ceny" summary={`${formatNumber(connectionCost(site.project_mw).frozen / 1_000_000)} mln zł zamrożone przy ${formatMW(site.project_mw)}`}>
           {typeof headroom === "number" && (
             <p className="text-sm">
-              Operator publikuje <b className="font-semibold">{formatMW(headroom)}</b> wolnej mocy dla odbiorców przy pobliskim GPZ. To sygnał rezerwy, nie
-              obietnica przyłączenia.
+              Operator publikuje <b className="font-semibold">{formatMW(headroom)}</b> wolnej mocy dla odbiorców przy pobliskim GPZ.{" "}
+              {site.published_gpz && <span data-testid="published-gpz">{site.published_gpz.text_pl} </span>}
+              To sygnał rezerwy, nie obietnica przyłączenia.
             </p>
           )}
           <ConnectionCostCalculator estimatedMw={site.project_mw} features={site.features} />

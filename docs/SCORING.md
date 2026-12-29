@@ -236,4 +236,6 @@ live connectors that load those layers, the site list and card in the web app, a
 - **Zoning** uses a plan zone only if it covers at least 1% of the site. A zone that merely touches the site is
   ignored, so the site falls back to "unknown" (not bad).
 - **Published headroom** (Opublikowana moc) comes from the nearest matched GPZ within 5 km that has a published
-  value. A fuzzy name match gives `estimated` confidence, a manual mapping `verified`.
+  value, even when another GPZ is nearer (owner's decision 29.12.2026). `published_gpz` names that station and the nearer
+  one without data. Two different values for one station are ambiguous and not used. A fuzzy name match gives `estimated`
+  confidence, a manual mapping `verified`.

@@ -308,6 +308,21 @@ describe("SiteCardPage", () => {
     expect(line).toHaveTextContent(/1,5–2 roku/);
   });
 
+  it("says which GPZ the published MW belongs to and that a nearer one has no data", async () => {
+    const text_pl = "Dane dotyczą stacji GPZ Dolina (3,0 km od terenu). Bliżej jest GPZ Olszyna (1,2 km), ale nie mamy dla niego danych o mocy.";
+    const published_gpz = { label: "GPZ Dolina", km: 3, match: "name", source_id: "energa", confidence: "estimated", nearer_label: "GPZ Olszyna", nearer_km: 1.2, text_pl };
+    mockFetch({ "/api/sites/site-a": { ...detail, features: { published_gpz_headroom_mw: fact(12) }, published_gpz } });
+    renderCard("/lokalizacje/site-a");
+    expect(await screen.findByTestId("published-gpz")).toHaveTextContent(text_pl);
+  });
+
+  it("shows the published MW without a station for a site measured before the station was stored", async () => {
+    mockFetch({ "/api/sites/site-a": { ...detail, features: { published_gpz_headroom_mw: fact(12) }, published_gpz: null } });
+    renderCard("/lokalizacje/site-a");
+    expect(await screen.findByText(/wolnej mocy dla odbiorców przy pobliskim GPZ/)).toBeInTheDocument();
+    expect(screen.queryByTestId("published-gpz")).not.toBeInTheDocument();
+  });
+
   it("watches and unwatches, and moves the site through the stages", async () => {
     let state: { watched: boolean; stage: string | null; project_note: string | null } = {
       watched: false,

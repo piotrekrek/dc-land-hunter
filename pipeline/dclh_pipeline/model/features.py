@@ -21,6 +21,7 @@ from shapely import STRtree, unary_union
 from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.config import Prefilter, Route, ScoringConfig
+from dclh_pipeline.model.gpz_text import station_label
 from dclh_pipeline.model.grid import (
     ClassSource,
     StationClass,
@@ -214,6 +215,10 @@ class GpzCapacityItem:
     mw: float | None
     as_of: datetime | None
     confidence: Confidence  # verified for a manual mapping, estimated for a fuzzy match
+    osm_id: int | None = None  # the OSM station it was matched to, when that is clear
+    # manual | name | location (the DSO's own coordinates) | location_and_name (they agree with OSM's name)
+    match: str = "name"
+    group: str | None = None  # the MW is shared by this group of stations
 
 
 @dataclass(frozen=True)
@@ -222,10 +227,12 @@ class GpzCapacityLayer:
 
     items: tuple[GpzCapacityItem, ...]
     index: GeomIndex
+    # OSM ids of every station the published values speak for (a station can be on the map twice).
+    covered: frozenset[int] = frozenset()
 
     @classmethod
-    def build(cls, items: Sequence[GpzCapacityItem]) -> GpzCapacityLayer:
-        return cls(tuple(items), GeomIndex(i.geom for i in items))
+    def build(cls, items: Sequence[GpzCapacityItem], covered: Iterable[int] = ()) -> GpzCapacityLayer:
+        return cls(tuple(items), GeomIndex(i.geom for i in items), frozenset(covered))
 
 
 @dataclass(frozen=True)
@@ -919,16 +926,75 @@ def published_headroom_fact(
 
     Missing (None) when no such GPZ exists. A GPZ with a published 0 MW is a real zero, not missing.
     """
+    nearest = nearest_published_gpz(site, layer, cfg)
+    if nearest is None or nearest.mw is None:
+        return None
+    return _fact(nearest.mw, nearest.source_id, nearest.as_of, nearest.confidence)
+
+
+def nearest_published_gpz(
+    site: BaseGeometry, layer: GpzCapacityLayer, cfg: ScoringConfig
+) -> GpzCapacityItem | None:
+    """The nearest GPZ with a published value, even if another GPZ is nearer (owner's decision 29.12.2026).
+
+    Two stations at the same distance: the one with less MW, then by name, so the answer never depends on
+    the order of the rows.
+    """
     radius = cfg.grid.published_gpz_km * M_PER_KM
     candidates = [
         layer.items[i] for i in layer.index.indices_within_m(site, radius) if layer.items[i].mw is not None
     ]
     if not candidates:
         return None
-    nearest = min(candidates, key=lambda item: site.distance(item.geom))
-    if nearest.mw is None:  # unreachable: candidates above already have a value
+    return min(
+        candidates,
+        key=lambda i: (round(site.distance(i.geom), 3), i.mw or 0.0, i.source_id, i.gpz_name),
+    )
+
+
+NEARER_GPZ_MIN_M = 100.0
+
+
+def published_gpz_fact(
+    site: BaseGeometry, layer: GpzCapacityLayer, grid: GridIndex | None, cfg: ScoringConfig
+) -> Fact[dict[str, Any]] | None:
+    """Which station `published_headroom_fact` reads, and the nearer GPZ that has no published value.
+
+    `nearer` is the nearest station that could be a connection point (`grid.gpz110`), lies closer than the
+    published one (by `NEARER_GPZ_MIN_M` or more, since coordinates are not exact) and is not covered by any
+    published value; None when there is none or no grid is loaded.
+    """
+    item = nearest_published_gpz(site, layer, cfg)
+    if item is None:
         return None
-    return _fact(nearest.mw, nearest.source_id, nearest.as_of, nearest.confidence)
+    distance = site.distance(item.geom)
+    detail: dict[str, Any] = {
+        "name": item.gpz_name,
+        "label": station_label(item.gpz_name) or item.gpz_name,
+        "km": round(distance / M_PER_KM, 3),
+        "osm_id": item.osm_id,
+        "match": item.match,
+        "group": item.group,
+        "nearer": None,
+    }
+    if grid is not None:
+        ids, geoms = grid.gpz110.ids, grid.gpz110.geoms
+        closer = [
+            (d, ids[i])
+            for i in geoms.indices_within_m(site, distance)
+            if ids[i] not in layer.covered
+            and distance - (d := site.distance(geoms.geoms[i])) >= NEARER_GPZ_MIN_M
+        ]
+        if closer:
+            d, osm_id = min(closer)
+            detail["nearer"] = {
+                "label": station_label(grid.gpz_names.get(osm_id)),
+                "km": round(d / M_PER_KM, 3),
+                "osm_id": osm_id,
+                "source_id": grid.source_id,
+                "as_of": grid.as_of.isoformat() if grid.as_of else None,
+            }
+    return _fact(detail, item.source_id, item.as_of, item.confidence)
 
 
 def closed_switchyard_fact(
@@ -1041,6 +1107,7 @@ def build_site_features(
         features["powered_brownfield"] = powered_brownfield(site.geom, layers.industrial, layers.grid)
     if layers.capacity is not None:
         features["published_gpz_headroom_mw"] = published_headroom_fact(site.geom, layers.capacity, cfg)
+        features["published_gpz"] = published_gpz_fact(site.geom, layers.capacity, layers.grid, cfg)
     features["closed_switchyard_nearby"] = closed_switchyard_fact(site.geom, layers.pse_closed, cfg)
     features["dist_pse_odb_km"] = nearest_point_km_fact(site.geom, layers.pse_odb)
     features["dist_pse_planned_station_km"] = nearest_point_km_fact(site.geom, layers.pse_planned)

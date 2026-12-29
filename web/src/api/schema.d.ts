@@ -1040,6 +1040,7 @@ export interface components {
             level2: components["schemas"]["Level2Out"];
             /** @default {} */
             nearby_grid: components["schemas"]["NearbyGridOut"];
+            published_gpz?: components["schemas"]["PublishedGpzOut"] | null;
             /**
              * Feedback Open
              * @default 0
@@ -2136,6 +2137,33 @@ export interface components {
             ranking: ("promising_sites" | "to_verify_ha" | "two_station_ha" | "qualifying_ha" | "best_score")[];
         };
         /**
+         * PublishedGpzOut
+         * @description The station the published MW belongs to, and the nearer one without data. The MW itself is the fact
+         *     `published_gpz_headroom_mw`.
+         */
+        PublishedGpzOut: {
+            /** Label */
+            label: string;
+            /** Km */
+            km: number;
+            /** Group */
+            group?: string | null;
+            /** Match */
+            match: string;
+            /** Source Id */
+            source_id: string;
+            /** As Of */
+            as_of?: string | null;
+            /** Confidence */
+            confidence: string;
+            /** Nearer Label */
+            nearer_label?: string | null;
+            /** Nearer Km */
+            nearer_km?: number | null;
+            /** Text Pl */
+            text_pl: string;
+        };
+        /**
          * Queue
          * @description Level 0 of the search funnel (PLAN.md F0): the order of never-searched powiats.
          *
@@ -2828,6 +2856,7 @@ export interface components {
             level2: components["schemas"]["Level2Out"];
             /** @default {} */
             nearby_grid: components["schemas"]["NearbyGridOut"];
+            published_gpz?: components["schemas"]["PublishedGpzOut"] | null;
             /**
              * Feedback Open
              * @default 0
