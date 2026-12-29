@@ -81,6 +81,19 @@ def test_list_hides_excluded_by_default_and_sorts_by_score(seeded: None, client:
     assert all(-180 < item["lon"] < 180 and -90 < item["lat"] < 90 for item in body["items"])
 
 
+def test_a_list_parses_the_scoring_config_once_not_per_site(
+    seeded: None, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dclh_api.routers import sites as router
+
+    reads: list[object] = []
+    real = router.load_scoring
+    monkeypatch.setattr(router, "load_scoring", lambda path=None: reads.append(path) or real(path))
+    router._scoring_at.cache_clear()
+    assert len(client.get("/api/sites", params={"include_excluded": True}).json()["items"]) > 1
+    assert len(reads) == 1
+
+
 def test_list_includes_excluded_on_request(seeded: None, client: TestClient) -> None:
     body = client.get("/api/sites", params={"include_excluded": "true"}).json()
     assert body["total"] == 3

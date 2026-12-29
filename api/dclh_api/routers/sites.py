@@ -46,7 +46,7 @@ from dclh_api.schemas import (
 from dclh_api.security import current_user
 from dclh_pipeline.check_job import build_client
 from dclh_pipeline.check_sheet import build_sheet
-from dclh_pipeline.config import load_scoring
+from dclh_pipeline.config import ScoringConfig, load_scoring
 from dclh_pipeline.db.models import UserRow
 from dclh_pipeline.deepen import fresh_site_ids
 from dclh_pipeline.jobs import DEEPEN_SITE, enqueue
@@ -389,11 +389,22 @@ _NOT_WEAKEST_KEYS = frozenset({"bonus_env", "bonus_seller"})
 _NOT_WEAKEST_CATEGORIES = frozenset({"bonus", "penalty"})
 
 
+@lru_cache(maxsize=4)
+def _scoring_at(path: Path, mtime_ns: int) -> ScoringConfig:
+    return load_scoring(path)
+
+
+def _scoring() -> ScoringConfig:
+    """The scoring config, read again only when the file changes: a list asks for it once per site."""
+    path = get_settings().config_dir / "scoring.yaml"
+    return _scoring_at(path, path.stat().st_mtime_ns)
+
+
 def _items(detail: dict[str, Any]) -> list[dict[str, Any]]:
     station = (detail.get("features") or {}).get("published_gpz") or {}
     return with_current_wording(
         detail["score"]["items"],
-        load_scoring().grid.two_independent_110_lines_within_km,
+        _scoring().grid.two_independent_110_lines_within_km,
         station.get("value"),
     )
 
@@ -438,22 +449,13 @@ def project_capacity_of(row: Mapping[str, Any]) -> tuple[float, float]:
     score = row["detail"]["score"]
     if score.get("project_mw") is not None and score.get("spare_ha") is not None:
         return score["project_mw"], score["spare_ha"]
-    _, project_mw, spare_ha = project_capacity(row["area_ha"], load_scoring().target)
+    _, project_mw, spare_ha = project_capacity(row["area_ha"], _scoring().target)
     return project_mw, spare_ha
 
 
-@lru_cache(maxsize=4)
-def _pue_at(path: Path, mtime_ns: int) -> float:
-    return load_scoring(path).target.pue
-
-
 def it_power_of(project_mw: float) -> tuple[float, float]:
-    """(IT MW, PUE): the project's connection power over the configured PUE. Display only, no score impact.
-
-    Read per row, so the parsed PUE is cached until scoring.yaml changes on disk.
-    """
-    path = get_settings().config_dir / "scoring.yaml"
-    pue = _pue_at(path, path.stat().st_mtime_ns)
+    """(IT MW, PUE): the project's connection power over the configured PUE. Display only, no score impact."""
+    pue = _scoring().target.pue
     return project_mw / pue, pue
 
 
