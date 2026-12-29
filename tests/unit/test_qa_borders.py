@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
@@ -11,9 +13,13 @@ from shapely.geometry import LineString, Point, box
 from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.config import ScoringConfig, load_scoring
+from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.model.features import GridIndex, Line, Substation, build_grid_index
 from dclh_pipeline.model.grid import SubstationClass
-from dclh_pipeline.qa.borders import borders_data
+from dclh_pipeline.qa.borders import borders_data, parcels_from_snapshots
+from dclh_pipeline.snapshots import SnapshotStore
+from dclh_pipeline.sources.egib import EgibConnector
+from tests.unit.test_egib import TILE_A, read, serve, spec
 
 CFG = load_scoring().model_copy(update={"area_zones": ()})  # the 10 ha rule everywhere
 X, Y = 400_000.0, 500_000.0
@@ -172,3 +178,24 @@ def test_a_site_that_is_large_enough_only_across_a_road_is_counted() -> None:
     assert out["variants"]["A_per_powiat"]["sites"] == 2
     assert out["contiguity"]["sites_in_pieces"] == 1
     assert out["contiguity"]["largest_piece_under_minimum"]["n"] == 1
+
+
+def test_parcels_come_from_the_stored_pages_and_holes_are_said(
+    tmp_path: Path, make_client: Callable[..., PoliteClient]
+) -> None:
+    store = SnapshotStore(tmp_path)
+    handler = serve({(TILE_A, 0): read("tile_a_page1.gml"), (TILE_A, 2): read("tile_a_page2.gml")})
+    connector = EgibConnector(spec(), bboxes=[(500_100, 500_100, 500_900, 500_900)], page_size=2)
+    with make_client(handler) as client:
+        snapshot = connector.fetch(client, store)
+    area = box(500_000, 500_000, 500_500, 501_000)
+    parcels, absent = parcels_from_snapshots(store, [area])
+    assert sorted(parcels["parcel_id"]) == sorted(connector.parse(snapshot)["parcel_id"]) and absent == 0
+    with pytest.raises(ValueError, match="no EGiB tiles"):
+        parcels_from_snapshots(store, [box(0, 0, 10, 10)])
+    next(p for p in tmp_path.rglob("*.gml.gz")).unlink()
+    with pytest.raises(ValueError, match="would have holes"):
+        parcels_from_snapshots(store, [area])
+    snapshot.path.unlink()
+    with pytest.raises(ValueError, match="1 stored downloads are elsewhere"):
+        parcels_from_snapshots(store, [area])
