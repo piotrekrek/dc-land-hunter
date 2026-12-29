@@ -32,7 +32,8 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **The rule itself counted pieces too:** checked on 21 sites with their real OSM lines, one line cut where others join its
   towers counted several times (Opole 12, Kraków 30). It now counts lines by name (`count_lines`, `SCORING.md`): Opole 5,
   Kraków 18, Włocławek 3. The count can only fall; a site falling below 2 loses its N-1 points.
-- **Not run on the VPS yet.** Run `backfill-lines` once, with this rule, then `rescore-all`.
+- **Run on the VPS 29.12.2026, with the owner's yes:** 210,739 counts written (highest 115 to 28), then `rescore-all`:
+  18,197 scores moved, mean 33.11 to 32.99, no change in the number of sites per verdict.
 
 ## Repo ready for Codex as reviewer and QA (28.12.2026)
 
