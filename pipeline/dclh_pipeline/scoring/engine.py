@@ -18,7 +18,7 @@ from datetime import datetime
 from typing import Any
 
 from dclh_pipeline.config import ScoringConfig, Target
-from dclh_pipeline.model.gpz_text import published_gpz_text
+from dclh_pipeline.model.gpz_text import published_gpz_text, without_station
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import EXPANSION_GAP_M
 from dclh_pipeline.scoring.types import (
@@ -136,8 +136,8 @@ def with_current_wording(
                 else {"explanation_pl": line_routes_text(int(i["value"]), radius_km)}
             )
             return i | {"label_pl": LINE_ROUTES_LABEL} | text
-        if i["key"] == "grid_headroom" and station and station not in i["explanation_pl"]:
-            return i | {"explanation_pl": f"{i['explanation_pl']} {station}"}
+        if i["key"] == "grid_headroom" and station:
+            return i | {"explanation_pl": f"{without_station(i['explanation_pl'])} {station}"}
         return i
 
     return [reword(i) for i in items]

@@ -31,6 +31,14 @@ def _km(value: float) -> str:
     return f"{value:.1f} km".replace(".", ",")
 
 
+_NOTE = "Dane dotyczą stacji "
+
+
+def without_station(text: str) -> str:
+    """`text` without the station note at its end, so a newer note replaces it instead of following it."""
+    return text.split(_NOTE, 1)[0].rstrip()
+
+
 def published_gpz_text(detail: Mapping[str, Any] | None) -> str | None:
     """The station the MW was published for and, when there is one, the nearer station without data.
 
@@ -39,7 +47,7 @@ def published_gpz_text(detail: Mapping[str, Any] | None) -> str | None:
     if not detail:
         return None
     group = f", grupa {detail['group']}" if detail.get("group") else ""
-    text = f"Dane dotyczą stacji {detail['label']} ({_km(detail['km'])} od terenu{group})."
+    text = f"{_NOTE}{detail['label']} ({_km(detail['km'])} od terenu{group})."
     nearer = detail.get("nearer")
     if nearer:
         name = nearer["label"] or "GPZ bez nazwy na mapie"

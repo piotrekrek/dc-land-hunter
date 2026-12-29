@@ -7,6 +7,7 @@ or the network, so the same code runs on the VPS and in tests.
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
@@ -152,13 +153,19 @@ def _same_station(a: GpzCapacityItem, b: GpzCapacityItem) -> bool:
 def _without_conflicts(items: list[GpzCapacityItem]) -> list[GpzCapacityItem]:
     """Blank the value of a station that is published twice with different MW: we cannot tell which holds.
 
-    Two busbar sections with one value ("Łabędy sekcja 1" and "sekcja 2") are not a conflict.
+    Two busbar sections with one value ("Łabędy sekcja 1" and "sekcja 2") are not a conflict. Rows tied to one
+    OSM station are compared however far apart their points lie; only a row without one goes by the distance.
     """
+    of_station: dict[int, set[float]] = defaultdict(set)
+    for i in items:
+        if i.osm_id is not None and i.mw is not None:
+            of_station[i.osm_id].add(i.mw)
     index = GeomIndex(i.geom for i in items)
     out = []
     for item in items:
         twins = [items[k] for k in index.indices_within_m(item.geom, SAME_PLACE_M)]
         values = {t.mw for t in twins if t.mw is not None and _same_station(item, t)}
+        values |= of_station[item.osm_id] if item.osm_id is not None else set()
         if item.mw is not None and len(values) > 1:
             log.warning("%s %s: conflicting values %s, not used", item.source_id, item.gpz_name, values)
             item = replace(item, mw=None)

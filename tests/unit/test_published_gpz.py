@@ -211,3 +211,23 @@ def test_the_station_reaches_the_score_text_and_the_annex_and_changes_no_points(
 def test_grid_not_loaded_makes_no_claim_about_a_nearer_station():
     layer = _layer([("energa", "Dolina", 12.0)], [NEAR, FAR])
     assert published_gpz_fact(box(-100, -100, 100, 100), layer, None, CFG).value["nearer"] is None
+
+
+@pytest.mark.parametrize("points", [[3000.0, 3200.0], [2960.0, 3100.0, 3240.0]])
+def test_values_of_one_station_conflict_however_far_apart_the_operator_drew_them(points):
+    # Each point is within 150 m of the station, but the outer two are further than that from each other.
+    table = _capacity([("tauron", f"Dolina sekcja {i}", 10.0 + i) for i in range(len(points))])
+    table["x_2180"], table["y_2180"] = points, 0.0
+    layer = build_gpz_capacity_layer(table, gpz_candidates([FAR]), stations=station_points([FAR]))[0]
+    assert [i.osm_id for i in layer.items] == [2] * len(points)
+    assert [i.mw for i in layer.items] == [None] * len(points)
+    assert published_headroom_fact(SITE.geom, layer, CFG) is None
+
+
+def test_a_new_station_note_replaces_the_old_one():
+    old = _fact([("energa", "Dolina", 12.0)], [NEAR, FAR])[1].value
+    new = _fact([("energa", "Dolina", 12.0)], [FAR])[1].value | {"label": "GPZ Beta"}
+    item = {"key": "grid_headroom", "explanation_pl": "Operator podaje 12 MW."}
+    once = with_current_wording([item], 5, old)
+    [twice] = with_current_wording(once, 5, new)
+    assert twice["explanation_pl"] == f"Operator podaje 12 MW. {published_gpz_text(new)}"

@@ -69,6 +69,25 @@ def test_the_station_is_added_and_nothing_else_changes(stored: GpzCapacityLayer)
     assert backfill_gpz(dry_run=False).written == 0
 
 
+@pytest.mark.parametrize(
+    ("field", "other"), [("source_id", '"tauron"'), ("as_of", '"2025-01-01T00:00:00+00:00"')]
+)
+def test_the_same_mw_from_another_operator_or_publication_proves_nothing(
+    stored: GpzCapacityLayer, field: str, other: str
+) -> None:
+    with session_scope() as session:
+        session.execute(
+            text(
+                "UPDATE sites SET detail = jsonb_set(detail, "
+                "ARRAY['features', 'published_gpz_headroom_mw', :f], CAST(:v AS jsonb))"
+            ),
+            {"f": field, "v": other},
+        )
+    st = backfill_gpz(dry_run=False)
+    assert (st.written, st.mw_differs) == (0, st.sites)
+    assert _named() == 0
+
+
 def test_a_site_whose_mw_would_change_is_counted_and_left_alone(stored: GpzCapacityLayer) -> None:
     with session_scope() as session:
         session.execute(

@@ -618,7 +618,8 @@ def backfill_gpz_cmd(
     console.print(
         f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, do zapisu: "
         f"{st.written}\nz opublikowaną mocą: {st.with_mw}, w tym z bliższym GPZ bez danych: {st.nearer}\n"
-        f"inna moc niż zapisana (pominięte, rozstrzygnie następne wyszukiwanie): {st.mw_differs}"
+        "inna moc, operator lub publikacja niż zapisane (pominięte, rozstrzygnie następne wyszukiwanie): "
+        f"{st.mw_differs}"
     )
 
 
