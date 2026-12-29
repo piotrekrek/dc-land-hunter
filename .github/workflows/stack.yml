@@ -28,6 +28,8 @@ permissions:
 jobs:
   stack:
     name: Docker images + Playwright smoke
+    env:
+      POSTGRES_DB: dclh_qa_test
     timeout-minutes: 25
     # Pinned: ubuntu-latest moved to 26.04 on 11.11.2026 and Playwright 1.56 has no chromium build for it.
     runs-on: ubuntu-24.04
@@ -76,6 +78,10 @@ jobs:
       - name: Playwright smoke test
         working-directory: tests/e2e
         run: pnpm test
+      - name: Seed and verify synthetic sites after empty-state tests
+        run: |
+          docker compose -f infra/docker-compose.yml run --rm --no-deps \
+            -v "$PWD/tests:/app/tests:ro" api python -m tests.e2e.seed
       - name: Compose logs
         if: failure()
         run: docker compose -f infra/docker-compose.yml logs --no-color --tail 200
