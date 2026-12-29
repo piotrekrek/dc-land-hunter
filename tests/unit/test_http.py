@@ -172,3 +172,44 @@ def test_download_honours_retry_after_and_asks_for_an_uncompressed_body(
     make_client(handler).download("https://example.org/f", tmp_path / "f")
     assert seen == ["identity", "identity"]
     assert 60.0 in fake_clock.sleeps  # waited what the server asked, not just the 2 s backoff
+
+
+def test_partial_download_restarts_without_duplicate_bytes(
+    make_client: ClientFactory, tmp_path: Path
+) -> None:
+    class Interrupted(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b"x" * (1 << 20)  # Force one complete download chunk to reach the file.
+            raise httpx.ReadTimeout("interrupted feed")
+
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(200, stream=Interrupted())
+        assert target.stat().st_size == 1 << 20
+        return httpx.Response(200, content=b"complete")
+
+    target = tmp_path / "source.bin"
+    make_client(handler, retries=1).download("https://example.org/source", target)
+    assert attempts == 2
+    assert target.read_bytes() == b"complete"
+
+
+def test_repeated_timeouts_stop_at_the_retry_limit(make_client: ClientFactory) -> None:
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        attempts += 1
+        raise httpx.ConnectTimeout("offline")
+
+    with pytest.raises(httpx.ConnectTimeout):
+        make_client(handler, retries=2).get("https://example.org/source")
+    assert attempts == 3

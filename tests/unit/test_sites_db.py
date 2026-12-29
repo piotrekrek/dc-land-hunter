@@ -25,6 +25,15 @@ CFG = RUN_CFG.model_copy(update={"area_zones": ()})
 SCORED_AT = datetime(2026, 10, 10, 6, 0, tzinfo=UTC)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def clear_synthetic_sites_after_module(migrated_db: None) -> Iterator[None]:
+    """Leave no seed rows for the next module's populated-database safety check."""
+    yield
+    ids = [site.site_id for site in parcel_sites()]
+    with session_scope() as session:
+        session.execute(text("DELETE FROM sites WHERE powiat = '1421' AND site_id = ANY(:ids)"), {"ids": ids})
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     app = create_app()

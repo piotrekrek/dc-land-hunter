@@ -1,0 +1,69 @@
+name: Browser visuals
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "tests/e2e/**"
+      - ".github/workflows/visual.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: qa-base
+          persist-credentials: false
+          sparse-checkout: web
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: tests/e2e/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            tests/e2e/pnpm-lock.yaml
+            web/pnpm-lock.yaml
+            qa-base/web/pnpm-lock.yaml
+      - name: Build both versions with their own lockfiles
+        run: |
+          for dir in qa-base/web web; do
+            pnpm --dir "$dir" install --frozen-lockfile
+            pnpm --dir "$dir" exec vite build
+          done
+      - name: Install Chromium and WebKit
+        working-directory: tests/e2e
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm exec playwright install --with-deps chromium webkit
+      # The tests are the pull request's: a renamed button is missing from the base, and that must not block it.
+      - name: Capture the base revision
+        continue-on-error: true
+        working-directory: tests/e2e
+        run: VISUAL_BASE=1 pnpm exec playwright test -c visual.config.ts --update-snapshots=all
+      - name: Check the pull request and report how it differs from the base
+        working-directory: tests/e2e
+        run: pnpm exec playwright test -c visual.config.ts --update-snapshots=none
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-comparison
+          path: |
+            tests/e2e/visual-reference
+            tests/e2e/visual-results
+          retention-days: 7
+          if-no-files-found: warn
