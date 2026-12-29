@@ -3,8 +3,12 @@ import { expect, test } from "@playwright/test";
 
 // Only the isolated, seeded Compose job may write project state.
 test.skip(process.env.SEEDED_STACK !== "1", "requires tests.e2e.seed in the disposable stack");
+test.use({ serviceWorkers: "block" }); // A service worker would bypass the routes below.
 test("ranked site to a saved project and a matching RTB export", async ({ page, baseURL, isMobile }) => {
   expect(baseURL).toBe("http://localhost:8080");
+  // The API would fetch the photo from Geoportal and Caddy the basemap from OpenFreeMap: tests stay offline.
+  await page.route("**/orthophoto*", (route) => route.fulfill({ status: 503, json: { detail: "Offline test" } }));
+  await page.route("**/basemap/**", (route) => route.abort());
   await page.goto("/logowanie");
   await page.getByLabel("E-mail").fill("e2e-admin@example.org");
   await page.getByLabel("Hasło").fill("e2e-password-123");
