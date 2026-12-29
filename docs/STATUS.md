@@ -24,7 +24,9 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - A search now stores its funnel (`parcels_in_seed`, `clusters`, ...) in the run summary. Older runs show null.
 - Nothing in the reports leads to a plot: pseudonyms, rounded distances, no parcel ids, coordinates or raw errors (tested).
 - **First reports:** 12:30 on the day after the deploy, or at once with `docker exec dclh-worker-1 dclh enqueue qa_reports`.
-- **Not made yet:** `granice`. No migration (uses the role of 0033), no rescore.
+- `dclh qa borders <teryt,teryt>` makes the report `granice` from stored EGiB pages. **Tested on made-up parcels only;** the
+  numbers for real powiaty need a run on a copy of the server's data.
+- No migration (uses the role of 0033), no rescore.
 
 ## Codex audit fixes 6: which GPZ the published MW belongs to (30.12.2026)
 

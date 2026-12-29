@@ -1391,6 +1391,19 @@ def qa_resources_cmd() -> None:
     _print_json(resources_report(sys.stdin))
 
 
+@qa_app.command("borders")
+def qa_borders_cmd(
+    powiaty: Annotated[str, typer.Argument(help="neighbouring powiaty, TERYT codes with commas")],
+) -> None:
+    """Report `granice`: today's search against a joint one. Run it on an isolated copy, not on the server."""
+    from dclh_pipeline.qa.borders import borders_report
+
+    codes = [c.strip().zfill(4) for c in powiaty.split(",") if c.strip()]
+    if len(set(codes)) < 2:
+        raise typer.BadParameter("give at least two neighbouring powiaty")
+    _print_json(borders_report(codes))
+
+
 oauth_app = typer.Typer(help="The Claude connector's OAuth data", no_args_is_help=True)
 app.add_typer(oauth_app, name="oauth")
 
