@@ -228,7 +228,7 @@ class FakeClient:
         if self.fail:
             raise RuntimeError(self.fail)
         text = self.answers.get(params.get("id", params.get("xy", "")), "-1 brak wyników\n\n")
-        return SimpleNamespace(text=text, raise_for_status=lambda: None)
+        return SimpleNamespace(text=text, extensions={}, raise_for_status=lambda: None)
 
 
 def saved(name: str) -> str:

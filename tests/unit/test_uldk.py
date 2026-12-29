@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 
+from dclh_pipeline.http import PoliteClient
+from dclh_pipeline.response_cache import ResponseCache
 from dclh_pipeline.sources.uldk import (
     by_id_params,
     by_name_params,
     by_xy_params,
+    lookup,
     parse_point,
     parse_records,
     wgs84_to_puwg,
@@ -66,3 +71,20 @@ def test_wgs84_goes_to_puwg_easting_first() -> None:
     # CGE Konin (capture.json): lon 18.2514, lat 52.236 -> x 448894.60, y 485814.39 in the ULDK request.
     x, y = wgs84_to_puwg(52.236, 18.2514)
     assert x == pytest.approx(448894.6, abs=60) and y == pytest.approx(485814.4, abs=60)
+
+
+def test_a_cached_answer_keeps_the_date_it_was_fetched(tmp_path: Path) -> None:
+    fetched = datetime.now(UTC) - timedelta(days=30)
+    now = [fetched.timestamp()]
+    body = KONIN.read_bytes()
+    with PoliteClient(
+        user_agent="test",
+        respect_robots=False,
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=body)),
+        cache=ResponseCache(tmp_path, timedelta(days=40), clock=lambda: now[0]),
+    ) as client:
+        (fresh,) = lookup(client, by_id_params("306201_1.0002.1573"))
+        now[0] += timedelta(days=30).total_seconds()
+        (cached,) = lookup(client, by_id_params("306201_1.0002.1573"))
+    assert fresh.fetched_at is not None and datetime.now(UTC) - fresh.fetched_at < timedelta(minutes=1)
+    assert cached.fetched_at is not None and abs(cached.fetched_at - fetched) < timedelta(seconds=1)

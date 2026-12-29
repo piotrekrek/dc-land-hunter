@@ -63,6 +63,7 @@ class ResponseCache:
             content=gzip.decompress(body) if meta.get("gzip") else body,
             headers={"content-type": meta["content_type"]},
             request=httpx.Request("GET", url),
+            extensions={"fetched_at": float(meta["fetched_at"])},  # so a caller can date what it shows
         )
 
     def _count(self, *, hit: bool) -> None:

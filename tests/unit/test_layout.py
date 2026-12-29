@@ -67,8 +67,10 @@ def test_resolve_only_previews_complete_sets(monkeypatch):
     from dclh_api.routers import checks
     from dclh_pipeline.parcel_check import Resolution
 
-    parcel = SimpleNamespace(geom=box(0, 0, 600, 300), parcel_id="sample")
-    result = Resolution(items=[parcel], issues=[])
+    fetched = datetime(2026, 12, 1, tzinfo=UTC)
+    parcel = SimpleNamespace(geom=box(0, 0, 600, 300), parcel_id="sample", fetched_at=NOW)
+    older = SimpleNamespace(geom=box(600, 0, 700, 300), parcel_id="older", fetched_at=fetched)
+    result = Resolution(items=[parcel, older], issues=[])
     monkeypatch.setattr(checks, "get_settings", lambda: SimpleNamespace(contact_email="test@example.org"))
     monkeypatch.setattr(checks, "build_client", lambda settings: (nullcontext(), None))
     monkeypatch.setattr(checks, "load_aoi", lambda session: None)
@@ -77,6 +79,8 @@ def test_resolve_only_previews_complete_sets(monkeypatch):
         checks, "_outline", lambda item: checks.ResolvedParcelOut.model_construct(parcel_id=item.parcel_id)
     )
     body = checks.ResolveIn(text="sample")
-    assert checks.resolve(body, None).layout.footprint
+    layout = checks.resolve(body, None).layout
+    assert layout.footprint
+    assert layout.as_of == fetched  # the oldest cached outline, not today
     result = Resolution(items=[parcel], issues=[], dropped=1)
     assert checks.resolve(body, None).layout is None

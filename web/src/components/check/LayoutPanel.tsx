@@ -35,8 +35,8 @@ export function LayoutPanel({ layout }: { layout: ResolveOut["layout"] }) {
         <div className="mt-3 border-t pt-2">
           <h4 className="font-medium">Co się zmieni bez jednej działki?</h4>
           {risks.length ? <ul className="mt-1 space-y-1">
-            {risks.map((r) => <li key={r.parcel_id} className="break-all">
-              <strong>{r.parcel_id}</strong>{" · "}{r.effect === "below_minimum"
+            {risks.map((r) => <li key={r.parcel_id}>
+              <strong className="break-all">{r.parcel_id}</strong>{" · "}{r.effect === "below_minimum"
                 ? "Poniżej progu. Największa część po usunięciu ma " + formatNumber(r.remaining_ha, 3) + " ha."
                 : "Areał wystarcza, ale nie znaleziono już miejsca na prostokąt."}
             </li>)}
