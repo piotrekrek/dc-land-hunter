@@ -50,10 +50,12 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm typecheck
           pnpm exec playwright install --with-deps chromium webkit
+      # The tests are the pull request's: a renamed button is missing from the base, and that must not block it.
       - name: Capture the base revision
+        continue-on-error: true
         working-directory: tests/e2e
         run: VISUAL_BASE=1 pnpm exec playwright test -c visual.config.ts --update-snapshots=all
-      - name: Compare the pull request with the base
+      - name: Check the pull request and report how it differs from the base
         working-directory: tests/e2e
         run: pnpm exec playwright test -c visual.config.ts --update-snapshots=none
       - uses: actions/upload-artifact@v4

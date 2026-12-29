@@ -1,3 +1,4 @@
+import { appendFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 import { detail } from "../../web/src/test/visualSite";
@@ -6,7 +7,18 @@ async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, name).toBeLessThanOrEqual(0);
-  await expect(page).toHaveScreenshot(name + ".png");
+  try {
+    await expect(page).toHaveScreenshot(name + ".png");
+  } catch (error) {
+    if (process.env.VISUAL_BASE === "1") throw error;
+    // A changed look is for a person to judge, and a planned one has to pass: report it, keep the images in the
+    // artifact, and fail only on behaviour. A state the base could not capture is reported here too.
+    const label = test.info().project.name + " " + name;
+    console.log("\n::warning title=Screenshot differs from the base::" + label);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      await appendFile(process.env.GITHUB_STEP_SUMMARY, "- Screenshot differs from the base: " + label + "\n");
+    }
+  }
 }
 
 for (const width of [320, 390, 768, 1440]) {
