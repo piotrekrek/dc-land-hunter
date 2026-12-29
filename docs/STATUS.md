@@ -17,6 +17,20 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex audit fixes 1: exact search distances, parcels on a powiat border (29.12.2026)
+
+- **Distances:** the grid pre-filter cut parcels by a 32-sided polygon that lay up to 120 m inside a 25 km circle (14 m at
+  3 km), so a parcel 24.95 km from a node could vanish. Tiles now come from a slightly wider polygon and each parcel is
+  held to its exact distance (`near_grid`). Radius searches of the facts (`GeomIndex`) had the same flaw at 0.12%.
+- **Border:** a parcel whose representative point lies exactly on a powiat border belonged to no powiat. Now the powiat
+  with the lower TERYT takes it (`owned_by`), so no parcel is lost or stored twice. If that powiat is outside the search
+  area, the parcel is still not searched.
+- **Cost,** synthetic powiat with 108,900 parcels: tiles 607 → 610, run 10.0 → 11.4 s, memory unchanged (400 MB).
+- **Stored sites** change only at the next search of their powiat; a count of lines or a closed switchyard right at the
+  radius can move by one. No rescore needed.
+- **Not solved:** land split by a border (6 ha + 6 ha) is still two searches. To be measured first (`PLAN.md`, "Codex audit").
+- **Left approximate on purpose:** the drawn zones (gas 15 m, housing 150 m, airport surfaces) lose at most 0.12%.
+
 ## Read-only server view for Codex (29.12.2026)
 
 - `scripts/codex_qa_setup.sh` gives Codex its own SSH key with six read-only commands and no shell. Installed on the VPS

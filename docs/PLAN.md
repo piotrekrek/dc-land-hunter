@@ -26,6 +26,21 @@ A phase is finished only when its acceptance check passes on live data.
 | Auth | argon2 password hashes with server-side sessions in an http-only cookie. Phase 4 adds the UI; tables come in Phase 1. | Brief. |
 | Contact identity | The User-Agent contact email comes from `DCLH_CONTACT_EMAIL` (env), never hard-coded. | The repo is public. |
 
+## Codex audit (29.12.2026)
+
+Owner's brief of 29.12.2026 after an independent audit. Changes to scoring rules, stored data or production jobs wait for
+the owner. Codex drafts (#336, #337, #339, #340, #344) are not merged as they are; useful parts are taken over.
+
+- [f] Exact pre-filter distances and one owner for a parcel on a powiat border (P1.2, P1.3).
+- [ ] 110 kV wording: routes counted on a map, never "independent supply" (P1.4). No change of points.
+- [ ] Job outcome, image commit and host resources in `ssh dclh-qa` (P2.1, P2.3, P2.5).
+- [ ] Sources: last good snapshot, schedule, request intervals (P2.2, P2.4).
+- [ ] Read-only reports `sources`, `powiaty`, `scoring`, `top100`, `gpz`, `granice` (`docs/QA_REPORTS.md`).
+- [ ] Published MW tied to one station (P1.1). **Owner decides** between the nearest station with a publication and the
+  nearest station only.
+- [ ] Sites across powiat borders. **Owner decides** after `granice` has measured how many there are.
+- [ ] Offline experiments: net area, no 1 ha parcel floor, 3 ha near Warsaw, heritage layers, planned PSE stations.
+
 ## Phase 0: Setup and source discovery
 
 Goal: one-command local stack, green CI, hello-world map, and a verified status for every MVP source.

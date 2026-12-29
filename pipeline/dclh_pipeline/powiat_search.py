@@ -39,6 +39,7 @@ from dclh_pipeline.layers import (
     load_industrial,
     load_static_layers,
     powiat_unit,
+    powiats_before,
     soil_sampler,
     zoning_sampler,
 )
@@ -225,6 +226,7 @@ def search_powiat(
             should_stop=should_stop,
             profiles=load_profiles(),
             abort_sampling=sampling_failed.set,
+            areas_before=powiats_before(static, unit),
         )
     result.report.seconds.update(timer.seconds)
     return PowiatSearch(

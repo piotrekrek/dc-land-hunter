@@ -3,8 +3,9 @@
 Stages, each counted in the report so a real run shows where candidates drop out:
 
 1. Grid-first seed: the area within the pre-filter distance of a 110 kV line, a GPZ or a 220/400 kV node,
-   cut to the search area (usually one powiat). A parcel is kept only by the area holding its representative
-   point, so neighbouring powiats never build a site from the same parcel.
+   cut to the search area (usually one powiat). The seed area picks the tiles and errs on the wide side; the
+   parcels in it are then held to the exact distances (`near_grid`). A parcel is kept only by the area holding
+   its representative point, so neighbouring powiats never build a site from the same parcel (`owned_by`).
 2. Parcels: fetched by 1 km tiles that touch the seed (`fetch_parcels` is injected, so tests stay offline).
 3. Clusters: adjacent parcels become sites. Clusters under `target.ha_min` (or under the minimum of the
    `area_zones` circle they lie in) are counted and dropped here; scoring them would only add rows that the
@@ -22,6 +23,7 @@ in the facts, never zero.
 
 from __future__ import annotations
 
+import math
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -30,11 +32,12 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 import geopandas as gpd
+import numpy as np
 from shapely import box, union_all
 from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.config import Prefilter, ProfilesConfig, ScoringConfig
-from dclh_pipeline.model.features import GridIndex, SiteLayers, ZoningLayer
+from dclh_pipeline.model.features import GeomIndex, GridIndex, SiteLayers, ZoningLayer
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites, expansion_ha, parcel_site
 from dclh_pipeline.profiles import Category, profile_verdicts
@@ -46,6 +49,9 @@ from dclh_pipeline.sources.egib import TILE_M, BBox, tile_bbox
 
 M_PER_KM = 1000.0
 BUFFER_SEGMENTS = 8  # quarter-circle segments; plenty for a 3–25 km buffer
+# A buffer polygon has its corners on the circle and its sides inside it, up to 120 m inside at 25 km. This
+# much wider, its sides touch the circle, so the seed covers every point within the distance.
+BUFFER_WIDEN = 1 / math.cos(math.pi / (4 * BUFFER_SEGMENTS))
 
 ParcelFetcher = Callable[[list[BBox]], gpd.GeoDataFrame]
 # Asks KIMPZP for the given sites; returns their zoning layer and the count of answers by status.
@@ -114,25 +120,54 @@ class SearchResult:
     report: SearchReport
 
 
+def _prefilter_limits(grid: GridIndex, prefilter: Prefilter) -> tuple[tuple[GeomIndex, float], ...]:
+    """The grid layers with their pre-filter distance in metres, the same ones as `passes_grid_prefilter`."""
+    return (
+        (grid.line110.geoms, prefilter.line110_km * M_PER_KM),
+        (grid.gpz110.geoms, prefilter.gpz110_km * M_PER_KM),
+        (grid.node.geoms, prefilter.node_220_400_km * M_PER_KM),
+    )
+
+
 def grid_seed_area(area: BaseGeometry, grid: GridIndex, prefilter: Prefilter) -> BaseGeometry:
     """Union of the pre-filter buffers around 110 kV lines, GPZs and 220/400 kV nodes, cut to `area`.
 
-    The same three distances `passes_grid_prefilter` uses, so the seed and the zone pre-filter agree.
+    Covers every point of `area` within the distances, and up to 0.5% of the distance more (`BUFFER_WIDEN`):
+    enough to choose tiles. `near_grid` decides about a parcel.
     """
     buffers: list[BaseGeometry] = []
-    for index, limit_km in (
-        (grid.line110.geoms, prefilter.line110_km),
-        (grid.gpz110.geoms, prefilter.gpz110_km),
-        (grid.node.geoms, prefilter.node_220_400_km),
-    ):
+    for index, limit_m in _prefilter_limits(grid, prefilter):
         # Only geometry that can reach the area matters, which keeps the 25 km node buffers cheap.
-        reach = area.buffer(limit_km * M_PER_KM)
         buffers.extend(
-            g.buffer(limit_km * M_PER_KM, quad_segs=BUFFER_SEGMENTS) for g in index.intersecting(reach)
+            g.buffer(limit_m * BUFFER_WIDEN, quad_segs=BUFFER_SEGMENTS) for g in index.within_m(area, limit_m)
         )
     if not buffers:
         return area.intersection(box(0, 0, 0, 0))  # empty
     return union_all(buffers).intersection(area)
+
+
+def near_grid(
+    parcels: gpd.GeoSeries, area: BaseGeometry, grid: GridIndex, prefilter: Prefilter
+) -> np.ndarray:
+    """Which parcels have land in `area` within a pre-filter distance (at the limit counts). Exact."""
+    # Only the part inside the area counts, as in the seed: the tiles beyond it are not fetched on purpose.
+    parts = parcels.where(parcels.within(area), parcels.intersection(area)).to_numpy()
+    near = np.zeros(len(parts), dtype=bool)
+    for index, limit_m in _prefilter_limits(grid, prefilter):
+        near |= index.any_within_m(parts, limit_m)
+    return near
+
+
+def owned_by(points: gpd.GeoSeries, area: BaseGeometry, before: BaseGeometry | None = None) -> np.ndarray:
+    """Which representative points belong to `area`: each point to exactly one of neighbouring areas.
+
+    A point inside an area is that area's. A point exactly on a shared border is in neither, so the area that
+    comes first takes it: `before` is the land of the neighbours that come before this one.
+    """
+    on_border = points.touches(area)
+    if before is not None:
+        on_border &= ~points.intersects(before)
+    return np.asarray(points.within(area) | on_border, dtype=bool)
 
 
 def seed_tiles(seed: BaseGeometry, size_m: float = TILE_M) -> list[BBox]:
@@ -154,11 +189,15 @@ def run_search(
     should_stop: Callable[[], bool] | None = None,
     profiles: ProfilesConfig | None = None,
     abort_sampling: Callable[[], None] | None = None,
+    areas_before: BaseGeometry | None = None,
 ) -> SearchResult:
     """Search `area` (EPSG:2180) and return every scored site with the funnel counts.
 
     `should_stop` is asked before the steps that take long (scoring, KIMPZP and KIUG sampling); when it says
     yes the search raises `SearchDeadlineError` and returns nothing, so no half-scored sites get written.
+
+    `areas_before` is the land of the neighbouring areas that take a parcel lying exactly on the shared border
+    (`owned_by`); without it this area keeps such a parcel.
 
     `sample_zoning` and `sample_soil` are asked only about the sites the hard filters keep: an excluded site's
     zoning or soil changes nothing, and KIMPZP and KIUG each cost a request per sampled point. The soil share
@@ -196,9 +235,11 @@ def run_search(
     started = time.monotonic()
     # A parcel on a powiat border touches two seeds. It belongs to the powiat holding its representative
     # point, so no parcel (and no site_id, which hashes the parcel set) is searched by two powiats.
-    in_seed = fetched[
-        fetched.geometry.intersects(seed) & fetched.geometry.representative_point().within(area)
+    owned = fetched[
+        fetched.geometry.intersects(seed)
+        & owned_by(fetched.geometry.representative_point(), area, areas_before)
     ]
+    in_seed = owned[near_grid(owned.geometry, area, grid, cfg.prefilter)]
     report.parcels_in_seed = len(in_seed)
     # No zoning layer yet, so zone_id is None. Small lots are dropped first and oversized clusters are cut,
     # otherwise adjacency chains a whole town into one site.
