@@ -251,6 +251,22 @@ class NearbyGridOut(BaseModel):
     pse_second_km: float | None = None  # second, independent one
 
 
+class PublishedGpzOut(BaseModel):
+    """The station the published MW belongs to, and the nearer one without data. The MW itself is the fact
+    `published_gpz_headroom_mw`."""
+
+    label: str  # "GPZ Kiedrzyn"
+    km: float
+    group: str | None = None  # the MW is shared by this group of stations
+    match: str  # manual | name | location | location_and_name
+    source_id: str
+    as_of: datetime | None = None
+    confidence: str
+    nearer_label: str | None = None  # null also when the nearer station has no name on the map
+    nearer_km: float | None = None
+    text_pl: str
+
+
 class SiteDetail(SiteSummary):
     parcel_ids: list[str]
     scored_at: datetime
@@ -268,6 +284,7 @@ class SiteDetail(SiteSummary):
     power_evidence: PowerEvidenceOut = PowerEvidenceOut()
     level2: Level2Out = Level2Out()
     nearby_grid: NearbyGridOut = NearbyGridOut()
+    published_gpz: PublishedGpzOut | None = None  # null: no published MW, or measured before 30.12.2026
     # Open ("new") problem reports and the most frequent reason among them, for the card's warning badge.
     feedback_open: int = 0
     feedback_top_reason: FeedbackReason | None = None

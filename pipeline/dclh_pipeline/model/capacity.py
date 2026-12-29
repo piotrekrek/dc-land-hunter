@@ -6,7 +6,10 @@ or the network, so the same code runs on the VPS and in tests.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import logging
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -15,8 +18,21 @@ import pandas as pd
 from shapely.geometry import Point
 
 from dclh_pipeline.model.features import GeomIndex, GpzCapacityItem, GpzCapacityLayer, PointLayer
-from dclh_pipeline.model.gpz_match import GpzCandidate, MatchResult, match_gpz_names
+from dclh_pipeline.model.gpz_match import (
+    GpzCandidate,
+    MatchResult,
+    match_gpz_names,
+    normalise_name,
+)
 from dclh_pipeline.model.provenance import Confidence
+
+log = logging.getLogger(__name__)
+
+# A DSO's own coordinates and OSM's point for the same station lie within about 140 m of each other
+# (Tauron's 513 rows against OSM, 29.12.2026); the next station is 400 m away or more.
+SAME_PLACE_M = 150.0
+# A station of the same name this close to a published one is that station, drawn elsewhere on the map.
+SAME_NAME_M = 1000.0
 
 
 def build_gpz_capacity_layer(
@@ -31,7 +47,8 @@ def build_gpz_capacity_layer(
 
     `capacity` has the columns `dso`, `gpz_name`, `published_mw` (NaN when nothing is published) and `as_of`.
     Rows that also carry `x_2180`/`y_2180` (the DSO publishes the location, as Tauron does) are placed there
-    without name matching, at verified confidence.
+    without name matching, at verified confidence; `osm_id` is then the station found at that place.
+    Rows that give one station different values are ambiguous: none of them is used.
     `manual` is keyed by DSO id, then by the normalised DSO GPZ name (see `load_gpz_mapping`). `stations` are
     all substations (`station_points`): a manual mapping may point at any of them, named or not.
     Returns the layer and one `MatchResult` per input row, so the owner can see every miss and its reason.
@@ -43,11 +60,22 @@ def build_gpz_capacity_layer(
     if {"x_2180", "y_2180"} <= set(capacity.columns):
         located = capacity["x_2180"].notna() & capacity["y_2180"].notna()
         for rec in capacity[located].to_dict("records"):
+            point, listed_by, gpz_name = (
+                Point(float(rec["x_2180"]), float(rec["y_2180"])),
+                str(rec["dso"]),
+                str(rec["gpz_name"]),
+            )
+            osm_id, match = _station_at(
+                point, gpz_name, candidates, manual.get(listed_by, {}).get(normalise_name(gpz_name))
+            )
             items.append(
                 GpzCapacityItem(
-                    geom=Point(float(rec["x_2180"]), float(rec["y_2180"])),
-                    source_id=str(rec["dso"]),
-                    gpz_name=str(rec["gpz_name"]),
+                    geom=point,
+                    osm_id=osm_id,
+                    match=match,
+                    group=_text(rec.get("group_name")),
+                    source_id=listed_by,
+                    gpz_name=gpz_name,
                     mw=None if pd.isna(rec["published_mw"]) else float(rec["published_mw"]),
                     as_of=_as_datetime(rec["as_of"]),
                     confidence=Confidence.VERIFIED,
@@ -75,12 +103,18 @@ def build_gpz_capacity_layer(
         )
         results.extend(matched)
         names, mws, dates = list(rows["gpz_name"]), list(rows["published_mw"]), list(rows["as_of"])
-        for name, published, as_of, result in zip(names, mws, dates, matched, strict=True):
+        groups = list(rows["group_name"]) if "group_name" in rows else [None] * len(rows)
+        for name, published, as_of, group_name, result in zip(
+            names, mws, dates, groups, matched, strict=True
+        ):
             if result.candidate_key is None:
                 continue
             items.append(
                 GpzCapacityItem(
                     geom=by_key[result.candidate_key].geom,
+                    osm_id=result.candidate_key,
+                    match="manual" if result.method == "manual" else "name",
+                    group=_text(group_name),
                     source_id=str(dso),
                     gpz_name=str(name),
                     mw=None if pd.isna(published) else float(published),
@@ -88,7 +122,77 @@ def build_gpz_capacity_layer(
                     confidence=Confidence.VERIFIED if result.method == "manual" else Confidence.ESTIMATED,
                 )
             )
-    return GpzCapacityLayer.build(items), results
+    items = _without_conflicts(items)
+    return GpzCapacityLayer.build(items, _covered(items, [*candidates, *stations])), results
+
+
+def _station_at(
+    point: Point, name: str, candidates: Sequence[GpzCandidate], manual: int | None
+) -> tuple[int | None, str]:
+    """The OSM station at a place the DSO gave, and how it was found. Identity only: the MW stays at `point`.
+
+    The names often differ ("Kiedrzyn" is OSM's "Kiedzyn", "PDA" is "Podleśna"), so one station at the place
+    is enough. With several, the one of the same name is taken, else none.
+    """
+    if manual is not None:
+        return manual, "manual"
+    here = [c for c in candidates if c.geom.distance(point) <= SAME_PLACE_M]
+    same_name = [c for c in here if normalise_name(c.name) == normalise_name(name)]
+    if same_name:
+        return min(same_name, key=lambda c: (c.geom.distance(point), c.key)).key, "location_and_name"
+    return (here[0].key if len(here) == 1 else None), "location"
+
+
+def _same_station(a: GpzCapacityItem, b: GpzCapacityItem) -> bool:
+    if a.osm_id is not None and b.osm_id is not None:
+        return a.osm_id == b.osm_id
+    same_name = normalise_name(a.gpz_name) == normalise_name(b.gpz_name)
+    return same_name and a.geom.distance(b.geom) <= SAME_PLACE_M
+
+
+def _without_conflicts(items: list[GpzCapacityItem]) -> list[GpzCapacityItem]:
+    """Blank the value of a station that is published twice with different MW: we cannot tell which holds.
+
+    Two busbar sections with one value ("Łabędy sekcja 1" and "sekcja 2") are not a conflict. Rows tied to one
+    OSM station are compared however far apart their points lie; only a row without one goes by the distance.
+    """
+    of_station: dict[int, set[float]] = defaultdict(set)
+    for i in items:
+        if i.osm_id is not None and i.mw is not None:
+            of_station[i.osm_id].add(i.mw)
+    index = GeomIndex(i.geom for i in items)
+    out = []
+    for item in items:
+        twins = [items[k] for k in index.indices_within_m(item.geom, SAME_PLACE_M)]
+        values = {t.mw for t in twins if t.mw is not None and _same_station(item, t)}
+        values |= of_station[item.osm_id] if item.osm_id is not None else set()
+        if item.mw is not None and len(values) > 1:
+            log.warning("%s %s: conflicting values %s, not used", item.source_id, item.gpz_name, values)
+            item = replace(item, mw=None)
+        out.append(item)
+    return out
+
+
+def _covered(items: Sequence[GpzCapacityItem], stations: Iterable[GpzCandidate]) -> set[int]:
+    """OSM ids of the stations the published values speak for: at the same place, or a second OSM object of
+    the same name within `SAME_NAME_M`. Such a station is never "nearer, without data"."""
+    published = [i for i in items if i.mw is not None]
+    index = GeomIndex(i.geom for i in published)
+    names = [normalise_name(i.gpz_name) for i in published]
+    covered = {i.osm_id for i in published if i.osm_id is not None}
+    for station in stations:
+        near = index.indices_within_m(station.geom, SAME_NAME_M)
+        name = normalise_name(station.name) if near else ""
+        if any(
+            published[k].geom.distance(station.geom) <= SAME_PLACE_M or (name and names[k] == name)
+            for k in near
+        ):
+            covered.add(station.key)
+    return covered
+
+
+def _text(value: Any) -> str | None:
+    return None if value is None or pd.isna(value) or not str(value).strip() else str(value).strip()
 
 
 def locate_points(

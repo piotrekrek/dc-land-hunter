@@ -9,6 +9,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from dclh_pipeline.model.gpz_text import published_gpz_text
+
 # Hard-filter key -> feature that decided it; the flag takes that feature's source and date.
 _FILTER_FEATURE: dict[str, str] = {
     "area_below_min": "area_ha",
@@ -105,6 +107,7 @@ FACT_SPECS: tuple[tuple[str, str, str | None, str], ...] = (
     ("dist_pse_odb_km", "Odległość do wpisu ODB PSE", "km", "pse_odb"),
     ("closed_switchyard_nearby", "Zamknięta rozdzielnia PSE w pobliżu", None, "pse_closed"),
     ("published_gpz_headroom_mw", "Opublikowana moc GPZ (OSD)", "MW", "dso_portals"),
+    ("published_gpz", "Stacja, której dotyczy opublikowana moc", None, "dso_portals"),
     ("zoning", "Przeznaczenie terenu", None, "ru"),
     ("planning_path", "Ścieżka planistyczna", None, "ru"),
     ("in_ouz", "Obszar uzupełnienia zabudowy (OUZ)", None, "ru"),
@@ -198,7 +201,9 @@ def facts_table(detail: Mapping[str, Any], *, scored_at: str | None = None) -> l
             FactRow(
                 key=key,
                 label_pl=label,
-                value=_flat_value(fact.get("value")),
+                value=published_gpz_text(fact.get("value"))
+                if key == "published_gpz"
+                else _flat_value(fact.get("value")),
                 unit=unit,
                 source_id=fact.get("source_id"),
                 as_of=fact.get("as_of"),

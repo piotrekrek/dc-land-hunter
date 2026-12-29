@@ -3265,6 +3265,16 @@
             "$ref": "#/components/schemas/NearbyGridOut",
             "default": {}
           },
+          "published_gpz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedGpzOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "feedback_open": {
             "type": "integer",
             "title": "Feedback Open",
@@ -6021,6 +6031,90 @@
         "title": "Pse100",
         "description": "Rules of the \"PSE 100+\" beta view (`/stacje`; PLAN.md E1-E5). From the instruction of 16.12.2026, which\nwaits for acceptance: every value is configurable and shown on the page. Not scoring."
       },
+      "PublishedGpzOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "km": {
+            "type": "number",
+            "title": "Km"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "match": {
+            "type": "string",
+            "title": "Match"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "nearer_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearer Label"
+          },
+          "nearer_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearer Km"
+          },
+          "text_pl": {
+            "type": "string",
+            "title": "Text Pl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "km",
+          "match",
+          "source_id",
+          "confidence",
+          "text_pl"
+        ],
+        "title": "PublishedGpzOut",
+        "description": "The station the published MW belongs to, and the nearer one without data. The MW itself is the fact\n`published_gpz_headroom_mw`."
+      },
       "Queue": {
         "properties": {
           "verified": {
@@ -7499,6 +7593,16 @@
           "nearby_grid": {
             "$ref": "#/components/schemas/NearbyGridOut",
             "default": {}
+          },
+          "published_gpz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedGpzOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "feedback_open": {
             "type": "integer",

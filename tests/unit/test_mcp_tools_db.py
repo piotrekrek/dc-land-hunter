@@ -313,6 +313,32 @@ async def test_bulk_get_site_and_compare_sites(seeded: None, mcp: FastMCP) -> No
     assert compared["grid_note"] == context.GRID_NOTE
 
 
+async def test_the_station_of_the_published_mw_reads_the_same_on_the_card_and_in_a_comparison(
+    seeded: None, mcp: FastMCP
+) -> None:
+    site_id = (await call(mcp, "search_sites", min_mw=0))["sites"][0]["site_id"]
+    assert (await call(mcp, "get_site", site_id=site_id))["published_gpz"] is None  # measured before
+    station = {
+        "name": "Dolina sekcja 1", "label": "GPZ Dolina", "km": 3.0, "osm_id": 2, "match": "name", "group": None,
+        "nearer": {"label": "GPZ Olszyna", "km": 1.2, "osm_id": 1, "source_id": "osm_power", "as_of": None},
+    }  # fmt: skip
+    fact = {"value": station, "source_id": "energa", "as_of": None, "confidence": "estimated"}
+    with session_scope() as session:
+        session.execute(
+            text(
+                "UPDATE sites SET detail = jsonb_set(detail, '{features,published_gpz}', CAST(:f AS jsonb)) "
+                "WHERE site_id = :id"
+            ),
+            {"f": json.dumps(fact), "id": site_id},
+        )
+    card = (await call(mcp, "get_site", site_id=site_id))["published_gpz"]
+    both = (await call(mcp, "compare_sites", site_ids=[site_id, "nope"]))["sites"]
+    compared = both[0]["published_gpz"]
+    assert (card["label"], card["nearer_label"], card["nearer_km"]) == ("GPZ Dolina", "GPZ Olszyna", 1.2)
+    assert card["text_pl"] == compared["text_pl"]
+    assert "ale nie mamy dla niego danych o mocy" in card["text_pl"]
+
+
 async def test_min_distance_keeps_one_site_of_a_cluster_and_total_follows(seeded: None, mcp: FastMCP) -> None:
     every = await call(mcp, "search_sites", min_mw=0)
     near = await call(mcp, "search_sites", min_mw=0, min_distance_km=1)  # the seeded sites are 4 km apart
