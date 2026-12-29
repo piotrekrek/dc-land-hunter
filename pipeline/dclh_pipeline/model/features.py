@@ -425,6 +425,15 @@ def second_gpz_km_fact(site: BaseGeometry, grid: GridIndex) -> Fact[float] | Non
         radius *= 2
 
 
+def independent_lines_fact(site: BaseGeometry, grid: GridIndex, cfg: ScoringConfig) -> Fact[int] | None:
+    """The N-1 count: physical 110 kV lines (`physical_lines`) within the N-1 radius. Missing without them."""
+    if not len(grid.line110):
+        return None
+    radius = cfg.grid.two_independent_110_lines_within_km * M_PER_KM
+    n = len(grid.line110_physical.ids_within_m(site, radius))
+    return _fact(n, grid.source_id, grid.as_of, grid.confidence)
+
+
 def grid_facts(
     site: BaseGeometry, grid: GridIndex, cfg: ScoringConfig
 ) -> dict[str, Fact[float] | Fact[int] | None]:
@@ -435,12 +444,6 @@ def grid_facts(
         distance = index.geoms.nearest_distance_m(site)
         return None if distance is None else _fact(distance / M_PER_KM, src, as_of, conf)
 
-    radius = cfg.grid.two_independent_110_lines_within_km * M_PER_KM
-    n1 = (
-        _fact(len(grid.line110_physical.ids_within_m(site, radius)), src, as_of, conf)
-        if len(grid.line110)
-        else None
-    )
     return {
         "dist_line110_km": km(grid.line110),
         "dist_gpz110_km": km(grid.gpz110),
@@ -449,7 +452,7 @@ def grid_facts(
         "dist_second_gpz_km": second_gpz_km_fact(site, grid),
         **other_station_facts(site, grid),
         "dist_node_220_400_km": km(grid.node),
-        "independent_110_lines_near": n1,
+        "independent_110_lines_near": independent_lines_fact(site, grid, cfg),
     }
 
 

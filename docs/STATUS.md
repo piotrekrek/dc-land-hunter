@@ -17,6 +17,15 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Recount of 110 kV lines on stored sites (29.12.2026)
+
+- **Cause:** since 30.10.2026 the N-1 count means physical lines, not OSM ways, but only a new search wrote it. Sites last
+  searched before kept the way count: 65 near Włocławek and 68 in Toruń (29.10), against 8 and 9 near PSE stations
+  searched in December.
+- **Fix:** `dclh backfill-lines` recounts every stored site by the search's own rule (`independent_lines_fact`). The card's
+  text and the points follow with `rescore-all`. Steps: `RUNBOOK.md`, "Recount of 110 kV lines".
+- **Not run on the VPS yet.** Counts of today's rule are still a proxy: a T-tapped line counts once per leg (`SCORING.md`).
+
 ## Repo ready for Codex as reviewer and QA (28.12.2026)
 
 - `AGENTS.md`, `web/AGENTS.md`, the `qa-pr` skill and `scripts/codex_setup.sh`; owner's steps in `RUNBOOK.md`, "Codex: review
@@ -66,8 +75,7 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Operator GPZ:** `nearby_grid` on the site API measures to the current station table. Sites searched before stations had
   classes store the nearest station, also a customer's, as "GPZ operatora": the card says so, and the scoring text no
   longer names an owner it does not know. Stored texts change at the next search or `rescore-all`; points do not change.
-- **Known issue, not fixed:** the count of independent 110 kV lines looks too high near large stations (65 within 3 km of
-  an Włocławek site). Any count from 2 up scores the same.
+- **110 kV line count:** 65 near an Włocławek site was a stale count; see "Recount of 110 kV lines" (29.12.2026).
 
 ## Audit fixes 3: one backfill loop, shorter docs (22.12.2026)
 
