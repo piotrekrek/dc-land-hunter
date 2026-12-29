@@ -592,7 +592,7 @@ def backfill_lines_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the new counts (default: dry run)")] = False,
     limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
 ) -> None:
-    """Recount "Dwa niezależne zasilania 110 kV" on every stored site by today's rule (no new search).
+    """Recount "Trasy linii 110 kV w pobliżu" on every stored site by today's rule (no new search).
     Dry run by default; then `rescore-all --write`. See `line_backfill.py`."""
     from dclh_pipeline.line_backfill import backfill_lines
 

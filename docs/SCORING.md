@@ -49,7 +49,7 @@ The brief gives distances and bonus sizes but not how sub-criteria share a categ
 | Category | Sub-criterion | Max (of 100) |
 |---|---|---|
 | **Grid** | Proximity: the better of "110 kV line ≤ 1 km → 3 km" and "GPZ ≤ 2 km → 8 km", linear in between | 60 |
-| | Two independent 110 kV lines within 3 km (N-1) | 10 |
+| | Two or more 110 kV line routes on the map within 3 km (a sign of N-1, not a confirmed second supply) | 10 |
 | | 220/400 kV node within 25 km (20 instead of 10 when est. power > 100 MW) | 10 / 20 |
 | | Planned PSE load station within 25 km | 5 |
 | | DSO-published headroom at the nearest GPZ (signal only) | 5 |

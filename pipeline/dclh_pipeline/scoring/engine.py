@@ -15,6 +15,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
+from typing import Any
 
 from dclh_pipeline.config import ScoringConfig, Target
 from dclh_pipeline.model.provenance import Confidence
@@ -98,6 +99,36 @@ def _plural(n: int, one: str, few: str, many: str) -> str:
 def _n(x: float, digits: int = 1) -> str:
     """Polish decimal formatting for explanations."""
     return f"{x:.{digits}f}".replace(".", ",")
+
+
+LINE_ROUTES_LABEL = "Trasy linii 110 kV w pobliżu"
+
+
+def line_routes_text(n: int, radius_km: float) -> str:
+    """What the 110 kV line count says: routes drawn on a map (OSM), never a confirmed second supply."""
+    near = f"W promieniu {_n(radius_km, 0)} km"
+    if n <= 0:
+        return f"{near} nie wykryto linii 110 kV."
+    text = f"{near} wykryto {n} {_plural(n, 'trasę', 'trasy', 'tras')} linii 110 kV."
+    if n < 2:
+        return text
+    return f"{text} Niezależność zasilania wymaga potwierdzenia przez operatora."
+
+
+def with_current_wording(items: list[dict[str, Any]], radius_km: float) -> list[dict[str, Any]]:
+    """Stored score items with today's words for the 110 kV line count; points and values stay as stored.
+
+    Texts are stored with the score, so sites scored before 29.12.2026 still say "niezależne linie". A missing
+    count keeps its text and gets only the label.
+    """
+    return [
+        i
+        if i["key"] != "grid_n1"
+        else i
+        | {"label_pl": LINE_ROUTES_LABEL}
+        | ({} if i.get("value") is None else {"explanation_pl": line_routes_text(int(i["value"]), radius_km)})
+        for i in items
+    ]
 
 
 @dataclass
@@ -271,19 +302,12 @@ def _grid_items(f: SiteFeatures, cfg: ScoringConfig) -> list[_Draft]:
         _scored(
             "grid_n1",
             "grid",
-            "Dwa niezależne zasilania 110 kV",
+            LINE_ROUTES_LABEL,
             f.independent_110_lines_near,
             GRID_N1_MAX,
             lambda n: (
-                (
-                    GRID_N1_MAX,
-                    f"{n} {_plural(n, 'niezależna linia', 'niezależne linie', 'niezależnych linii')} 110 kV w promieniu {_n(g.two_independent_110_lines_within_km, 0)} km (rezerwowanie N-1).",
-                )
-                if n >= 2
-                else (
-                    0.0,
-                    f"Tylko {n} linia 110 kV w promieniu {_n(g.two_independent_110_lines_within_km, 0)} km – brak rezerwy N-1.",
-                )
+                GRID_N1_MAX if n >= 2 else 0.0,
+                line_routes_text(n, g.two_independent_110_lines_within_km),
             ),
             "liczba linii 110 kV w pobliżu",
         )

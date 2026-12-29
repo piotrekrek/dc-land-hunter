@@ -29,6 +29,8 @@ from dclh_api.routers.sites import (
     it_power_of,
     project_capacity_of,
 )
+from dclh_pipeline.config import load_scoring
+from dclh_pipeline.scoring.engine import line_routes_text
 
 Profile = Literal["built", "container", "pse100"]
 Verdict = Literal["green", "yellow", "red", "manual"]
@@ -469,6 +471,12 @@ def airport_line(features: dict[str, Any] | None) -> str | None:
     return f"Lotnisko {name}: {distance} km"
 
 
+def _lines_note(fact: dict[str, Any] | None) -> str | None:
+    if fact is None or fact["value"] is None:
+        return None
+    return line_routes_text(int(fact["value"]), load_scoring().grid.two_independent_110_lines_within_km)
+
+
 def _compare_extras(row: dict[str, Any]) -> dict[str, Any]:
     """What `compare_sites` adds to a line: the score by category and the grid facts behind it."""
     features = row["features"] or {}
@@ -483,6 +491,6 @@ def _compare_extras(row: dict[str, Any]) -> dict[str, Any]:
             {"category": c["category"], "points": c["points"], "max_points": c["max_points"]}
             for c in row["categories"] or []
         ],
-        "grid": grid,
+        "grid": grid | {"independent_110_lines_near_pl": _lines_note(grid["independent_110_lines_near"])},
         "airport": airport_line(features),
     }

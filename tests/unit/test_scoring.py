@@ -15,6 +15,7 @@ from shapely.geometry import Point
 from dclh_pipeline.config import ScoringConfig, load_scoring
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.scoring import Fact, GridBadge, SiteFeatures, ZoningKind, ramp_down, score_site
+from dclh_pipeline.scoring.engine import LINE_ROUTES_LABEL, line_routes_text, with_current_wording
 from dclh_pipeline.scoring.types import SiteScore
 from dclh_pipeline.scoring.zones import area_zone, zoned_config
 
@@ -57,13 +58,42 @@ def test_the_parcel_count_is_worded_in_the_right_polish_form(parcels: int, expec
     assert text.startswith(expected + " (")
 
 
+ASK = " Niezależność zasilania wymaga potwierdzenia przez operatora."
+
+
 @pytest.mark.parametrize(
     ("lines", "expected"),
-    [(2, "2 niezależne linie"), (5, "5 niezależnych linii"), (65, "65 niezależnych linii")],
+    [
+        (0, "W promieniu 3 km nie wykryto linii 110 kV."),
+        (1, "W promieniu 3 km wykryto 1 trasę linii 110 kV."),
+        (2, "W promieniu 3 km wykryto 2 trasy linii 110 kV." + ASK),
+        (5, "W promieniu 3 km wykryto 5 tras linii 110 kV." + ASK),
+        (65, "W promieniu 3 km wykryto 65 tras linii 110 kV." + ASK),
+    ],
 )
-def test_the_line_count_is_worded_in_the_right_polish_form(lines: int, expected: str) -> None:
-    text = item(score_site(full_features(independent_110_lines_near=F(lines)), CFG), "grid_n1").explanation_pl
-    assert text.startswith(expected + " 110 kV")
+def test_the_line_count_says_routes_on_a_map_not_independent_supply(lines: int, expected: str) -> None:
+    n1 = item(score_site(full_features(independent_110_lines_near=F(lines)), CFG), "grid_n1")
+    assert n1.explanation_pl == expected
+    assert n1.label_pl == LINE_ROUTES_LABEL
+    assert n1.points == (n1.max_points if lines >= 2 else 0)
+
+
+def test_a_stored_line_count_gets_the_new_words_and_keeps_its_points() -> None:
+    old = {
+        "key": "grid_n1", "label_pl": "Dwa niezależne zasilania 110 kV", "value": 2, "points": 4.5,
+        "explanation_pl": "2 niezależne linie 110 kV w promieniu 3 km (rezerwowanie N-1).",
+    }  # fmt: skip
+    other = {"key": "grid_node", "label_pl": "Węzeł", "value": 1, "points": 0, "explanation_pl": "x"}
+    missing = old | {
+        "value": None,
+        "points": 0,
+        "explanation_pl": "Brak danych: liczba linii 110 kV w pobliżu",
+    }
+    new, same, gap = with_current_wording([old, other, missing], 3)
+    assert new == old | {"label_pl": LINE_ROUTES_LABEL, "explanation_pl": line_routes_text(2, 3)}
+    assert same == other
+    assert gap == missing | {"label_pl": LINE_ROUTES_LABEL}
+    assert old["label_pl"] == "Dwa niezależne zasilania 110 kV"  # the stored dict is not changed
 
 
 # --------------------------------------------------------------------------- shape and bounds

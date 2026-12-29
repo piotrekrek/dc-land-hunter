@@ -307,6 +307,9 @@ async def test_bulk_get_site_and_compare_sites(seeded: None, mcp: FastMCP) -> No
     first = compared["sites"][0]
     assert {"score_parts", "grid", "why", "nearest_gpz", "data", "area_ha", "estimated_mw"} <= set(first)
     assert first["score_parts"] and "dist_gpz110_km" in first["grid"]
+    note = first["grid"]["independent_110_lines_near_pl"]
+    assert (note is None) == (first["grid"]["independent_110_lines_near"] is None)
+    assert note is None or "niezależn" not in note
     assert compared["grid_note"] == context.GRID_NOTE
 
 
