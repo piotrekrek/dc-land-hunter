@@ -1,0 +1,137 @@
+"""Land on a powiat border: today's search against a joint one (Codex audit, P1.2). Synthetic parcels only."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import geopandas as gpd
+import pytest
+from shapely.geometry import LineString, Point, box
+from shapely.geometry.base import BaseGeometry
+
+from dclh_pipeline.config import load_scoring
+from dclh_pipeline.model.features import GridIndex, Line, Substation, build_grid_index
+from dclh_pipeline.model.grid import SubstationClass
+from dclh_pipeline.qa.borders import borders_data
+
+CFG = load_scoring().model_copy(update={"area_zones": ()})  # the 10 ha rule everywhere
+X, Y = 400_000.0, 500_000.0
+WEST, EAST = box(X - 9_000, Y - 9_000, X, Y + 9_000), box(X, Y - 9_000, X + 9_000, Y + 9_000)
+AREAS = {"9901": WEST, "9902": EAST}
+GRID = build_grid_index([], [Line(1, 110_000, LineString([(X, Y - 9_000), (X, Y + 9_000)]))])
+
+
+def run(rows: dict[str, BaseGeometry], grid: GridIndex = GRID, areas: Any = AREAS) -> dict[str, Any]:
+    frame = gpd.GeoDataFrame({"parcel_id": list(rows)}, geometry=list(rows.values()), crs=2180)
+    return borders_data(areas, frame, grid, CFG)
+
+
+def west(ha: float, y: float = Y) -> BaseGeometry:
+    return box(X - ha * 50, y, X, y + 200)  # 200 m high, up to the border
+
+
+def east(ha: float, y: float = Y) -> BaseGeometry:
+    return box(X, y, X + ha * 50, y + 200)
+
+
+def test_two_halves_of_6_ha_make_a_new_12_ha_site_only_together() -> None:
+    out = run({"a": west(6), "b": east(6)})
+    assert out["variants"]["A_per_powiat"]["sites"] == 0
+    assert out["variants"]["B_joint"] == {"sites": 1, "ha": 12.0}
+    diff = out["joint_vs_per_powiat"]
+    assert (diff["new"], diff["cross_border_sites"], diff["new_sites_ha"]) == (1, 1, 12.0)
+    assert out["border_pairs"] == 1
+
+
+def test_two_sites_of_12_ha_merge() -> None:
+    diff = run({"a": west(12), "b": east(12)})["joint_vs_per_powiat"]
+    assert (diff["sites_before"], diff["sites_after"], diff["merge"], diff["new"]) == (2, 1, 1, 0)
+
+
+def test_a_site_that_gains_a_small_neighbour_is_an_extension() -> None:
+    diff = run({"a": west(12), "b": east(3)})["joint_vs_per_powiat"]
+    assert (diff["extension"], diff["merge"], diff["new"]) == (1, 0, 0)
+
+
+def test_a_parcel_whose_point_lies_on_the_border_has_one_owner() -> None:
+    parcels = run({"a": box(X - 100, Y, X + 100, Y + 200)})["parcels"]
+    assert (parcels["owned"], parcels["unassigned"], parcels["multiply_assigned"]) == (1, 0, 0)
+
+
+def test_a_parcel_24_95_km_from_a_station_is_found_and_the_old_buffer_missed_it() -> None:
+    # In the middle of a side of the 32-sided polygon, where it lies furthest inside the circle.
+    from math import cos, pi, sin
+
+    at, turn = Point(X, Y), pi / 32
+    grid = build_grid_index([Substation(1, SubstationClass.NODE_220_400, (400_000,), at)], [])
+    cx, cy = X + 24_950 * cos(turn), Y + 24_950 * sin(turn)
+    areas = {
+        "9901": box(X, Y - 60_000, X + 24_000, Y + 60_000),
+        "9902": box(X + 24_000, Y - 9_000, X + 60_000, Y + 9_000),
+    }
+    out = run({"a": box(cx, cy, cx + 400, cy + 400)}, grid, areas)
+    assert out["parcels"]["near_grid"] == 1
+    assert out["retrieval"]["missed_by_the_approximate_buffer"] == 1
+    assert out["retrieval"]["missed_by_a_2_pct_wider_seed"] == 0
+
+
+def test_fifteen_lots_of_0_8_ha_are_a_12_ha_site_only_without_the_parcel_minimum() -> None:
+    lots = {f"l{i}": box(X - 40 * (i + 1), Y, X - 40 * i, Y + 200) for i in range(15)}
+    out = run(lots)
+    assert out["parcels"]["below_min_parcel"] == 15
+    assert out["variants"]["A_per_powiat"]["sites"] == 0
+    assert out["variants"]["D_per_powiat_no_parcel_minimum"] == {"sites": 1, "ha": 12.0}
+    diff = out["no_parcel_minimum_vs_per_powiat"]
+    assert (diff["new"], diff["cross_border_sites"]) == (1, 0)
+
+
+def test_land_away_from_the_border_is_the_same_both_ways() -> None:
+    out = run({"a": box(X - 2_000, Y, X - 1_400, Y + 200), "b": box(X + 1_400, Y, X + 2_000, Y + 200)})
+    diff = out["joint_vs_per_powiat"]
+    assert (diff["same"], diff["cross_border_sites"], diff["old_sites_split"], diff["old_sites_lost"]) == (
+        2,
+        0,
+        0,
+        0,
+    )
+
+
+def test_a_cut_across_the_border_is_left_to_a_person() -> None:
+    # 120 ha in lots of 2 ha: the cut is a square grid, and its lines do not follow the border.
+    rows = {
+        f"p{i}-{j}": box(X - 600 + 100 * i, Y + 200 * j, X - 500 + 100 * i, Y + 200 * j + 200)
+        for i in range(12)
+        for j in range(5)
+    }
+    diff = run(rows)["joint_vs_per_powiat"]
+    assert diff["cross_border_for_manual_review"] == diff["cross_border_sites"] > 0
+
+
+def test_every_new_site_has_one_kind_and_no_parcel_is_named() -> None:
+    out = run(
+        {
+            "secret-1": west(12),
+            "secret-2": east(12),
+            "secret-3": west(6, Y + 1_000),
+            "secret-4": east(6, Y + 1_000),
+        }
+    )
+    for key in ("joint_vs_per_powiat", "no_parcel_minimum_vs_per_powiat", "no_parcel_minimum_joint_vs_joint"):
+        diff = out[key]
+        assert sum(diff[k] for k in ("same", "new", "extension", "merge", "changed")) == diff["sites_after"]
+    assert "secret" not in json.dumps(out)
+
+
+def test_no_parcels_near_the_grid_is_zero_not_an_error() -> None:
+    out = run({"a": box(X - 8_000, Y, X - 7_000, Y + 200)})
+    assert out["variants"]["B_joint"]["sites"] == 0 and out["parcels"]["near_grid"] == 0
+
+
+@pytest.mark.parametrize("codes", ["9901", "9901,9901", ""])
+def test_the_command_wants_two_powiaty(codes: str) -> None:
+    from typer.testing import CliRunner
+
+    from dclh_pipeline.cli import app
+
+    assert CliRunner().invoke(app, ["qa", "borders", codes]).exit_code == 2

@@ -11,7 +11,7 @@ All examples below are made up.
 | On request | `version`, `jobs`, `resources` | Small queries with a 5 s limit when the command is run. |
 | Prepared | `sources`, `powiaty`, `scoring`, `top100`, `gpz` | Job `qa_reports`, daily at 12:30 Warsaw. The command prints the file and never starts the job. |
 
-`granice` is not made yet: the command answers "not ready". A prepared report is at most a day old on a normal day; when
+`granice` is made on an isolated copy and imported by the owner; until then the command answers "not ready". A prepared report is at most a day old on a normal day; when
 `generated_at_utc` is more than 26 hours old, the job did not run (look for `qa_reports` in `jobs`). All prepared reports of
 one run come from one database snapshot and share a `snapshot_id`. When the data changes, the old reports are kept once more as
 the version to compare with.
@@ -138,3 +138,21 @@ OpenStreetMap in name, operator or class. `unmatched_rows` names public stations
 how many have a nearer GPZ without data.
 
 `compared_with_nearest_station_only` (the rule of draft PR 339) is made on an isolated copy and is null until imported.
+
+## `granice`
+
+Today's search, one powiat at a time, against other ways to search the same frozen parcels. Made by hand:
+
+```bash
+uv run dclh qa borders 9901,9902 > granice.json   # on a copy with the stored PRG, OSM and EGiB snapshots
+```
+
+It reads stored EGiB pages, asks no server and writes nothing. Imported, it is `data/qa/latest/granice.json`.
+
+- `variants`: sites and hectares of A (today), B (joint across borders) and both without the 1 ha parcel minimum (D).
+- `joint_vs_per_powiat`: every site of B is `same`, `new`, `extension`, `merge` or `changed`; `cross_border_sites` counts those with
+  parcels of two powiaty, `cross_border_for_manual_review` those that the 80 ha cut touched.
+- `retrieval`: parcels the distance rule before 29.12.2026 missed (C), and the check that a wider download changes nothing.
+- `parcels.multiply_assigned` and `parcels.unassigned` must be 0.
+
+The report changes no rule. Whether sites may cross a border is the owner's decision.
