@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 import geopandas as gpd
+import pyogrio
 from shapely import make_valid
 from sqlalchemy import text
 
@@ -106,6 +107,8 @@ if __name__ == "__main__":
     parser.add_argument("raw", type=Path, help="copy of data/raw (manifests and the files they name)")
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
+    # Otherwise GDAL asks the ISOK server for the GML schema while it parses a local file.
+    pyogrio.set_gdal_config_options({"GML_DOWNLOAD_SCHEMA": "NO"})
     try:
         result = export(args.powiat, SnapshotStore(args.raw), stored_dates(args.powiat), args.out)
     except (ValueError, FileNotFoundError) as error:
