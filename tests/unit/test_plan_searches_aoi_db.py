@@ -67,7 +67,7 @@ def test_with_no_aoi_loaded_nothing_is_outside() -> None:
 
 
 def plan(monkeypatch: pytest.MonkeyPatch, **payload: object) -> list[str]:
-    monkeypatch.setattr(jobs, "SnapshotStore", lambda _raw: SimpleNamespace(latest=lambda _id: object()))
+    monkeypatch.setattr(jobs, "SnapshotStore", lambda _raw: SimpleNamespace(current=lambda _id: object()))
     monkeypatch.setattr(jobs, "powiats_from_prg", lambda _snapshot: sorted(POWIATS))
     with session_scope() as session:
         result = jobs._job_plan_searches(session, {"limit": 10, **payload})
@@ -154,7 +154,7 @@ def plan_result(monkeypatch: pytest.MonkeyPatch, sampling: str) -> dict[str, obj
         "load_scoring",
         lambda: cfg.model_copy(update={"search": cfg.search.model_copy(update={"sampling": sampling})}),
     )
-    monkeypatch.setattr(jobs, "SnapshotStore", lambda _raw: SimpleNamespace(latest=lambda _id: object()))
+    monkeypatch.setattr(jobs, "SnapshotStore", lambda _raw: SimpleNamespace(current=lambda _id: object()))
     monkeypatch.setattr(jobs, "powiats_from_prg", lambda _snapshot: sorted(POWIATS))
     with session_scope() as session:
         return jobs._job_plan_searches(session, {"limit": 10})

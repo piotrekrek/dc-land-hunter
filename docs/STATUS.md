@@ -17,6 +17,18 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex audit fixes 3: source versions, schedule, request interval (29.12.2026)
+
+- **Last good version:** searches, backfills and the nightly planner now read the newest PRG, OSM and GDOŚ version that
+  parsed (`SnapshotStore.current`). Before, the check worker could read a file that the main worker was still checking. When a newer
+  version is passed over, the log says which one is used.
+- **Schedule:** PRG had cadence "monthly" but no schedule; it is now refreshed with GDOŚ on the 2nd, `admin_units` included.
+  A file with under 98% of the powiats or gminas is refused; added and removed powiats are in the job result. The AOI is not
+  rebuilt. Tauron's cadence is "monthly" in the registry, as scheduled. A test keeps schedule and registry in step.
+- **Request interval:** two threads on one host could send closer than 1 s apart when a sleep ended late (this was the flaky
+  `test_one_host_keeps_its_interval_across_threads`). The host's lock is now held through the sleep. The three timing tests
+  use a fake clock and do not wait.
+
 ## Codex audit fixes 2: honest words for 110 kV lines (29.12.2026)
 
 - The count of 110 kV lines comes from a map (OSM), so it cannot prove a second supply. Card, list ("weakest point"), MCP and the

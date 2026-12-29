@@ -234,7 +234,7 @@ sources:
     name: Tauron Dystrybucja – dostepnemoce.pl
     used_for: Dostępna moc odbiorcza per GPZ (MW, z grupą i współrzędnymi), 2026–2031
     plan: mvp
-    cadence: weekly
+    cadence: monthly
     core: false
     licence_expected: "Informacja publiczna OSD (sprawdzić regulamin)"
     probes:

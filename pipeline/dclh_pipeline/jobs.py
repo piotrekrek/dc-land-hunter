@@ -188,7 +188,7 @@ def _job_plan_searches(session: Session, payload: dict[str, Any]) -> dict[str, A
     limit = int(payload.get("limit", 8))
     now = datetime.now(UTC)
     deadline = next_window_end(now, hour=int(payload.get("window_end_hour", WINDOW_END_HOUR)))
-    snapshot = SnapshotStore(get_settings().raw_dir).latest("prg")
+    snapshot = SnapshotStore(get_settings().raw_dir).current("prg")
     if snapshot is None:
         raise ValueError("no saved snapshot of 'prg'; run `dclh fetch prg` first (it lists the powiats)")
     saved = session.scalars(

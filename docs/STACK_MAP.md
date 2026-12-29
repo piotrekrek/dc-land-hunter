@@ -103,7 +103,7 @@ Current content (19.10.2026):
 | Sunday 08:00 | `refresh_sources` (`osm_power`) | New electricity grid: stations and lines. |
 | Sunday 10:00 | `refresh_plan_register` | Refetches the plan register's act list and redoes the verdicts. |
 | 1st of the month 10:00 | `import_rcn` | One land price import per powiat. |
-| 2nd of the month 08:00 | `refresh_sources` (`gdos`, `tauron`, `energa`) | Protected areas and the operators' lists. |
+| 2nd of the month 08:00 | `refresh_sources` (`prg`, `gdos`, `tauron`, `energa`) | Boundaries, protected areas and the operators' lists. |
 
 Manual runs: `docker compose -f infra/docker-compose.yml exec worker dclh …` (see `docs/RUNBOOK.md`). The "Uruchom teraz" button on the Sources page is for admins.
 

@@ -26,7 +26,7 @@ from dclh_pipeline.sources.prg import PrgConnector
 def load_nature_layer() -> NatureDistanceLayer:
     """The GDOŚ areas and Poland's outline from the latest `gdos` and `prg` snapshots."""
     store, config = SnapshotStore(get_settings().raw_dir), load_sources()
-    gdos_snapshot, prg_snapshot = store.latest("gdos"), store.latest("prg")
+    gdos_snapshot, prg_snapshot = store.current("gdos"), store.current("prg")
     if gdos_snapshot is None or prg_snapshot is None:
         raise ValueError("no saved gdos or prg snapshot; run `dclh fetch gdos` and `dclh fetch prg` first")
     gdos = GdosConnector(config.get("gdos")).parse(gdos_snapshot)

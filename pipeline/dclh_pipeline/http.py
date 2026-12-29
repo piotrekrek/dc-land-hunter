@@ -4,8 +4,8 @@ Rules from the brief (section 4): identify with a User-Agent and contact email, 
 per host by default, honour robots.txt and retry transient failures with backoff.
 
 One client may be shared by threads (a powiat search samples KIMPZP and KIUG at the same time): the per-host
-interval is reserved under a lock, so two threads asking the same host still go out `min_interval_s` apart,
-while threads on different hosts never wait for each other.
+interval is kept under one lock per host, so two threads asking the same host go out at least `min_interval_s`
+apart, also when a sleep takes longer than asked, while threads on different hosts never wait for each other.
 """
 
 from __future__ import annotations
@@ -63,7 +63,8 @@ class PoliteClient:
         self._sleep = sleep
         self._last_request: dict[str, float] = {}
         self._robots: dict[str, RobotFileParser] = {}
-        self._throttle_lock = threading.Lock()  # guards `_last_request`; nobody sleeps while holding it
+        self._throttle_lock = threading.Lock()  # guards `_host_locks`; nobody sleeps while holding it
+        self._host_locks: dict[str, threading.Lock] = {}
         self._robots_lock = threading.Lock()  # one robots.txt fetch per origin, also with several threads
         self._client = httpx.Client(
             headers={"User-Agent": user_agent, "Accept-Language": "pl,en;q=0.5"},
@@ -172,15 +173,16 @@ class PoliteClient:
         return parser
 
     def _throttle(self, host: str) -> None:
-        # Reserve this host's next slot under the lock, then sleep until it outside the lock: a second thread
-        # on the same host gets the slot after, and threads on other hosts are not held up by the sleep.
+        # The thread sleeps holding its host's lock: the next one measures from the real release, not from a
+        # reserved slot that a late wake-up has already eaten into. Other hosts have their own lock.
         with self._throttle_lock:
-            now = self._clock()
+            host_lock = self._host_locks.setdefault(host, threading.Lock())
+        with host_lock:
             last = self._last_request.get(host)
-            slot = now if last is None else max(now, last + self.min_interval_s)
-            self._last_request[host] = slot
-        if slot > now:
-            self._sleep(slot - now)
+            wait = 0.0 if last is None else last + self.min_interval_s - self._clock()
+            if wait > 0:
+                self._sleep(wait)
+            self._last_request[host] = self._clock()
 
     def _send_with_retries(
         self, method: str, url: str, *, retries: int | None = None, **kwargs: Any

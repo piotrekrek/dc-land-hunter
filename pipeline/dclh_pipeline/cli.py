@@ -244,7 +244,7 @@ def gpz_report_cmd(
     settings = get_settings()
     config = load_sources()
     store = SnapshotStore(settings.raw_dir)
-    osm_snapshot = store.latest_good("osm_power") or store.latest("osm_power")
+    osm_snapshot = store.current("osm_power")
     if osm_snapshot is None:
         raise typer.BadParameter("no saved snapshot of 'osm_power'; run `dclh fetch osm_power` first")
     substations, _ = to_grid(OsmPowerConnector(config.get("osm_power")).parse(osm_snapshot))
@@ -674,7 +674,7 @@ def backfill_station_res_cmd(
     from dclh_pipeline.sources.osm_res import read_res
     from dclh_pipeline.station_info import load_nodes, station_res, store_station_res
 
-    snapshot = SnapshotStore(get_settings().raw_dir).latest("osm_power")
+    snapshot = SnapshotStore(get_settings().raw_dir).current("osm_power")
     if snapshot is None:
         raise typer.BadParameter("no saved snapshot of 'osm_power'; run `dclh fetch osm_power` first")
     radius = load_scoring().stations.res_km
@@ -701,7 +701,7 @@ def backfill_rail_cmd(
     from dclh_pipeline.model.features import rail_line_km_fact
     from dclh_pipeline.sources.osm_rail import rail_layer, read_rail
 
-    snapshot = SnapshotStore(get_settings().raw_dir).latest("osm_power")
+    snapshot = SnapshotStore(get_settings().raw_dir).current("osm_power")
     if snapshot is None:
         console.print("[red]brak zapisanego wyciągu OSM; uruchom `dclh fetch osm_power`[/red]")
         raise typer.Exit(1)
@@ -734,7 +734,7 @@ def backfill_osd_cmd(
     from dclh_pipeline.sources.ure_osd import load_osd_layer
 
     store, config = SnapshotStore(get_settings().raw_dir), load_sources()
-    prg = store.latest("prg")
+    prg = store.current("prg")
     if prg is None:
         console.print("[red]brak zapisanej migawki PRG; uruchom `dclh fetch prg`[/red]")
         raise typer.Exit(1)
@@ -974,7 +974,7 @@ def load_grid_cmd() -> None:
 
     settings = get_settings()
     config = load_sources()
-    snapshot = SnapshotStore(settings.raw_dir).latest("osm_power")
+    snapshot = SnapshotStore(settings.raw_dir).current("osm_power")
     if snapshot is None:
         raise typer.BadParameter("no saved snapshot of 'osm_power'; run `dclh fetch osm_power` first")
     table = OsmPowerConnector(config.get("osm_power")).parse(snapshot)
@@ -1000,7 +1000,7 @@ def load_admin_cmd() -> None:
     from dclh_pipeline.db import session_scope
 
     settings = get_settings()
-    snapshot = SnapshotStore(settings.raw_dir).latest("prg")
+    snapshot = SnapshotStore(settings.raw_dir).current("prg")
     if snapshot is None:
         raise typer.BadParameter("no saved snapshot of 'prg'; run `dclh fetch prg` first")
     prg = PrgConnector(load_sources().get("prg")).parse(snapshot)
@@ -1063,8 +1063,8 @@ def aoi_build_cmd() -> None:
     settings = get_settings()
     config = load_sources()
     store = SnapshotStore(settings.raw_dir)
-    prg_snapshot = store.latest("prg")
-    osm_snapshot = store.latest("osm_power")
+    prg_snapshot = store.current("prg")
+    osm_snapshot = store.current("osm_power")
     if prg_snapshot is None or osm_snapshot is None:
         raise typer.BadParameter(
             "need saved 'prg' and 'osm_power' snapshots; run `dclh fetch` for both first"

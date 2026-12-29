@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -10,8 +11,9 @@ import pandas as pd
 import pytest
 
 from dclh_pipeline import source_refresh
+from dclh_pipeline.config import load_sources
 from dclh_pipeline.r2 import set_mirror
-from dclh_pipeline.settings import Settings
+from dclh_pipeline.settings import REPO_ROOT, Settings
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.source_refresh import refresh_source, refresh_sources
 
@@ -94,3 +96,38 @@ def test_old_objects_go_with_their_derived_files_and_the_last_good_one_stays(sto
     assert not derived.exists()
     assert len(store.history("osm")) == 4
     assert store.drop_old_objects("osm", keep=2) == 0
+
+
+def test_the_schedule_matches_the_cadence_in_the_source_registry() -> None:
+    rows = [r.split(maxsplit=5) for r in (REPO_ROOT / "infra" / "crontab").read_text().splitlines()]
+    scheduled: dict[str, str] = {}
+    for row in rows:
+        if len(row) == 6 and "enqueue refresh_sources" in row[5]:
+            _, hour, day, _, weekday = row[:5]
+            assert 7 <= int(hour) < 21  # outside the search window
+            cadence = "weekly" if weekday != "*" else "monthly" if day != "*" else "daily"
+            payload = json.loads(row[5].split("--payload ")[1].strip("'"))
+            scheduled |= dict.fromkeys(payload["sources"], cadence)
+    config = load_sources()
+    assert scheduled == {s: config.get(s).cadence for s in source_refresh.REFRESHABLE}
+
+
+def _units(*codes: tuple[str, str]) -> Any:
+    return MagicMock(all=lambda: list(codes))
+
+
+def test_boundaries_with_missing_units_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(source_refresh, "load_admin_units", lambda *a: None)
+    old = [("powiat", f"{n:04}") for n in range(100)]
+    session = MagicMock()
+    session.execute.side_effect = [_units(*old), _units(*old[:97])]
+    with pytest.raises(ValueError, match="97 of 100 powiat"):
+        source_refresh.reload_units(session, MagicMock())
+    # A real change of one powiat is loaded and named.
+    session.execute.side_effect = [_units(*old), _units(*old[1:], ("powiat", "9999"))]
+    assert source_refresh.reload_units(session, MagicMock()) == {
+        "powiats_added": ["9999"],
+        "powiats_removed": ["0000"],
+    }
+    session.execute.side_effect = [_units(), _units(*old)]  # the first load has nothing to compare with
+    assert source_refresh.reload_units(session, MagicMock())["powiats_removed"] == []

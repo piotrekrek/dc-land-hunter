@@ -325,6 +325,24 @@ class SnapshotStore:
         good = [s for s in self.history(source_id) if s.good]
         return self._local(good[-1] if good else None)
 
+    def current(self, source_id: str) -> Snapshot | None:
+        """The snapshot to read: the newest that parsed, or the newest at all when none was ever checked.
+
+        A newer one that is still being parsed (the other worker) or never did is passed over and logged.
+        """
+        good = self.latest_good(source_id)
+        if good is None:
+            return self.latest(source_id)
+        newest = self.history(source_id)[-1]
+        if newest.fetched_at > good.fetched_at:
+            log.warning(
+                "%s: reading the good version of %s; the newer one of %s has not parsed",
+                source_id,
+                good.fetched_at.date(),
+                newest.fetched_at.date(),
+            )
+        return good
+
     def mark_good(self, snapshot: Snapshot) -> Snapshot:
         """Record that parse() succeeded on this snapshot, so it can serve as a fallback later."""
         history = self.history(snapshot.source_id)
