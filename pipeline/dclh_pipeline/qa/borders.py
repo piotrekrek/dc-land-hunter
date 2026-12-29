@@ -212,6 +212,7 @@ def borders_data(
     inside = p.geometry.representative_point().intersects(everywhere).to_numpy()
     return {
         "powiaty": names,
+        "powiaty_without_parcels": [t for t in names if not (p["owner"] == t).any()],
         "border_pairs": len(pairs),
         "parcels": {
             "fetched": len(p),
@@ -284,6 +285,8 @@ def borders_report(teryts: Sequence[str]) -> dict[str, Any]:
     areas = {t: powiat_unit(static, t).geometry for t in teryts}
     parcels, absent = parcels_from_snapshots(store, areas.values())
     data = borders_data(areas, parcels, static.grid, cfg)
+    if empty := data["powiaty_without_parcels"]:
+        raise ValueError(f"no stored parcels of {', '.join(empty)}: there is no border to compare")
     counts = data["parcels"]
     return envelope(
         "granice",

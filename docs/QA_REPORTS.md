@@ -147,7 +147,7 @@ Today's search, one powiat at a time, against other ways to search the same froz
 uv run dclh qa borders 9901,9902 > granice.json   # on a copy with the stored PRG, OSM and EGiB snapshots
 ```
 
-It reads stored EGiB pages, asks no server and writes nothing. Imported, it is `data/qa/latest/granice.json`.
+It reads stored EGiB pages, asks no server and writes nothing. It stops when a page is missing or a powiat has no stored parcels. Imported, it is `data/qa/latest/granice.json`.
 
 - `variants`: sites and hectares of A (today), B (joint across borders) and both without the 1 ha parcel minimum (D).
 - `joint_vs_per_powiat`: every site of B is `same`, `new`, `extension`, `merge` or `changed`; `cross_border_sites` counts those with

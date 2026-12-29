@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import geopandas as gpd
@@ -16,6 +18,7 @@ from dclh_pipeline.config import ScoringConfig, load_scoring
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.model.features import GridIndex, Line, Substation, build_grid_index
 from dclh_pipeline.model.grid import SubstationClass
+from dclh_pipeline.qa import borders
 from dclh_pipeline.qa.borders import borders_data, parcels_from_snapshots
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.sources.egib import EgibConnector
@@ -199,3 +202,19 @@ def test_parcels_come_from_the_stored_pages_and_holes_are_said(
     snapshot.path.unlink()
     with pytest.raises(ValueError, match="1 stored downloads are elsewhere"):
         parcels_from_snapshots(store, [area])
+
+
+def test_a_powiat_without_stored_parcels_stops_the_report(monkeypatch: pytest.MonkeyPatch) -> None:
+    west_only = gpd.GeoDataFrame({"parcel_id": ["a"]}, geometry=[west(12)], crs=2180)
+    static = SimpleNamespace(
+        grid=GRID, osm_snapshot=SimpleNamespace(fetched_at=datetime.now(UTC), sha256="0" * 64)
+    )
+    monkeypatch.setattr(borders, "load_static_layers", lambda *_: static)
+    monkeypatch.setattr(borders, "powiat_unit", lambda _, t: SimpleNamespace(geometry=AREAS[t]))
+    monkeypatch.setattr(borders, "parcels_from_snapshots", lambda *_: (west_only, 3))
+    with pytest.raises(ValueError, match="no stored parcels of 9902"):
+        borders.borders_report(["9901", "9902"])
+    both = gpd.GeoDataFrame({"parcel_id": ["a", "b"]}, geometry=[west(12), east(12)], crs=2180)
+    monkeypatch.setattr(borders, "parcels_from_snapshots", lambda *_: (both, 3))
+    report = borders.borders_report(["9901", "9902"])
+    assert report["population_count"] == 2 and report["warnings"][0].startswith("3 stored EGiB downloads")
