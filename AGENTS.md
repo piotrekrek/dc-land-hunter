@@ -9,6 +9,9 @@ Claude Code writes the code; Codex checks it independently. Unless Piotr (the ow
 
 - Review and test. Report what you find; do not fix it, push, merge or deploy.
 - Never run a command against production: the VPS, its database, its jobs or `scripts/deploy.sh`.
+- The one exception is `ssh dclh-qa <command>`, a read-only view of the server (`ssh dclh-qa` lists the commands). Use it
+  when Piotr asks about the live server. Never log in to the VPS with another user or key, `piotr@` included. Log lines
+  can hold IP addresses: do not copy them into a report, a PR or a file.
 - Answer Piotr in Polish. Code, comments and docs stay in English.
 - The skills named in `CLAUDE.md` live in `.claude/skills/`. Read the `SKILL.md` as a plain file when one applies.
 

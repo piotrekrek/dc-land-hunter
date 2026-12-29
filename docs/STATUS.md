@@ -17,6 +17,11 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Read-only server view for Codex (29.12.2026)
+
+- `scripts/codex_qa_setup.sh` gives Codex its own SSH key with six read-only commands and no shell. Installed on the VPS
+  on 29.12.2026. `AGENTS.md` allows `ssh dclh-qa` and nothing else on the server; steps in `RUNBOOK.md`, "Codex: review and QA".
+
 ## Recount of 110 kV lines on stored sites (29.12.2026)
 
 - **Cause:** since 30.10.2026 the N-1 count means physical lines, not OSM ways, but only a new search wrote it. Sites last
