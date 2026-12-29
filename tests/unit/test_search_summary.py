@@ -10,7 +10,18 @@ from dclh_pipeline.search import SearchReport, SearchResult
 
 
 def test_summary_has_steps_and_cache() -> None:
-    report = SearchReport(tiles=40, parcels_fetched=1200, scored=30, excluded=12)
+    report = SearchReport(
+        tiles=40,
+        parcels_fetched=1200,
+        parcels_in_seed=700,
+        parcels_below_min=400,
+        clusters=50,
+        clusters_below_min_area=20,
+        small_candidates=9,
+        small_kept=4,
+        scored=30,
+        excluded=12,
+    )
     report.seconds.update({"seed": 1.04, "parcels": 3600.26, "score": 95.0})
     found = PowiatSearch(
         teryt="0812",
@@ -28,6 +39,12 @@ def test_summary_has_steps_and_cache() -> None:
         "scored": 30,
         "excluded": 12,
         "parcels_fetched": 1200,
+        "parcels_in_seed": 700,
+        "parcels_below_min": 400,
+        "clusters": 50,
+        "clusters_below_min_area": 20,
+        "small_candidates": 9,
+        "small_kept": 4,
         "tiles": 40,
         "seconds": 3700.3,
         "step_seconds": {"seed": 1.0, "parcels": 3600.3, "score": 95.0},

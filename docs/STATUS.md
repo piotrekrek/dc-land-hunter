@@ -17,6 +17,15 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex audit fixes 7: prepared QA reports (30.12.2026)
+
+- `ssh dclh-qa sources|powiaty|scoring|top100|gpz` print JSON prepared by the job `qa_reports` (daily 12:30, `docs/QA_REPORTS.md`).
+  One read-only pass over `sites`; 60,000 made-up sites took 9 s on a development machine, so the live 602,000 should take minutes.
+- A search now stores its funnel (`parcels_in_seed`, `clusters`, ...) in the run summary. Older runs show null.
+- Nothing in the reports leads to a plot: pseudonyms, rounded distances, no parcel ids, coordinates or raw errors (tested).
+- **First reports:** 12:30 on the day after the deploy, or at once with `docker exec dclh-worker-1 dclh enqueue qa_reports`.
+- **Not made yet:** `granice`. No migration (uses the role of 0033), no rescore.
+
 ## Codex audit fixes 6: which GPZ the published MW belongs to (30.12.2026)
 
 - Owner's decision 29.12.2026: use the nearest station **with data** and say when a nearer one has none. The MW and the points
