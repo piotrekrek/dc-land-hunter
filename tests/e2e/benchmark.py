@@ -13,6 +13,9 @@ from dclh_api import stations
 from dclh_pipeline.db import session_scope
 from tests.e2e.seed import CFG, seed
 
+STATION_MAX_KM = 25
+STATION_MIN_MW = 60
+
 # Keep the original three records for card requests. Vary identifiers and translate polygons slightly.
 # This deliberately measures dense, repeated station assignments, not national geographic coverage.
 REPLICATE = """
@@ -45,13 +48,13 @@ def load(size: int) -> str:
 
 
 def station_plan() -> None:
-    rules = CFG.pse100
+    """The plan of the count behind the measured stations request (same distance and power)."""
     with session_scope() as session:
         session.execute(text("SET LOCAL jit = off"))
         query = stations._STATIONS.format(in_range=stations._in_range("pse100"))
         plan = session.execute(
             text("EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + query),
-            stations._params(rules, rules.max_km, rules.min_mw),
+            stations._params(CFG.pse100, STATION_MAX_KM, STATION_MIN_MW),
         )
         print("\n### Station count plan\n\n```text")
         for line in plan.scalars():
@@ -59,20 +62,35 @@ def station_plan() -> None:
         print("```")
 
 
-def measure(client: httpx.Client, path: str, expected: int | str) -> tuple[float, float]:
-    times = []
-    for _ in range(21):
-        start = time.perf_counter()
-        response = client.get(path).raise_for_status()
-        times.append(1000 * (time.perf_counter() - start))
-        data = response.json()
-        if isinstance(expected, str):
-            if data["site_id"] != expected:
-                raise RuntimeError("Wrong site card")
-        elif data["total"] != expected or not data["items"]:
-            raise RuntimeError(f"Unexpected result count for {path}: {data['total']} vs {expected}")
-    samples = sorted(times[1:])
-    return statistics.median(samples), samples[math.ceil(0.95 * len(samples)) - 1]
+def request(client: httpx.Client, path: str, expected: int | str) -> float:
+    start = time.perf_counter()
+    response = client.get(path).raise_for_status()
+    elapsed = 1000 * (time.perf_counter() - start)
+    data = response.json()
+    if isinstance(expected, str):
+        if data["site_id"] != expected:
+            raise RuntimeError("Wrong site card")
+    elif data["total"] != expected or not data["items"]:
+        raise RuntimeError(f"Unexpected result count for {path}: {data['total']} vs {expected}")
+    return elapsed
+
+
+def measure(clients: list[httpx.Client], path: str, expected: int | str) -> list[tuple[float, float]]:
+    """Median and p95 per client. The clients take turns and swap who goes first every round.
+
+    Measuring one after the other favoured the later one: with identical API code it came out up to 28% faster,
+    because both share one database that was still warming up. That could hide a real slowdown.
+    """
+    times: list[list[float]] = [[] for _ in clients]
+    for turn in range(21):
+        order = range(len(clients)) if turn % 2 else reversed(range(len(clients)))
+        for i in order:
+            times[i].append(request(clients[i], path, expected))
+    result = []
+    for own in times:
+        samples = sorted(own[1:])  # The first round is the warm-up.
+        result.append((statistics.median(samples), samples[math.ceil(0.95 * len(samples)) - 1]))
+    return result
 
 
 def wait_until_ready(client: httpx.Client) -> None:
@@ -93,7 +111,9 @@ def main() -> None:
     if size not in (1000, 100000, 500000):
         raise ValueError("Unsupported dataset size")
     print(f"## Synthetic API benchmark ({size:,} sites)\n")
-    print("Three repeated footprints, one warm-up, 20 sequential samples per endpoint. Times in ms.\n")
+    print(
+        "Three repeated footprints, one warm-up, 20 samples per endpoint, in turns with the base API. Times in ms.\n"
+    )
     print("| Endpoint | Median | p95 | Budget | Base p95 | Change | Repeat | Result |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
     with ExitStack() as stack:
@@ -110,23 +130,21 @@ def main() -> None:
             ("List", "sites", size - math.ceil(size / 3), 300),
             ("Filtered", "sites?min_ha=20", size // 3, 300),
             ("Card", f"sites/{site}", site, 500),
-            ("Stations", "stations?max_km=25&min_mw=60", 1, 300),
+            ("Stations", f"stations?max_km={STATION_MAX_KM}&min_mw={STATION_MIN_MW}", 1, 300),
         ]
         for label, path, expected, budget in cases:
             baseline = change = repeat = "n/a"
-            reference = clients.get("qa-reference")
-            if reference:
-                _, previous = measure(reference, path, expected)
-                baseline = f"{previous:.1f}"
-            median, p95 = measure(clients["api"], path, expected)
+            pair = [clients[host] for host in hosts]
+            (median, p95), *base = measure(pair, path, expected)
             status = "review" if p95 > budget else "within budget"
-            if reference:
+            if base:
+                previous = base[0][1]
+                baseline = f"{previous:.1f}"
                 delta = p95 / previous - 1
                 change = f"{delta:+.1%}"
                 if delta > 0.20:
-                    # Reverse the order to check for shared-runner noise and cache effects.
-                    _, second = measure(clients["api"], path, expected)
-                    _, second_base = measure(reference, path, expected)
+                    # Measure again: a single slow sample on a shared runner can move the p95.
+                    (_, second), (_, second_base) = measure(pair, path, expected)
                     again = second / second_base - 1
                     repeat = f"{again:+.1%}"
                     if again > 0.20:
