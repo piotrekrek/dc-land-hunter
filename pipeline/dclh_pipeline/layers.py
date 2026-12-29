@@ -23,7 +23,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 import geopandas as gpd
-from shapely import box
+from shapely import box, union_all
 from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.config import ScoringConfig, SourcesConfig
@@ -264,6 +264,15 @@ def powiat_unit(static: StaticLayers, teryt: str) -> Any:
     if units.empty:
         raise ValueError(f"no powiat with TERYT {teryt!r} in the PRG snapshot")
     return units.iloc[0]
+
+
+def powiats_before(static: StaticLayers, unit: Any) -> BaseGeometry | None:
+    """The land of the neighbouring powiats with a lower TERYT: they take a parcel right on the border."""
+    admin = static.admin
+    powiats = admin[admin["level"] == "powiat"]
+    lower = powiats[powiats["teryt"].astype(str).str.zfill(4) < str(unit["teryt"]).zfill(4)]
+    touching = lower[lower.geometry.intersects(unit.geometry)]
+    return None if touching.empty else union_all(list(touching.geometry))
 
 
 def load_industrial(static: StaticLayers, area: BaseGeometry) -> Layer | None:

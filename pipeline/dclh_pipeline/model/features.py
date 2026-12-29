@@ -100,8 +100,18 @@ class GeomIndex:
         """Positions of the geometries within `radius_m` metres of `geom`."""
         if self._tree is None:
             return []
-        candidates = self._tree.query(geom.buffer(radius_m), predicate="intersects")
-        return [int(i) for i in candidates if geom.distance(self.geoms[int(i)]) <= radius_m]
+        # Not `geom.buffer(radius_m)`: that polygon lies inside the true circle and loses hits near the limit.
+        return [int(i) for i in self._tree.query(geom, predicate="dwithin", distance=radius_m)]
+
+    def any_within_m(self, geoms: Sequence[BaseGeometry], radius_m: float) -> np.ndarray:
+        """For each of `geoms`: is anything in the index within `radius_m` metres? One vectorised query."""
+        near = np.zeros(len(geoms), dtype=bool)
+        if self._tree is not None and len(geoms):
+            (asked, _), distance = self._tree.query_nearest(
+                np.asarray(geoms, dtype=object), return_distance=True, all_matches=False
+            )
+            near[asked[distance <= radius_m]] = True
+        return near
 
     def within_m(self, geom: BaseGeometry, radius_m: float) -> list[BaseGeometry]:
         return [self.geoms[i] for i in self.indices_within_m(geom, radius_m)]
