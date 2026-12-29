@@ -587,6 +587,23 @@ def backfill_brownfield_cmd(
     )
 
 
+@app.command("backfill-lines")
+def backfill_lines_cmd(
+    write: Annotated[bool, typer.Option("--write", help="Store the new counts (default: dry run)")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after about this many written sites")] = None,
+) -> None:
+    """Recount "Dwa niezależne zasilania 110 kV" on every stored site by today's rule (no new search).
+    Dry run by default; then `rescore-all --write`. See `line_backfill.py`."""
+    from dclh_pipeline.line_backfill import backfill_lines
+
+    st = backfill_lines(dry_run=not write, limit=limit)
+    console.print(
+        f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, "
+        f"do zapisu: {st.written}, najwięcej linii: {st.max_before} → {st.max_after}, "
+        f"poniżej 2 linii spada: {st.lost_n1}, do 2 lub więcej rośnie: {st.gained_n1}"
+    )
+
+
 @app.command("backfill-nature")
 def backfill_nature_cmd(
     write: Annotated[bool, typer.Option("--write", help="Store the distances (default: dry run)")] = False,

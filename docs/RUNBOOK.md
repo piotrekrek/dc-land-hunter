@@ -298,6 +298,17 @@ after every batch, as for `rescore-all`. A distance stays missing when the neare
 border (the GDOŚ layers stop there); about one site in six has no national park distance for that reason. A site with
 all four missing keeps no keys (about 1,000 of 282k), so the card hides the section.
 
+## Recount of 110 kV lines (`backfill-lines`)
+
+Recounts `independent_110_lines_near` on every stored site from the current OSM extract. Needed after a change to
+`physical_lines`; a new search writes the count by itself. Back up first and run outside 21:00-07:00:
+
+```bash
+docker exec dclh-api-1 dclh backfill-lines                       # dry run: sites to write, highest count before and after
+docker exec dclh-api-1 dclh backfill-lines --write --limit 30000 # repeat, vacuuming `sites` between, until 0 written
+docker exec dclh-api-1 dclh rescore-all                          # dry run; --write (points and card text) with the owner's yes
+```
+
 ## PSE station information (`backfill-station-res`, `import-manual pse_station_notes`)
 
 Wind and PV MW near each PSE node (from the latest `osm_power` snapshot) and the owner's station notes; informational.
