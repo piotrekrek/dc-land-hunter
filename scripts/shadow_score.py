@@ -108,6 +108,7 @@ def assess(row, rules, name, today, layers, review):
     if review and (
         not review.get("source_id")
         or review.get("profile") != name
+        or not review.get("as_of")
         or not fresh(date.fromisoformat(review["as_of"]), today)
     ):
         review = {}
@@ -123,23 +124,24 @@ def assess(row, rules, name, today, layers, review):
     )
     level = evidence(row, f, name, today, review)
     gaps = [c.key for c in verdict.to_check if c.blocking]
+    # Gaps no source can close everywhere: the heritage register has no feed, PGE publishes no load capacity.
+    # They are listed and cost points or confidence, but never decide the colour.
+    unknown = []
     if issue:
         gaps.append(issue)
     if largest is not None and largest < spec.min_area_ha:
         gaps.append("fragmented")
     if level < 5:
         gaps.append("power_scope")
-    if name != "pse100" and level < 5:
+    if name != "pse100":
         if f.published_gpz_headroom_mw is None:
-            gaps.append("headroom")
-        if head and f.published_gpz_headroom_mw is None:
-            gaps.append("headroom_stale")
-        if f.dist_gpz110_operator_km is None:
+            unknown.append("headroom_stale" if head else "headroom")
+        if level < 5 and f.dist_gpz110_operator_km is None:
             gaps.append("operator")
     for key in ("zoning", "built_up_pct", "on_heritage_register", "dist_public_road_m", "residential_min_m"):
         fact = getattr(f, key)
         if not fact or fact.value == "unknown" or fact.confidence == "missing":
-            gaps.append(key)
+            (unknown if key == "on_heritage_register" else gaps).append(key)
     if review.get("conflict") is True or (level == 5 and head and head.value <= 0 and name != "pse100"):
         gaps.append("conflict")
     blockers = [b.key for b in verdict.blockers]
@@ -158,7 +160,7 @@ def assess(row, rules, name, today, layers, review):
         blockers.append("net_area")
     if hold or excluded or blockers:
         color = "red"
-    elif issue or "fragmented" in gaps or "conflict" in gaps or "headroom" in gaps or "operator" in gaps:
+    elif issue or "fragmented" in gaps or "conflict" in gaps or "operator" in gaps:
         color = "manual"
     elif gaps and color == "green":
         color = "yellow"
@@ -227,6 +229,7 @@ def assess(row, rules, name, today, layers, review):
         document_date=str(row["document_date"]) if row["document_date"] else None,
         expiry=str(row["conditions_expiry"]) if row["conditions_expiry"] else None,
         critical=gaps,
+        unknown=unknown,
         blocked=excluded + blockers,
         hold=bool(hold),
         action=action,

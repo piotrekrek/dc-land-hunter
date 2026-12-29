@@ -20,6 +20,7 @@ BASE = full_features(
     dist_gpz110_operator_km=F(1),
     published_gpz_headroom_mw=replace(F(60), as_of=datetime(2026, 12, 1, tzinfo=UTC)),
 )
+ZERO = replace(BASE.published_gpz_headroom_mw, value=0)  # a fresh publication of no capacity
 REVIEW = dict(profile="built", scope_verified=True, source_id="test", as_of=str(TODAY))
 
 
@@ -84,9 +85,10 @@ def test_power_and_holds():
 
 def test_missing_does_not_beat_positive_data():
     missing = result(replace(BASE, published_gpz_headroom_mw=None))
-    zero = result(replace(BASE, published_gpz_headroom_mw=F(0)))
+    zero = result(replace(BASE, published_gpz_headroom_mw=ZERO))
     assert missing["profile_score"] == zero["profile_score"]
-    assert missing["color"] == "manual"
+    assert missing["color"] == zero["color"] == "yellow" and missing["unknown"] == ["headroom"]
+    assert missing["technical"] < zero["technical"] and missing["confidence"] < zero["confidence"]
     assert rank([missing, zero, result()])[0] == result()
     assert result(replace(BASE, dist_gpz110_operator_km=None))["profile_score"] < result()["profile_score"]
 
@@ -110,7 +112,8 @@ def test_grid_examples_and_stale_evidence():
         ),
     )
     assert result(stale)["power"] == "E2"
-    assert result(stale)["color"] == "manual"
+    assert result(stale)["color"] == "yellow" and result(stale)["unknown"] == ["headroom_stale"]
+    assert result(review={"source_id": "test", "profile": "built"})["power"] == "E3"
     assert result(review=REVIEW | {"as_of": "2022-01-01"})["power"] == "E3"
     assert result(review=REVIEW | {"analysis_verified": True}, attached=False)["power"] == "E4"
     assert (
@@ -121,6 +124,21 @@ def test_grid_examples_and_stale_evidence():
         )["color"]
         == "red"
     )
+
+
+def test_gaps_without_a_source_never_decide_the_colour():
+    bare = replace(BASE, on_heritage_register=None, published_gpz_headroom_mw=None)
+    good = result(bare, review=REVIEW)
+    assert good["color"] == "green" and good["critical"] == []
+    assert good["unknown"] == ["headroom", "on_heritage_register"]
+    assert result(bare)["color"] == result(bare, name="container")["color"] == "yellow"
+    # Without points for the missing capacity the soft score is under the yellow cut-off; the colour is not.
+    weak = replace(bare, dist_gpz110_km=F(9), dist_gpz110_operator_km=F(9), residential_min_m=F(330))
+    assert result(weak)["profile_score"] < 45 and result(weak)["color"] == "yellow"
+    assert result(replace(weak, published_gpz_headroom_mw=ZERO))["color"] == "red"
+    # Gaps a source can close still hold the site back.
+    assert result(replace(bare, dist_gpz110_operator_km=None))["color"] == "manual"
+    assert result(replace(bare, built_up_pct=None), review=REVIEW)["color"] == "yellow"
 
 
 def test_small_and_pse_profiles():

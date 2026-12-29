@@ -42,6 +42,7 @@ Pass `--reviews /tmp/reviews.json` keyed by site ID. Synthetic example:
 "price_vs_market":50,"energy_readiness":70,"time_to_ready":40,"assembly":80,"uplift":60}}
 ```
 
+A review without `source_id`, `profile` or `as_of` is ignored, as is one for another profile or out of date.
 Use opaque provenance IDs only. Supply investor-assessed 0–100 ratings, higher is better.
 Weights are respectively 25/25/20/15/15. Missing components leave investment null.
 Use a common rubric and market date across sites. The script does not infer a valuation.
@@ -55,6 +56,10 @@ A conflict requests review. Do not copy document URLs, owners or contact data.
 - E5 requires reviewed scope, issued conditions or signed agreement, a document reference,
   non-future issue date and unexpired explicit validity. Missing expiry cannot establish E5.
   Green requires E5 and no critical gaps. This is a screening verdict only.
+
+`critical` lists the gaps that hold a site back. `unknown` lists the ones no source can close everywhere:
+the heritage register (no feed) and published capacity (missing, or stale as `headroom_stale`; PGE publishes
+none for loads). They never change the colour. Missing capacity earns no capacity points and lowers confidence.
 
 Technical weights are energy 45, zoning 20, usable land 15, connectivity 10, road 5 and bonuses 5.
 Existing penalties remain. For DC, energy combines operator proximity, published capacity and

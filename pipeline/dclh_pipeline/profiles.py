@@ -407,15 +407,18 @@ def profile_verdict(
 
     total_w = sum(wt for wt, _ in soft)
     score = sum(wt * s for wt, s in soft) / total_w if total_w else NEUTRAL
+    # The shadow score gives unpublished headroom no points; the colour keeps it neutral (unknown is not bad).
+    unpublished = w.headroom * NEUTRAL / total_w if shadow_grid and hr is None and total_w else 0.0
+    colour_score = score + unpublished
 
     # --- category
     if blockers:
         category = Category.RED
     elif any(c.blocking for c in to_check):
         category = Category.MANUAL
-    elif score >= cfg.thresholds.green:
+    elif colour_score >= cfg.thresholds.green:
         category = Category.YELLOW if cap_yellow or flags else Category.GREEN
-    elif score >= cfg.thresholds.yellow:
+    elif colour_score >= cfg.thresholds.yellow:
         category = Category.YELLOW
     else:
         category = Category.RED
