@@ -69,9 +69,12 @@ def test_the_crontab_starts_the_planner_at_the_window_start_with_its_end() -> No
 
 
 def test_no_other_scheduled_job_starts_inside_the_window() -> None:
-    # Only the planner and the OAuth purge (it only deletes expired rows) may run between 21:00 and 07:00.
+    # Only the planner, the OAuth purge (it only deletes expired rows) and the host sample (one line of text, all
+    # day long) may run between 21:00 and 07:00.
     for line in CRONTAB.read_text().splitlines():
         if not line.strip() or line.startswith("#") or "plan_searches" in line or "oauth purge" in line:
+            continue
+        if line == "*/10 * * * * sh /app/infra/host_sample.sh":
             continue
         hour = int(line.split()[1])
         assert WINDOW_END_HOUR <= hour < WINDOW_START_HOUR, line

@@ -17,6 +17,15 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex audit fixes 5: `version`, `jobs`, `resources` for Codex (29.12.2026)
+
+- `ssh dclh-qa` answers in JSON (`docs/QA_REPORTS.md`): which commit each image runs and whether it matches the checkout,
+  what each job really did, and memory, disk, last night's minimums, restarts and the last backup.
+- Images carry the commit that last changed their files (`scripts/image_revision.sh`), so a change to documents does not
+  restart the workers. Images built before this show null.
+- **Migration 0033:** the role `dclh_qa` (no login, SELECT only, no users, notes, payloads or parcel ids) and the view `qa_jobs`.
+- **By hand after the deploy:** `sudo bash scripts/codex_qa_setup.sh --update` on the VPS. Until then the old commands work.
+
 ## Codex audit fixes 4: what a job really did (29.12.2026)
 
 - A search the night window stopped is `done` in the queue although it saved nothing. `job_outcome.py` now gives each job

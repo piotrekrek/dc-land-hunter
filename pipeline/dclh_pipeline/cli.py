@@ -7,6 +7,7 @@ import logging
 import logging.handlers
 import os
 import resource
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -1338,6 +1339,38 @@ def user_mcp_access(
     except LookupError as exc:
         console.print(f"[red]no such user: {exc}[/]")
         raise typer.Exit(1) from exc
+
+
+qa_app = typer.Typer(help="Read-only QA reports (docs/QA_REPORTS.md)", no_args_is_help=True)
+app.add_typer(qa_app, name="qa")
+
+
+def _print_json(report: dict[str, Any]) -> None:
+    typer.echo(json.dumps(report, ensure_ascii=False, indent=1, allow_nan=False))
+
+
+@qa_app.command("jobs")
+def qa_jobs_cmd() -> None:
+    """The newest jobs and what each really did."""
+    from dclh_pipeline.qa.live import jobs_report
+
+    _print_json(jobs_report())
+
+
+@qa_app.command("version")
+def qa_version_cmd() -> None:
+    """What runs on the server. Reads the host's facts from stdin (scripts/dclh_qa.sh collects them)."""
+    from dclh_pipeline.qa.live import version_report
+
+    _print_json(version_report(sys.stdin))
+
+
+@qa_app.command("resources")
+def qa_resources_cmd() -> None:
+    """Load, memory, disk, backups. Reads the host's facts from stdin (scripts/dclh_qa.sh collects them)."""
+    from dclh_pipeline.qa.live import resources_report
+
+    _print_json(resources_report(sys.stdin))
 
 
 oauth_app = typer.Typer(help="The Claude connector's OAuth data", no_args_is_help=True)

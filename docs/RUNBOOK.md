@@ -181,11 +181,12 @@ its test procedure in `.agents/skills/qa-pr/SKILL.md`. Only the owner starts it 
 3. **Codex cloud (optional):** in the environment set Python 3.12 and Node.js 22, and `bash scripts/codex_setup.sh` as
    both the setup and the maintenance script. Add no secrets. It runs the checks, but not the Docker stack or the
    database tests.
-4. **View of the live server (read-only):** `ssh dclh-qa status`, `version`, `health`, `disk`, `jobs` or
-   `logs <service> [lines]`. The key belongs to the account `codex-qa`, opens no shell and runs only
-   `/usr/local/sbin/dclh-qa`. Installed and removed on the VPS with `scripts/codex_qa_setup.sh` (usage in its header).
-   After a change to that script, copy it to the VPS and run it again with sudo; a deploy does not do it. Codex runs under
-   the owner's account on the Mac, so approve `ssh dclh-qa` only, never `ssh piotr@…` or every `ssh`.
+4. **View of the live server (read-only):** `ssh dclh-qa` lists the commands; what the JSON ones return is in
+   `docs/QA_REPORTS.md`. The key belongs to the account `codex-qa`, opens no shell and runs only `/usr/local/sbin/dclh-qa`,
+   a copy of `scripts/dclh_qa.sh`. First installation and removal: usage in the header of `scripts/codex_qa_setup.sh`.
+   A deploy does not install a new version, because what the checkout holds must not run as root on its own. After a
+   change to `dclh_qa.sh`, on the VPS: `sudo bash ~/dc-land-hunter/scripts/codex_qa_setup.sh --update`. Codex runs under the
+   owner's account on the Mac, so approve `ssh dclh-qa` only, never `ssh piotr@…` or every `ssh`.
 
 ## API types for the web app
 
