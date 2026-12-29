@@ -80,10 +80,12 @@ The brief gives distances and bonus sizes but not how sub-criteria share a categ
 - A 110 kV-only station is not a GPZ (brief: GPZ = 110 kV plus a medium-voltage level).
 - N-1 counts **physical 110 kV lines**, not OSM ways (`physical_lines` in `model/features.py`). Ways that meet end to
   end at a node no other way touches are joined into one line; a joined line under 200 m in total is a busbar or
-  portal stub inside a substation and is not counted. Branch points (three or more ways at one tower) keep their legs
-  apart, so a T-tapped line still counts as two or three lines, and a double-circuit line on one way counts once
-  (the OSM `circuits` tag is not read). It is a proxy for "fed from more than one direction", not a check of
-  independent feeds: the DSO has to confirm that.
+  portal stub inside a substation and is not counted, nor is an unnamed one under 500 m (bay links).
+- **Then lines are counted by name** (`count_lines`, since 29.12.2026), because one line is cut into pieces where another
+  joins or leaves its towers. A piece named "A–B, C–D" carries both. Pieces of one name are one line, a branch ("odg.")
+  included. Lines on exactly the same towers within 3 km count once, and so does a line with no stretch of its own next
+  to one that has it. An unnamed piece counts as a line, so the count can still be too high where OSM lacks names.
+  It is a proxy for "fed from more than one direction", not a check of independent feeds: the DSO has to confirm that.
 
 ## Missing data
 
