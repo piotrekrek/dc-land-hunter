@@ -526,6 +526,9 @@ def features_from_detail(stored: dict[str, Any]) -> SiteFeatures:
         value = ZoningKind(raw["value"]) if fld.name == "zoning" else raw["value"]
         as_of = datetime.fromisoformat(raw["as_of"]) if raw.get("as_of") else None
         built[fld.name] = Fact(value, raw["source_id"], as_of, Confidence(raw["confidence"]))
+    # Historical rows linked a distance and MW independently. A new search can recover identity.
+    if built.get("published_gpz_osm_id") is None:
+        built["published_gpz_headroom_mw"] = None
     return SiteFeatures(**built)
 
 

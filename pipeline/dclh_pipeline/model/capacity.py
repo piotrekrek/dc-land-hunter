@@ -15,7 +15,13 @@ import pandas as pd
 from shapely.geometry import Point
 
 from dclh_pipeline.model.features import GeomIndex, GpzCapacityItem, GpzCapacityLayer, PointLayer
-from dclh_pipeline.model.gpz_match import GpzCandidate, MatchResult, match_gpz_names
+from dclh_pipeline.model.gpz_match import (
+    SAME_STATION_RADIUS_M,
+    GpzCandidate,
+    MatchResult,
+    match_gpz_names,
+    normalise_name,
+)
 from dclh_pipeline.model.provenance import Confidence
 
 
@@ -31,7 +37,7 @@ def build_gpz_capacity_layer(
 
     `capacity` has the columns `dso`, `gpz_name`, `published_mw` (NaN when nothing is published) and `as_of`.
     Rows that also carry `x_2180`/`y_2180` (the DSO publishes the location, as Tauron does) are placed there
-    without name matching, at verified confidence.
+    at verified precision. Their link to OSM requires a unique nearby normalized name and is estimated.
     `manual` is keyed by DSO id, then by the normalised DSO GPZ name (see `load_gpz_mapping`). `stations` are
     all substations (`station_points`): a manual mapping may point at any of them, named or not.
     Returns the layer and one `MatchResult` per input row, so the owner can see every miss and its reason.
@@ -40,17 +46,34 @@ def build_gpz_capacity_layer(
     by_key = {c.key: c for c in stations} | {c.key: c for c in candidates}
     items: list[GpzCapacityItem] = []
     results: list[MatchResult] = []
+    by_name: dict[str, list[GpzCandidate]] = {}
+    for candidate in candidates:
+        by_name.setdefault(normalise_name(candidate.name), []).append(candidate)
     if {"x_2180", "y_2180"} <= set(capacity.columns):
         located = capacity["x_2180"].notna() & capacity["y_2180"].notna()
         for rec in capacity[located].to_dict("records"):
+            point = Point(float(rec["x_2180"]), float(rec["y_2180"]))
+            name = normalise_name(str(rec["gpz_name"]))
+            matches = [
+                c.key
+                for c in by_name.get(name, [])
+                if name
+                and c.operator in (None, rec["dso"])
+                and c.geom.distance(point) <= SAME_STATION_RADIUS_M
+            ]
+            # A DSO coordinate is reliable for the publication, but its OSM link is inferred.
+            key = matches[0] if len(matches) == 1 else None
             items.append(
                 GpzCapacityItem(
-                    geom=Point(float(rec["x_2180"]), float(rec["y_2180"])),
+                    geom=point,
+                    osm_id=key,
+                    match_method="name_and_location",
+                    group_name=None if pd.isna(rec.get("group_name")) else str(rec["group_name"]) or None,
                     source_id=str(rec["dso"]),
                     gpz_name=str(rec["gpz_name"]),
                     mw=None if pd.isna(rec["published_mw"]) else float(rec["published_mw"]),
                     as_of=_as_datetime(rec["as_of"]),
-                    confidence=Confidence.VERIFIED,
+                    confidence=Confidence.ESTIMATED if key is not None else Confidence.VERIFIED,
                 )
             )
             results.append(
@@ -75,12 +98,16 @@ def build_gpz_capacity_layer(
         )
         results.extend(matched)
         names, mws, dates = list(rows["gpz_name"]), list(rows["published_mw"]), list(rows["as_of"])
-        for name, published, as_of, result in zip(names, mws, dates, matched, strict=True):
+        groups = list(rows["group_name"]) if "group_name" in rows else [None] * len(rows)
+        for name, published, as_of, result, group in zip(names, mws, dates, matched, groups, strict=True):
             if result.candidate_key is None:
                 continue
             items.append(
                 GpzCapacityItem(
                     geom=by_key[result.candidate_key].geom,
+                    osm_id=result.candidate_key,
+                    match_method=result.method,
+                    group_name=None if pd.isna(group) else str(group) or None,
                     source_id=str(dso),
                     gpz_name=str(name),
                     mw=None if pd.isna(published) else float(published),

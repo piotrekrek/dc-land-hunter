@@ -81,6 +81,11 @@ class SiteFeatures:
     published_gpz_headroom_mw: Fact[float] | None = None  # DSO capacity data for the nearest GPZ
     dist_pse_odb_km: Fact[float] | None = None
     powered_brownfield: Fact[bool] | None = None
+    published_gpz_osm_id: Fact[int] | None = None
+    published_gpz_name: Fact[str] | None = None
+    published_gpz_match: Fact[str] | None = None
+    published_gpz_group: Fact[str] | None = None
+
     # zoning, connectivity, bonus
     zoning: Fact[ZoningKind] | None = None
     # Planning path after the reform (`model/planning.py`); missing = no plan ogólny in the register.

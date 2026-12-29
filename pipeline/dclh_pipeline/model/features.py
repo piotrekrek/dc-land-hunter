@@ -197,6 +197,9 @@ class GpzCapacityItem:
     mw: float | None
     as_of: datetime | None
     confidence: Confidence  # verified for a manual mapping, estimated for a fuzzy match
+    osm_id: int | None = None
+    match_method: str = "unknown"
+    group_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -848,10 +851,36 @@ def built_up_facts(site: BaseGeometry, buildings: Layer | None) -> dict[str, Fac
     return {"built_up_pct": _fact(pct, src, as_of, conf), "built_free_ha": _fact(free_ha, src, as_of, conf)}
 
 
+def station_publication(
+    site: BaseGeometry, grid: GridIndex, layer: GpzCapacityLayer, cfg: ScoringConfig
+) -> GpzCapacityItem | None:
+    """Score only a unique publication for the unique nearest eligible GPZ.
+
+    Never skip an unpriced station in favour of a farther one. A tie, an unresolved station
+    or multiple publications needs review. The GPZ geometry sets the proximity distance.
+    """
+    radius = cfg.grid.published_gpz_km * M_PER_KM
+    index = grid.gpz110
+    positions = index.geoms.indices_within_m(site, radius)
+    if not positions:
+        return None
+    distances = [(site.distance(index.geoms.geoms[i]), index.ids[i]) for i in positions]
+    closest = min(d for d, _ in distances)
+    ids = {key for d, key in distances if math.isclose(d, closest, abs_tol=1e-6)}
+    if len(ids) != 1:
+        return None
+    rows = [
+        layer.items[i] for i in layer.index.indices_within_m(site, radius) if layer.items[i].osm_id in ids
+    ]
+    if len(rows) != 1 or rows[0].mw is None:
+        return None
+    return rows[0]
+
+
 def published_headroom_fact(
     site: BaseGeometry, layer: GpzCapacityLayer, cfg: ScoringConfig
 ) -> Fact[float] | None:
-    """Published MW of the nearest GPZ (within `published_gpz_km`) that has a published value.
+    """Inventory lookup only. Site scoring requires station_publication and a grid.
 
     Missing (None) when no such GPZ exists. A GPZ with a published 0 MW is a real zero, not missing.
     """
@@ -975,8 +1004,18 @@ def build_site_features(
     if layers.grid is not None:
         features.update(grid_facts(site.geom, layers.grid, cfg))
         features["powered_brownfield"] = powered_brownfield(site.geom, layers.industrial, layers.grid)
-    if layers.capacity is not None:
-        features["published_gpz_headroom_mw"] = published_headroom_fact(site.geom, layers.capacity, cfg)
+    if layers.capacity is not None and layers.grid is not None:
+        pub = station_publication(site.geom, layers.grid, layers.capacity, cfg)
+        if pub is not None and pub.mw is not None and math.isfinite(pub.mw):
+            features["published_gpz_headroom_mw"] = Fact(pub.mw, pub.source_id, pub.as_of, pub.confidence)
+            for key, value in (
+                ("osm_id", pub.osm_id),
+                ("name", pub.gpz_name),
+                ("match", pub.match_method),
+                ("group", pub.group_name),
+            ):
+                if value is not None:
+                    features["published_gpz_" + key] = Fact(value, pub.source_id, pub.as_of, pub.confidence)
     features["closed_switchyard_nearby"] = closed_switchyard_fact(site.geom, layers.pse_closed, cfg)
     features["dist_pse_odb_km"] = nearest_point_km_fact(site.geom, layers.pse_odb)
     features["dist_pse_planned_station_km"] = nearest_point_km_fact(site.geom, layers.pse_planned)

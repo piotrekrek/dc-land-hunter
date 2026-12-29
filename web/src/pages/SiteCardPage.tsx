@@ -81,6 +81,8 @@ function SiteCard({ site }: { site: SiteDetail }) {
   const gap = site.categories
     .filter((c) => c.max_points - c.points >= 1)
     .sort((a, b) => b.max_points - b.points - (a.max_points - a.points))[0];
+  const station = site.features.published_gpz_name?.value;
+  const group = site.features.published_gpz_group?.value;
   const headroom = site.features.published_gpz_headroom_mw?.value;
   const zoning = site.items.find((i) => i.key === "zoning");
   const neighbours = site.features.expansion_ha?.value;
@@ -150,8 +152,15 @@ function SiteCard({ site }: { site: SiteDetail }) {
         <CardSection title="Przyłączenie i ceny" summary={`${formatNumber(connectionCost(site.project_mw).frozen / 1_000_000)} mln zł zamrożone przy ${formatMW(site.project_mw)}`}>
           {typeof headroom === "number" && (
             <p className="text-sm">
-              Operator publikuje <b className="font-semibold">{formatMW(headroom)}</b> wolnej mocy dla odbiorców przy pobliskim GPZ. To sygnał rezerwy, nie
-              obietnica przyłączenia.
+              {site.features.published_gpz_osm_id && typeof station === "string" ? (
+                <>
+                  {station}{typeof group === "string" ? ` (grupa ${group})` : ""} ·{" "}
+                  <b className="font-semibold">{formatMW(headroom)}</b> opublikowanej mocy odbiorczej.
+                  To szacunek dla stacji lub grupy. Przyłączenie działki wymaga potwierdzenia przez operatora.
+                </>
+              ) : (
+                "Archiwalny odczyt mocy bez identyfikatora stacji. Wymaga ponownego sprawdzenia."
+              )}
             </p>
           )}
           <ConnectionCostCalculator estimatedMw={site.project_mw} features={site.features} />
