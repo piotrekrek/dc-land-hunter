@@ -174,7 +174,9 @@ def test_download_honours_retry_after_and_asks_for_an_uncompressed_body(
     assert 60.0 in fake_clock.sleeps  # waited what the server asked, not just the 2 s backoff
 
 
-def test_partial_download_restarts_without_duplicate_bytes(make_client: ClientFactory, tmp_path: Path) -> None:
+def test_partial_download_restarts_without_duplicate_bytes(
+    make_client: ClientFactory, tmp_path: Path
+) -> None:
     class Interrupted(httpx.SyncByteStream):
         def __iter__(self):
             yield b"x" * (1 << 20)  # Force one complete download chunk to reach the file.
