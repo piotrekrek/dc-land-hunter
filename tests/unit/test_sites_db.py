@@ -570,3 +570,16 @@ def test_deepen_endpoint_queues_one_job_and_the_card_carries_its_state(
     assert client.post("/api/sites/nope/deepen").status_code == 404
     with session_scope() as session:
         session.execute(text("DELETE FROM jobs WHERE kind = 'deepen'"))
+
+
+def test_shadow_snapshot_read_only(seeded: None) -> None:
+    from scripts.shadow_score import snapshot
+
+    with session_scope() as session:
+        before = session.execute(text("SELECT site_id, score, detail FROM sites ORDER BY site_id")).all()
+    rows = snapshot("1421", "built", SCORED_AT.date(), {}, {})
+    assert len(rows) == 3
+    with session_scope() as session:
+        assert (
+            before == session.execute(text("SELECT site_id, score, detail FROM sites ORDER BY site_id")).all()
+        )
