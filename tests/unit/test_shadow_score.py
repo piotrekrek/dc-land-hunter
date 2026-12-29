@@ -89,3 +89,52 @@ def test_missing_does_not_beat_positive_data():
     assert missing["color"] == "manual"
     assert rank([missing, zero, result()])[0] == result()
     assert result(replace(BASE, dist_gpz110_operator_km=None))["profile_score"] < result()["profile_score"]
+
+
+def test_grid_examples_and_stale_evidence():
+    weak = replace(
+        BASE,
+        dist_gpz110_km=F(2),
+        dist_gpz110_operator_km=F(2),
+        published_gpz_headroom_mw=replace(BASE.published_gpz_headroom_mw, value=0),
+    )
+    strong = replace(BASE, dist_gpz110_km=F(4), dist_gpz110_operator_km=F(4))
+    a = result(weak, score=64.57, site_id="a")
+    b = result(strong, score=57.82, site_id="b")
+    assert rank([a, b])[0] == b
+    assert result(weak, review=REVIEW)["color"] == "manual"
+    stale = replace(
+        BASE,
+        published_gpz_headroom_mw=replace(
+            BASE.published_gpz_headroom_mw, as_of=datetime(2024, 1, 1, tzinfo=UTC)
+        ),
+    )
+    assert result(stale)["power"] == "E2"
+    assert result(stale)["color"] == "manual"
+    assert result(review=REVIEW | {"as_of": "2022-01-01"})["power"] == "E3"
+    assert result(review=REVIEW | {"analysis_verified": True}, attached=False)["power"] == "E4"
+    assert (
+        result(
+            stored={
+                "exclusions": [dict(mode="exclude", key="outside_aoi", penalty_points=0, reason_pl="test")]
+            }
+        )["color"]
+        == "red"
+    )
+
+
+def test_small_and_pse_profiles():
+    land = box(300000, 400000, 300100, 400100)
+    small = result(
+        replace(BASE, area_ha=F(1)),
+        geom=land.wkb,
+        kind="small",
+        name="container",
+        estimated_mw=6,
+        grid60="strong",
+    )
+    assert not small["listed"] and small["color"] == "yellow"
+    campus = replace(BASE, area_ha=F(20), published_gpz_headroom_mw=None, dist_gpz110_operator_km=None)
+    land = box(300000, 400000, 300500, 400400)
+    assert result(campus, geom=land.wkb, name="pse100")["color"] == "yellow"
+    assert result(campus, geom=land.wkb, name="pse100", node2_km=None)["color"] == "red"

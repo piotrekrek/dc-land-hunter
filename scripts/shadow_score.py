@@ -111,6 +111,7 @@ def assess(row, rules, name, today, layers, review):
         or not fresh(date.fromisoformat(review["as_of"]), today)
     ):
         review = {}
+    original = f
     head = f.published_gpz_headroom_mw
     if head and (not head.as_of or not fresh(head.as_of.date(), today) or head.confidence == "missing"):
         f = replace(f, published_gpz_headroom_mw=None)
@@ -153,7 +154,9 @@ def assess(row, rules, name, today, layers, review):
         excluded = [k for k in excluded if k not in NET_KEYS]
         blockers = [k for k in blockers if k not in ("flood", "forest", "mining")]
     color = str(verdict.category)
-    if hold or excluded or blockers or (net is not None and net < spec.min_area_ha):
+    if net is not None and net < spec.min_area_ha:
+        blockers.append("net_area")
+    if hold or excluded or blockers:
         color = "red"
     elif issue or "fragmented" in gaps or "conflict" in gaps or "headroom" in gaps or "operator" in gaps:
         color = "manual"
@@ -193,6 +196,8 @@ def assess(row, rules, name, today, layers, review):
         action = "Zweryfikuj dane krytyczne"
     if "power_scope" in gaps:
         action = "Potwierdź moc i termin u operatora"
+    if "conflict" in gaps:
+        action = "Wyjaśnij sprzeczne dane"
     if issue or "fragmented" in gaps:
         action = "Sprawdź geometrię wyłączeń"
     if color == "red":
@@ -209,7 +214,6 @@ def assess(row, rules, name, today, layers, review):
         listed=row["kind"] == "standard"
         and (row["estimated_mw"] or 0) >= 60
         and not row["excluded"]
-        and not hold
         and baseline in ("yellow", "green"),
         profile_score=verdict.score,
         color=color,
@@ -219,6 +223,9 @@ def assess(row, rules, name, today, layers, review):
         investment=commercial(review),
         confidence=round(max(0, confidence), 1),
         power=f"E{level}",
+        evidence_level=row["level"],
+        document_date=str(row["document_date"]) if row["document_date"] else None,
+        expiry=str(row["conditions_expiry"]) if row["conditions_expiry"] else None,
         critical=gaps,
         blocked=excluded + blockers,
         hold=bool(hold),
@@ -234,7 +241,7 @@ def assess(row, rules, name, today, layers, review):
         review_date=review.get("as_of"),
         facts={
             k: [v.source_id, v.as_of.isoformat() if v.as_of else None, v.confidence]
-            for k, v in vars(f).items()
+            for k, v in vars(original).items()
             if v is not None
         },
     )
