@@ -82,6 +82,11 @@ jobs:
         run: |
           docker compose -f infra/docker-compose.yml run --rm --no-deps \
             -v "$PWD/tests:/app/tests:ro" api python -m tests.e2e.seed
+      - name: Investor journey on seeded data
+        working-directory: tests/e2e
+        env:
+          SEEDED_STACK: "1"
+        run: pnpm exec playwright test investor.spec.ts --workers=1 --retries=0
       - name: Compose logs
         if: failure()
         run: docker compose -f infra/docker-compose.yml logs --no-color --tail 200
