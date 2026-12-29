@@ -27,6 +27,11 @@ def run(tmp_path: Path):  # type: ignore[no-untyped-def]
         'case "$*" in *"stat -c"*) echo "${FAKE_SIZE:-10}" ;; *" cat "*) echo "{}" ;; esac\n'
         'if [ "$2" = -i ]; then cat; fi\n'
     )
+    (fakes / "journalctl").write_text(
+        f'#!/bin/bash\necho "journalctl $*" >>"{calls}"\n'
+        'case "$*" in *_TRANSPORT=kernel*) echo "kernel: Out of memory: Killed process 7" ;;\n'
+        '  *) echo "1798000000.123456 host first line"; echo "1798000001.5 host next" ;; esac\n'
+    )
     (fakes / "runuser").write_text('#!/bin/bash\nshift 3\nexec "$@"\n')
     for fake in fakes.iterdir():
         fake.chmod(0o755)
@@ -34,9 +39,9 @@ def run(tmp_path: Path):  # type: ignore[no-untyped-def]
     assert PATH_LINE in body
     script = tmp_path / "tool.sh"
     script.write_text(
-        body.replace(PATH_LINE, f'export PATH="{fakes}:$PATH"').replace(
-            "repo=/home/piotr/dc-land-hunter", f"repo={REPO_ROOT}"
-        )
+        body.replace(PATH_LINE, f'export PATH="{fakes}:$PATH"')
+        .replace("repo=/home/piotr/dc-land-hunter", f"repo={REPO_ROOT}")
+        .replace("backups=/home/piotr/backups", f"backups={tmp_path}")
     )
 
     def call(asked: str, **env: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
@@ -120,3 +125,36 @@ def test_the_host_sample_writes_one_line_of_numbers(tmp_path: Path) -> None:
     lines = (tmp_path / "qa" / "host_samples.csv").read_text().splitlines()
     assert len(lines) == 2
     assert all(len(line.split(",")) == 4 and all(p.isdigit() for p in line.split(",")) for line in lines)
+
+
+DONE = "2026-12-29T07:20:01+01:00 backup 1.8G /b/dclh-nightly-20261229-0715.dump; kept 7\n"
+SENT = "r2 backups/dclh-nightly-20261229-0715.dump 1855251129 B sha256\n0f0f\nusunięto 1 starszych\n"
+
+
+@pytest.mark.parametrize(
+    ("log", "upload"),
+    [
+        (SENT + DONE, "ok"),
+        ("WARNING: R2 upload failed (exit 1); the dump is only on the local disk\n" + DONE, "failed"),
+        ("R2 not configured: dump kept on the local disk only\n" + DONE, "not_configured"),
+        (DONE, None),  # R2_UPLOAD=0 skips the upload and says nothing
+        (SENT + DONE + DONE, None),  # the newest run counts, not the one before
+        (SENT, None),  # a run that has not finished
+        ("", None),
+    ],
+)
+def test_an_upload_is_ok_only_when_the_log_proves_it(
+    run, tmp_path: Path, log: str, upload: str | None
+) -> None:  # type: ignore[no-untyped-def]
+    (tmp_path / "backup.log").write_text(log)
+    done, _ = run("resources")
+    assert done.returncode == 0, done.stderr
+    said = [ln for ln in done.stdout.splitlines() if ln.startswith("backup_upload=")]
+    assert said == ([f"backup_upload={upload}"] if upload else [])
+
+
+def test_out_of_memory_kills_are_counted_across_restarts(run) -> None:  # type: ignore[no-untyped-def]
+    done, calls = run("resources")
+    assert "oom_kills_7d=1" in done.stdout and "journal_from=1798000000" in done.stdout
+    kernel = next(c for c in calls if "_TRANSPORT=kernel" in c)
+    assert " -k" not in kernel and " -b" not in kernel  # both mean "this boot only"
