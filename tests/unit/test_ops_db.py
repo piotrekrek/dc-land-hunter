@@ -152,6 +152,22 @@ def test_a_search_skipped_after_the_night_window_is_marked_skipped_not_just_done
     by_powiat = {j["powiat"]: j for j in get(admin)["recent"]}
     assert by_powiat["0201"]["skipped"] is True
     assert by_powiat["0202"]["skipped"] is False
+    assert (by_powiat["0201"]["outcome"], by_powiat["0201"]["reason_code"]) == ("skipped", "window_closed")
+    assert (by_powiat["0202"]["outcome"], by_powiat["0202"]["reason_code"]) == ("completed", None)
+
+
+def test_a_skipped_search_does_not_hide_the_failure_before_it(admin: TestClient) -> None:
+    add_job("search", "failed", powiat="0201", age=2 * HOUR, error="x")
+    with session_scope() as session:
+        session.execute(
+            text(
+                "WITH r AS (INSERT INTO runs (kind, status, summary) VALUES ('search', 'ok', "
+                """'{"skipped": "too little time left in the night window"}') RETURNING id) """
+                "INSERT INTO jobs (kind, status, payload, run_id, finished_at) "
+                """SELECT 'search', 'done', '{"powiat": "0201"}', id, now() FROM r"""
+            )
+        )
+    assert [p["teryt"] for p in get(admin)["failing_powiats"]] == ["0201"]
 
 
 def seen_client(role: str = "admin") -> TestClient:

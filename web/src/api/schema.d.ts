@@ -1622,6 +1622,16 @@ export interface components {
              * @default false
              */
             skipped: boolean;
+            /**
+             * Outcome
+             * @default completed
+             * @enum {string}
+             */
+            outcome: "pending" | "running" | "completed" | "partial" | "skipped" | "failed";
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Stopped Before */
+            stopped_before?: string | null;
         };
         /** JobOut */
         JobOut: {

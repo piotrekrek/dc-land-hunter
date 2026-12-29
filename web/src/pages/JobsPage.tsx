@@ -19,6 +19,20 @@ const STATUS: Record<string, { label: string; variant: BadgeProps["variant"] }> 
   failed: { label: "Błąd", variant: "bad" },
 };
 
+/** What the job really did, where "Zakończone" alone would mislead. */
+const OUTCOME: Partial<Record<JobItem["outcome"], { label: string; variant: BadgeProps["variant"] }>> = {
+  partial: { label: "Częściowo", variant: "warn" },
+  skipped: { label: "Pominięte", variant: "neutral" }, // saved nothing; it comes back in the next plan
+};
+
+const REASON: Record<string, string> = {
+  window_closed: "Skończyło się okno nocne.",
+  too_little_time: "Do końca okna nocnego zostało za mało czasu.",
+  plan_register_incomplete: "Rejestr planów odpowiedział tylko częściowo.",
+  source_failed_for_some: "Część zapytań do usług zewnętrznych się nie udała.",
+  sites_locked: "Część lokalizacji była zajęta przez inne zadanie.",
+};
+
 const KIND: Record<string, string> = {
   search: "Wyszukiwanie",
   discover: "Weryfikacja źródeł",
@@ -118,10 +132,8 @@ function RecentJobs({ jobs }: { jobs: JobItem[] }) {
           </thead>
           <tbody>
             {jobs.map((j) => {
-              const s =
-                j.status === "done" && j.skipped
-                  ? { label: "Pominięte", variant: "neutral" as const } // took the job after the night window: did nothing
-                  : (STATUS[j.status] ?? { label: j.status, variant: "neutral" as const });
+              const s = OUTCOME[j.outcome] ?? STATUS[j.status] ?? { label: j.status, variant: "neutral" as const };
+              const reason = OUTCOME[j.outcome] && j.reason_code ? REASON[j.reason_code] : undefined;
               return (
                 <tr key={j.id} className="border-b align-top last:border-0" data-testid="job-row">
                   <td className="px-3 py-2.5">
@@ -136,6 +148,7 @@ function RecentJobs({ jobs }: { jobs: JobItem[] }) {
                       #{j.id}
                       {j.requested_by && ` · ${j.requested_by}`}
                     </div>
+                    {reason && <p className="mt-1 text-xs text-muted-foreground">{reason}</p>}
                     {j.error && <JobError error={j.error} />}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{formatDateTime(j.created_at)}</td>
