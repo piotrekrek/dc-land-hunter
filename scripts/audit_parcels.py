@@ -1,4 +1,9 @@
-"""Offline sensitivity audit on the same EPSG:2180 seed parcels as a search."""
+"""Offline sensitivity audit on the same EPSG:2180 seed parcels as a search.
+
+`changes` lists every site that differs without the minimum parcel size; `originals` says what became of each
+current site that differs. `road_like` marks a shape under the compactness floor of the scoring: often a road.
+Whether land crosses a road or can be assembled still needs a look at the map.
+"""
 
 import argparse
 import json
@@ -40,20 +45,46 @@ def audit(frame, cfg):
 
     original = eligible([p for p in parcels if p.geom.area / 10000 >= cfg.search.min_parcel_ha])
     expanded = eligible(parcels)
-    covered = {pid for site in original for pid in site.parcel_ids}
-    changes = []
-    for site in expanded:
-        added = sorted(set(site.parcel_ids) - covered)
-        if added:
-            changes.append(
-                dict(
-                    site_id=site.site_id,
-                    area_ha=site.area_ha,
-                    added=added,
-                    kind="new" if len(added) == len(site.parcel_ids) else "extension",
-                )
-            )
-    return dict(original=len(original), expanded=len(expanded), changes=changes)
+    ha = {p.parcel_id: p.geom.area / 10000 for p in parcels}
+    before = {pid: site.site_id for site in original for pid in site.parcel_ids}
+    after = {pid: site.site_id for site in expanded for pid in site.parcel_ids}
+    same = {site.site_id for site in original} & {site.site_id for site in expanded}
+
+    def fate(site):
+        into = sorted({after[pid] for pid in site.parcel_ids if pid in after})
+        lost = sum(ha[pid] for pid in site.parcel_ids if pid not in after)
+        return dict(site_id=site.site_id, area_ha=site.area_ha, into=into, lost_ha=lost)
+
+    originals = [fate(site) for site in original if site.site_id not in same]
+    split = {o["site_id"] for o in originals if len(o["into"]) > 1 or o["lost_ha"] > 0}
+
+    def change(site):
+        sources = sorted({before[pid] for pid in site.parcel_ids if pid in before})
+        if not sources:
+            kind = "new"
+        elif split & set(sources):
+            kind = "split"  # holds part of a current site that was cut differently, maybe with more land
+        else:
+            kind = "merge" if len(sources) > 1 else "extension"
+        return dict(
+            site_id=site.site_id,
+            area_ha=site.area_ha,
+            added=sorted(pid for pid in site.parcel_ids if pid not in before),
+            kind=kind,
+            sources=sources,
+            parcels=len(site.parcel_ids),
+            small_parcels=sum(ha[pid] < cfg.search.min_parcel_ha for pid in site.parcel_ids),
+            compactness=round(site.compactness, 3),
+            road_like=site.compactness < cfg.land.compactness_min,
+            largest_part_ha=max(g.area for g in getattr(site.geom, "geoms", [site.geom])) / 10000,
+        )
+
+    return dict(
+        original=len(original),
+        expanded=len(expanded),
+        changes=[change(site) for site in expanded if site.site_id not in same],
+        originals=originals,
+    )
 
 
 if __name__ == "__main__":
