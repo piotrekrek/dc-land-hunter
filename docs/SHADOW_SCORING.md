@@ -68,11 +68,15 @@ A conflict requests review. Do not copy document URLs, owners or contact data.
   non-future issue date and unexpired explicit validity. Missing expiry cannot establish E5.
   Green requires E5 and no critical gaps. This is a screening verdict only.
 
-`critical` lists the gaps that hold a site back. `unknown` lists the ones no source can close everywhere:
-the heritage register (no feed) and published capacity (missing, or stale as `headroom_stale`; PGE publishes
+`critical` lists the gaps that hold a site back. `unknown` lists the ones that say nothing about the site:
+the heritage register (no feed), a station operator not measured yet (`operator`, below) and published capacity (missing, or stale as `headroom_stale`; PGE publishes
 none for loads). They never change the colour. Missing capacity earns no capacity points and lowers confidence.
 
 Technical weights are energy 45, zoning 20, usable land 15, connectivity 10, road 5 and bonuses 5.
+A site whose powiat was last searched before 12.11.2026 has no operator of the nearest 110 kV station. This is a gap in
+our data: it is listed under `unknown` and costs points, but the colour uses the nearest GPZ of any owner, as v1 does.
+The next search of the powiat fills it.
+
 Existing penalties remain. For DC, energy combines operator proximity, published capacity and
 evidence at 20/40/40. PSE uses station proximity and evidence at 40/60. Unknown GPZ class gets
 at most half proximity credit in the profile. Missing grid data earns no proximity or capacity

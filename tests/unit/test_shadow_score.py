@@ -137,8 +137,19 @@ def test_gaps_without_a_source_never_decide_the_colour():
     assert result(weak)["profile_score"] < 45 and result(weak)["color"] == "yellow"
     assert result(replace(weak, published_gpz_headroom_mw=ZERO))["color"] == "red"
     # Gaps a source can close still hold the site back.
-    assert result(replace(bare, dist_gpz110_operator_km=None))["color"] == "manual"
     assert result(replace(bare, built_up_pct=None), review=REVIEW)["color"] == "yellow"
+
+
+def test_station_operator_not_measured_yet():
+    old = replace(BASE, dist_gpz110_operator_km=None, dist_gpz110_unknown_km=None)
+    r = result(old)
+    assert r["color"] == "yellow" and "operator" in r["unknown"] and "operator" not in r["critical"]
+    assert rank([r, result()])[0] == result()  # the gap still costs points
+    # Half points for an unmeasured operator would drop this site under the yellow cut-off; the colour ignores them.
+    weak = replace(old, published_gpz_headroom_mw=None, dist_gpz110_km=F(6), residential_min_m=F(300))
+    assert result(weak)["profile_score"] < 45 and result(weak)["color"] == "yellow"
+    far = replace(weak, dist_gpz110_km=F(15), residential_min_m=F(250))
+    assert result(far)["color"] == "red"  # weak land stays rejected instead of moving to manual
 
 
 def test_small_and_pse_profiles():

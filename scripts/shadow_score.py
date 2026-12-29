@@ -124,7 +124,8 @@ def assess(row, rules, name, today, layers, review):
     )
     level = evidence(row, f, name, today, review)
     gaps = [c.key for c in verdict.to_check if c.blocking]
-    # Gaps no source can close everywhere: the heritage register has no feed, PGE publishes no load capacity.
+    # Gaps that say nothing about the site: the heritage register has no feed, PGE publishes no load capacity,
+    # and a powiat last searched before 12.11.2026 has no station operator until its next search.
     # They are listed and cost points or confidence, but never decide the colour.
     unknown = []
     if issue:
@@ -137,7 +138,7 @@ def assess(row, rules, name, today, layers, review):
         if f.published_gpz_headroom_mw is None:
             unknown.append("headroom_stale" if head else "headroom")
         if level < 5 and f.dist_gpz110_operator_km is None:
-            gaps.append("operator")
+            unknown.append("operator")
     for key in ("zoning", "built_up_pct", "on_heritage_register", "dist_public_road_m", "residential_min_m"):
         fact = getattr(f, key)
         if not fact or fact.value == "unknown" or fact.confidence == "missing":
@@ -160,7 +161,7 @@ def assess(row, rules, name, today, layers, review):
         blockers.append("net_area")
     if hold or excluded or blockers:
         color = "red"
-    elif issue or "fragmented" in gaps or "conflict" in gaps or "operator" in gaps:
+    elif issue or "fragmented" in gaps or "conflict" in gaps:
         color = "manual"
     elif gaps and color == "green":
         color = "yellow"

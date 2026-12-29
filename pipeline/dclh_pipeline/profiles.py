@@ -385,10 +385,13 @@ def profile_verdict(
         f"zabudowa mieszkaniowa dalej niż {_n(spec.housing_m.full, 0)} m" if h else None)  # fmt: skip
     g = f.dist_gpz110_km
     proximity = ramp_down(g.value, spec.gpz110_km.full, spec.gpz110_km.zero) if g else None
+    unmeasured = 0.0
     if shadow_grid and g and proximity is not None:
         operator = f.dist_gpz110_operator_km
         known = ramp_down(operator.value, spec.gpz110_km.full, spec.gpz110_km.zero) if operator else 0.0
-        proximity = max(known, proximity * 0.5)
+        nearest, proximity = proximity, max(known, proximity * 0.5)
+        if operator is None:  # searched before the field existed: the colour uses the nearest GPZ, as v1 does
+            unmeasured = w.gpz110 * 100.0 * (nearest - proximity)
     add(w.gpz110, proximity, "gpz110",
         "odległość do GPZ 110 kV",
         f"GPZ 110 kV w odległości {_n(g.value)} km" if g else None)  # fmt: skip
@@ -409,7 +412,7 @@ def profile_verdict(
     score = sum(wt * s for wt, s in soft) / total_w if total_w else NEUTRAL
     # The shadow score gives unpublished headroom no points; the colour keeps it neutral (unknown is not bad).
     unpublished = w.headroom * NEUTRAL / total_w if shadow_grid and hr is None and total_w else 0.0
-    colour_score = score + unpublished
+    colour_score = score + unpublished + (unmeasured / total_w if total_w else 0.0)
 
     # --- category
     if blockers:
