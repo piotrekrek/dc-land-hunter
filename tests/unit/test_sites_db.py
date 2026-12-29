@@ -49,9 +49,6 @@ def seeded() -> Iterator[None]:
             session, score_candidates(parcel_sites(), layers(), CFG), scored_at=SCORED_AT, powiat="1421"
         )
     yield
-    # The next module may only wipe a test database whose sites table is empty.
-    with session_scope() as session:
-        session.execute(text("DELETE FROM sites"))
 
 
 def test_run_writes_sites_and_replaces_previous_run(seeded: None) -> None:
