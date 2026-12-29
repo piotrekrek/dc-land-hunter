@@ -337,7 +337,7 @@
   },
   {
    "key": "independent_110_lines_near",
-   "label_pl": "Niezależne linie 110 kV w pobliżu (N-1)",
+   "label_pl": "Trasy linii 110 kV w pobliżu (z mapy, do potwierdzenia u operatora)",
    "value": 11,
    "unit": null,
    "source_id": "osm_power",

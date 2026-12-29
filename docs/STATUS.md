@@ -17,6 +17,13 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex audit fixes 2: honest words for 110 kV lines (29.12.2026)
+
+- The count of 110 kV lines comes from a map (OSM), so it cannot prove a second supply. Card, list ("weakest point"), MCP and the
+  annex now say "W promieniu 3 km wykryto 2 trasy linii 110 kV. Niezależność zasilania wymaga potwierdzenia przez operatora."
+- **Points are the same** (tested). Sites scored earlier get the new words when they are read (`with_current_wording`), so
+  no rescore and no data change is needed. The JSON key `independent_110_lines_near` stays for existing clients.
+
 ## Codex audit fixes 1: exact search distances, parcels on a powiat border (29.12.2026)
 
 - **Distances:** the grid pre-filter cut parcels by a 32-sided polygon that lay up to 120 m inside a 25 km circle (14 m at

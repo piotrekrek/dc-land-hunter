@@ -50,7 +50,7 @@ from dclh_pipeline.db.models import UserRow
 from dclh_pipeline.deepen import fresh_site_ids
 from dclh_pipeline.jobs import DEEPEN_SITE, enqueue
 from dclh_pipeline.orthophoto import OrthophotoUnavailable, fetch_orthophoto, request_for_sheet
-from dclh_pipeline.scoring.engine import project_capacity
+from dclh_pipeline.scoring.engine import project_capacity, with_current_wording
 from dclh_pipeline.scoring.level2 import depth_of
 from dclh_pipeline.settings import get_settings
 
@@ -387,6 +387,10 @@ _NOT_WEAKEST_KEYS = frozenset({"bonus_env", "bonus_seller"})
 _NOT_WEAKEST_CATEGORIES = frozenset({"bonus", "penalty"})
 
 
+def _items(score: dict[str, Any]) -> list[dict[str, Any]]:
+    return with_current_wording(score["items"], load_scoring().grid.two_independent_110_lines_within_km)
+
+
 def weakest_label(items: list[dict[str, Any]]) -> str | None:
     """The scored item furthest from its maximum, as a short Polish label; null when nothing falls short.
 
@@ -453,7 +457,7 @@ def _summary(row: Mapping[str, Any]) -> SiteSummary:
     categories = {"built": built, "container": container} if built and container else None
     if categories and row.get("verdict_pse100"):
         categories["pse100"] = row["verdict_pse100"]
-    weakest = weakest_label(row["detail"]["score"]["items"])
+    weakest = weakest_label(_items(row["detail"]["score"]))
     return SiteSummary(
         **fields,
         project_mw=project_mw,
@@ -858,7 +862,7 @@ def _site_detail(row: RowMapping) -> SiteDetail:
         scored_at=row["scored_at"],
         exclusions=score["exclusions"],
         categories=score["categories"],
-        items=score["items"],
+        items=_items(score),
         features=_fact_map(detail["features"]),
         geometry=json.loads(row["geojson"]),
         map=SiteMapOut(**build_sheet(wkb.loads(row["geom"], hex=True), [], margin_m=MAP_MARGIN_M)),

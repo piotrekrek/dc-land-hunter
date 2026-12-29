@@ -31,8 +31,8 @@ A phase is finished only when its acceptance check passes on live data.
 Owner's brief of 29.12.2026 after an independent audit. Changes to scoring rules, stored data or production jobs wait for
 the owner. Codex drafts (#336, #337, #339, #340, #344) are not merged as they are; useful parts are taken over.
 
-- [f] Exact pre-filter distances and one owner for a parcel on a powiat border (P1.2, P1.3).
-- [ ] 110 kV wording: routes counted on a map, never "independent supply" (P1.4). No change of points.
+- [x] Exact pre-filter distances and one owner for a parcel on a powiat border (P1.2, P1.3).
+- [f] 110 kV wording: routes counted on a map, never "independent supply" (P1.4). No change of points.
 - [ ] Job outcome, image commit and host resources in `ssh dclh-qa` (P2.1, P2.3, P2.5).
 - [ ] Sources: last good snapshot, schedule, request intervals (P2.2, P2.4).
 - [ ] Read-only reports `sources`, `powiaty`, `scoring`, `top100`, `gpz`, `granice` (`docs/QA_REPORTS.md`).
