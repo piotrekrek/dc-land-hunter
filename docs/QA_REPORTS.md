@@ -118,6 +118,13 @@ Standard and small sites, active and excluded, each with a histogram in steps of
 missing scores add up to the population (`histogram_sums_to_population`). Then points by category, verdicts per profile,
 exclusion reasons, red flags, green verdicts that rest on an unknown layer, and the age of the scores.
 
+`verdict_causes` says, per profile, why the active standard sites have their verdict. `main_cause` gives each site one cause,
+so it adds up to the population; `every_cause` also counts the ones that come together. Red: the blockers, else
+`score_below_yellow`. Manual: the checks that must be answered. Yellow: what caps it (`zoning` is a strefa gospodarcza,
+`built_up` buildings, `road_access` a far road, `forest` / `flood` / `mining` an overlap that is built around), else
+`score_below_green`. Caps are not stored: listed sites are rated again from their stored features with today's rules, and
+`listed_verdicts_reproduced` says how many come out the same.
+
 `lines_110kv` compares the stored count with the N-1 points, with the stored text, and with a new count for a fixed sample of
 2000 sites. A difference on the `same_extract` points at the code; on an `older_extract` the map may have changed.
 
@@ -128,7 +135,13 @@ or the application changed too.
 
 The app's own list per profile: standard, not excluded, verdict green or yellow, by the site's score, then by site id. It is
 never padded; `shortfall` says how many places are empty. `site` is a pseudonym that stays the same from report to report.
-Distances and areas are rounded. `possibly_the_same_land` lists pairs within 50 m of each other.
+Distances and areas are rounded.
+
+`score` is the list's score; `profile.score` is the profile's own, which decides the verdict. `profile` also has the score
+with every gap at its worst and best (`score_low`, `score_high`), what the score alone would give (`score_alone_gives`), the
+causes and caps as in `verdict_causes`, the blockers, the unknown inputs, and whether an admin holds the site. PSE 100+ can be
+checked with `dist_pse_node_km`, `dist_second_pse_node_km` and `two_pse_nodes_in_range`. `depth` 2 means KIUG and KIMPZP were
+asked, not that they answered: compare with `missing`. `possibly_the_same_land` lists pairs within 50 m of each other.
 
 ## `gpz`
 
