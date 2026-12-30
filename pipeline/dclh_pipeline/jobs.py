@@ -47,6 +47,7 @@ from dclh_pipeline.powiat_search import (
     window_closed,
 )
 from dclh_pipeline.rcn_import import import_powiat
+from dclh_pipeline.scoring.joined_sites import free_pieces
 from dclh_pipeline.scoring.run import write_sites
 from dclh_pipeline.search import SearchDeadlineError
 from dclh_pipeline.settings import get_settings
@@ -105,7 +106,11 @@ def _job_search(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
         # Not an attempt either: the powiat keeps its place and starts first thing the next night.
         return {"powiat": teryt, "skipped": "too little time left in the night window"}
     try:
-        found = search_powiat(teryt, not_after=not_after_of(payload))
+        found = search_powiat(
+            teryt,
+            not_after=not_after_of(payload),
+            neighbour_pieces=lambda area: free_pieces(session, teryt, area),
+        )
     except SearchDeadlineError as exc:
         # The window closed mid-search. Nothing was written. Like a job that never started, this is not an
         # attempt: the powiat keeps its place and the planner offers it again, rather than a half-informed
@@ -136,7 +141,13 @@ def _job_search(session: Session, payload: dict[str, Any]) -> dict[str, Any]:
         with session_scope() as attempt:
             record_attempt(attempt, teryt, ok=False, at=now, error=str(exc)[:500])
         raise
-    count = write_sites(session, found.result.scored, scored_at=found.scored_at, powiat=teryt)
+    count = write_sites(
+        session,
+        found.result.scored,
+        scored_at=found.scored_at,
+        powiat=teryt,
+        pieces=found.result.border_pieces,
+    )
     # A search that ran out of RU budget is ok, but the planner brings the powiat back soon (`pick_powiats`).
     ru_note = f"{RU_PARTIAL_NOTE}: {found.ru.get('reason')}" if found.ru.get("exhausted") else None
     record_attempt(
@@ -165,6 +176,7 @@ def search_summary(found: PowiatSearch, sites: int) -> dict[str, Any]:
         "clusters_below_min_area": report.clusters_below_min_area,
         "small_candidates": report.small_candidates,
         "small_kept": report.small_kept,
+        "joined_sites": sum(1 for s in found.result.scored if s.powiats),
         "tiles": report.tiles,
         "seconds": round(found.seconds, 1),
         "step_seconds": {step: round(sec, 1) for step, sec in report.seconds.items()},

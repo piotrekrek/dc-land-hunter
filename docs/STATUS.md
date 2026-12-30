@@ -17,6 +17,15 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex report on ranking and verdicts (30.12.2026)
+
+- **Verdicts and missing data:** a verdict knows its lowest and highest score and every cap. The careful rule
+  (`profiles.yaml: unknown_inputs: verify`) is built and **off**; the owner decides.
+- **QA reports** give the cause of every verdict, the gaps, and the outcome of the soil and plan checks. A failed check is told
+  apart from a powiat that publishes no soil classes (65% of the recent answers without a class).
+- **Sites across powiat borders** can be joined (`docs/SCORING.md`). **Off.** Migration 0034. Tested on made-up parcels only.
+- No rescore. Not deployed when this was written.
+
 ## Codex audit fixes 7: prepared QA reports (30.12.2026)
 
 - `ssh dclh-qa sources|powiaty|scoring|top100|gpz` print JSON prepared by the job `qa_reports` (daily 12:30, `docs/QA_REPORTS.md`).

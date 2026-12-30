@@ -15,11 +15,13 @@ from typing import Annotated, Any
 import typer
 from rich.console import Console
 from rich.table import Table
+from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline import __version__, capture, followup, parcel_spike
 from dclh_pipeline.config import SourceSpec, load_aoi_config, load_profiles, load_scoring, load_sources
 from dclh_pipeline.discovery import STATUS_ICON, discover, render_markdown, save_report, update_sources_doc
 from dclh_pipeline.http import PoliteClient
+from dclh_pipeline.model.joining import Piece
 from dclh_pipeline.response_cache import ResponseCache
 from dclh_pipeline.settings import REPO_ROOT, get_settings
 from dclh_pipeline.snapshots import SnapshotStore
@@ -385,9 +387,14 @@ def search_cmd(
     """
     from dclh_pipeline.db import session_scope
     from dclh_pipeline.powiat_search import record_attempt, search_powiat
+    from dclh_pipeline.scoring.joined_sites import free_pieces
+
+    def stored_neighbours(area: BaseGeometry) -> list[Piece]:
+        with session_scope() as session:
+            return free_pieces(session, powiat, area)
 
     try:
-        found = search_powiat(powiat, get_settings())
+        found = search_powiat(powiat, get_settings(), neighbour_pieces=stored_neighbours)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
     console.print(f"powiat {found.teryt} {found.name}")
@@ -410,7 +417,13 @@ def search_cmd(
 
         now = datetime.now(UTC)
         with session_scope() as session:
-            count = write_sites(session, found.result.scored, scored_at=found.scored_at, powiat=found.teryt)
+            count = write_sites(
+                session,
+                found.result.scored,
+                scored_at=found.scored_at,
+                powiat=found.teryt,
+                pieces=found.result.border_pieces,
+            )
             record_attempt(
                 session, found.teryt, ok=True, at=now, sites=count, seconds=round(found.seconds, 1)
             )
@@ -745,7 +758,6 @@ def backfill_osd_cmd(
     """Fill `osd_private_in_gmina` and `osd_private_110kv_in_gmina` (private distribution operators of the
     site's gmina, B5.2) on every stored site, from the saved URE snapshot and PRG (no new search, no score
     change). Dry run by default; see `backfill.py`."""
-    from shapely.geometry.base import BaseGeometry
 
     from dclh_pipeline.backfill import backfill_fact
     from dclh_pipeline.model.osd import osd_private_facts

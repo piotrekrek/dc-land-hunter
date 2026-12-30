@@ -36,7 +36,7 @@ def test_station_index_recovers_from_lock_timeout_and_preserves_scored_sites(mon
     ensure_safe_test_database(opt_in_database_url())
     cfg = Config(str(ALEMBIC_INI))
     command.downgrade(cfg, "base")
-    command.upgrade(cfg, "0031")
+    command.upgrade(cfg, "head")  # today's writer needs today's columns; the rows then go back to 0031
     try:
         with session_scope() as session:
             write_sites(
@@ -45,6 +45,7 @@ def test_station_index_recovers_from_lock_timeout_and_preserves_scored_sites(mon
                 scored_at=datetime(2026, 10, 10, tzinfo=UTC),
                 powiat="1421",
             )
+        command.downgrade(cfg, "0031")
         before = snapshot()
         assert len(before) == 3 and all(row.valid for row in before)
         check_index(False)

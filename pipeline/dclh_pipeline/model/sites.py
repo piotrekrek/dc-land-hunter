@@ -189,6 +189,25 @@ def cluster_sites(
     return sorted(sites, key=lambda s: s.site_id)
 
 
+def parcels_site(
+    parcel_ids: Iterable[str], geom: BaseGeometry, *, mw_per_ha: float, flags: list[str]
+) -> Site:
+    """The site made of these parcels, with no zone. `geom` is their union."""
+    ids = tuple(sorted(parcel_ids))
+    area_ha = geom.area / 10_000
+    return Site(
+        site_id=_site_id(None, ids),
+        zone_id=None,
+        parcel_ids=ids,
+        geom=geom,
+        area_ha=area_ha,
+        compactness=_compactness(geom),
+        estimated_mw=area_ha * mw_per_ha,
+        needs_split_suggestion=False,
+        flags=flags,
+    )
+
+
 def parcel_site(parcel: Parcel, *, mw_per_ha: float) -> Site:
     """One parcel as a site of its own: a small plot (PLAN.md, "Small plots with 60 MW grid")."""
     area_ha = parcel.geom.area / 10_000

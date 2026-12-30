@@ -194,7 +194,7 @@ def carry_level2(
                        detail -> 'features' -> 'soil_class_iii_pct' AS soil,
                        detail -> 'features' -> 'zoning' AS zoning
                 FROM sites
-                WHERE powiat = :powiat
+                WHERE (powiat = :powiat OR joined_powiats @> ARRAY[:powiat])
                   AND (detail ->> 'depth' = '{DEPTH}' OR (detail -> 'depth' IS NULL AND {LEGACY_SOIL}))
                 """
             ),

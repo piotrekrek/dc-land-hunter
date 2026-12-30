@@ -42,6 +42,22 @@ its centre. `area_zones` in `config/scoring.yaml` holds such circles (`pipeline/
 - The search keeps clusters from the lowest minimum that can apply in the powiat and then holds each to its own zone.
   `search.min_parcel_ha` (1 ha) is unchanged. The list's area filter is off by default (it was 10 ha).
 
+## Sites across a powiat border (30.12.2026, off)
+
+Each powiat is searched on its own, so land that goes on across the border used to be two sites, or none when both parts were
+too small. With `search.join_across_powiats: true` it becomes one site, by the rule used inside a powiat: parts at most 5 m
+apart, together at most `target.large_site_split_ha` (80 ha), the smallest pair first, then the usual minimum area.
+
+- Clusters inside a powiat do not change. Only whole clusters are joined, never single parcels.
+- A joined site is scored with the area layers of all its powiats. If those of a neighbour cannot be loaded, the land is not joined
+  that night. `expansion_ha` and the cable route proxy beyond the searched powiat stay missing or partly covered.
+- Its powiat is the one with most of the land. The parts stay stored, excluded, with the reason on their card, so notes and links
+  keep working. They come back when the joined site goes.
+- A border is joined once **both** powiaty have been searched with the rule on (`border_pieces`), so it fills up over one full round
+  of the nightly queue. No separate search of the country is needed.
+- **Cost:** for every neighbour that shares a site, the search downloads its BDOT10k package (114 s on average) and the flood,
+  mining and plan layers around the shared land.
+
 ## Interpretations (the brief does not fix these, so please confirm or change)
 
 The brief gives distances and bonus sizes but not how sub-criteria share a category. These are my choices:
