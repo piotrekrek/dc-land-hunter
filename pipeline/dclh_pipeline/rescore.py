@@ -113,10 +113,8 @@ def patch_site(
         "completeness": score["completeness"],
         "score_json": json.dumps(score, ensure_ascii=False),
         "features_json": json.dumps(to_jsonable(features), ensure_ascii=False),
-        "profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False),
-        "verdict_built": verdicts["built"].category.value,
-        "verdict_container": verdicts["container"].category.value,
-        "verdict_pse100": verdicts["pse100"].category.value if "pse100" in verdicts else None,
+        "verdict_pse100": None,  # without the station distances there is no such verdict
+        **verdict_columns(verdicts),
     }
     return built_up.hold_columns(patch, built_up_at)
 
