@@ -17,6 +17,13 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## One local database dump, history in R2 (30.12.2026)
+
+- **Why:** three dumps of 1.9 GB took 5.6 GB of the 59 GB disk, and R2 already holds the last 30 (owner's decision).
+- **What:** `scripts/backup_db.sh` rotates after the upload and keeps only the newest dump once R2 confirmed it. When the
+  upload fails or R2 is off, the newest 3 stay, as before. Stub tests in `tests/unit/test_backup_script.py`.
+- **Production:** the two older local dumps were deleted by hand on 30.12.2026 (same size confirmed in R2 first).
+
 ## Codex audit fixes 7: prepared QA reports (30.12.2026)
 
 - `ssh dclh-qa sources|powiaty|scoring|top100|gpz` print JSON prepared by the job `qa_reports` (daily 12:30, `docs/QA_REPORTS.md`).

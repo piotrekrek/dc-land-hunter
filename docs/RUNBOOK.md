@@ -618,11 +618,11 @@ The free text is personal data: delete a report from the card (author or admin) 
 
 ## Database backups
 
-`scripts/backup_db.sh` dumps the database (pg_dump custom format, about 710 MB in December 2026) to
-`~/backups/dclh-nightly-<date>-<time>.dump`, checks that `pg_restore` can read the dump, and keeps the newest 3
-nightly dumps (`KEEP=7` keeps more, `BACKUP_DIR=...` writes elsewhere). Three, not seven, because the dumps share
-the 59 GB disk with the database (owner's decision 07.12.2026); they do not protect against losing the disk. Dumps with other names, such as the ones
-made by hand before a risky deploy, are never deleted. Nightly host cron, after the 21:00–07:00 search window
+`scripts/backup_db.sh` dumps the database (pg_dump custom format, about 1.9 GB at the end of December 2026) to
+`~/backups/dclh-nightly-<date>-<time>.dump`, checks that `pg_restore` can read the dump, uploads it to R2 and then
+keeps only the newest nightly dump on the disk (`KEEP=3` keeps more, `BACKUP_DIR=...` writes elsewhere). One, because
+the dumps share the 59 GB disk with the database and R2 holds the last 30 (owner's decision 30.12.2026). When R2 did
+not take the dump, the newest 3 stay. Dumps with other names, such as the ones made by hand before a risky deploy, are never deleted. Nightly host cron, after the 21:00–07:00 search window
 (the VPS runs on Warsaw time):
 
 ```
