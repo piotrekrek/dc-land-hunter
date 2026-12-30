@@ -20,7 +20,7 @@ SHAPES = {"area": "Polygon", "line": "LineString", "point": "Point"}
 FIELDS = (
     "dist_gpz110_operator_km",
     "published_gpz_headroom_mw",
-    "published_gpz_osm_id",
+    "published_gpz",
     "zoning",
     "dist_telecom_node_km",
     "dist_public_road_m",

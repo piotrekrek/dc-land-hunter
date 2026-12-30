@@ -630,9 +630,12 @@ def backfill_gpz_cmd(
     st = backfill_gpz(dry_run=not write, limit=limit)
     console.print(
         f"{'zapisano' if write else 'próba (nic nie zapisano)'}: {st.sites} lokalizacji, do zapisu: "
-        f"{st.written}\nz opublikowaną mocą: {st.with_mw}, w tym z bliższym GPZ bez danych: {st.nearer}\n"
-        "inna moc, operator lub publikacja niż zapisane (pominięte, rozstrzygnie następne wyszukiwanie): "
-        f"{st.mw_differs}"
+        f"{st.written}\nz opublikowaną mocą: {st.with_mw}, w tym 0 MW: {st.zero}\n"
+        f"zgodne: {st.agree}, w tym z bliższym GPZ bez danych: {st.nearer}\n"
+        "pominięte, rozstrzygnie następne wyszukiwanie:\n"
+        f"  konfliktowe (inna moc, operator lub publikacja): {st.mw_differs}\n"
+        f"  nierozstrzygnięte (tę samą moc podaje inna stacja w zasięgu): {st.undecided}, "
+        f"w tym z jednej grupy: {st.undecided_group}"
     )
 
 

@@ -1,0 +1,103 @@
+# Reference set of announced or running data centres in Poland, with the parcels their public documents name.
+# Use: see how our rules treat places real investors chose. A miss means investigate the rule; never tune the
+# weights to this list (small sample, mostly Warsaw). Parcel ids and areas checked in ULDK on 30.12.2026.
+# parcels: the ones ULDK returned, not always the whole site (site_ha comes from the documents; null = not known).
+# lat / lon: a point (WGS84) inside a listed parcel or next to it. status: operating | under_construction |
+# permitted | permit_filed | blocked | unclear. No applicants or people are recorded (brief 9.6).
+
+projects:
+  - name: DATA4 Jawczyce
+    status: operating
+    site_ha: 4
+    lat: 52.21133
+    lon: 20.85032
+    parcels: ["143206_5.0005.141/9", "143206_5.0005.141/8", "143206_5.0005.141/4", "143206_5.0005.142/2", "143206_5.0005.143/11"]
+    source: "https://www.data4group.com/en/data-centers-warsaw-poland/"
+
+  - name: LF5 Jawczyce
+    status: permitted
+    site_ha: 4.72
+    lat: null
+    lon: null
+    parcels: ["143206_5.0005.134/7", "143206_5.0005.134/9"]
+    source: "https://bip.ozarow-mazowiecki.pl/a,93525,zawiadomienie-o-wydaniu-w-dniu-27112024-r-decyzji-o-srodowiskowych-uwarunkowaniach-dla-przedsiewziec.html"
+
+  - name: LF10 Jawczyce
+    status: permit_filed
+    site_ha: 6.61
+    lat: null
+    lon: null
+    parcels: ["143206_5.0005.147/2", "143206_5.0005.147/3", "143206_5.0005.148/8"]
+    source: "https://bip.ozarow-mazowiecki.pl/a,95564,zawiadomienie-stron-postepowania-o-wszczeciu-postepwoania-w-sprawie-wydania-decyzji-o-srodowiskowych.html"
+
+  - name: Atman WAW-3 Duchnice
+    status: operating
+    site_ha: 5.5
+    lat: 52.20413
+    lon: 20.80814
+    parcels: ["143206_5.0003.651"]  # replaced plots 115/1-115/4 and 116 of the 2022 decision
+    source: "https://bip.ozarow-mazowiecki.pl/a,80478,obwieszczenie-o-wydaniu-w-dniu-22-listopada-2022-r-decyzji-o-srodowiskowych-uwarunkowaniach-znak-wos.html"
+
+  - name: Mory DC One
+    status: permitted
+    site_ha: 4.98
+    lat: 52.2126
+    lon: 20.86651
+    parcels: ["143206_5.0011.25/28", "143206_5.0011.25/29"]
+    source: "https://bip.ozarow-mazowiecki.pl/a,94041,zawiadomienie-o-wydaniu-w-dniu-25-kwietnia-2025-decyzji-srodowiskowej-dla-przedsiewziecia-pn-budowa-.html"
+
+  - name: Microsoft Płochocin
+    status: permit_filed
+    site_ha: null  # 19 plots, three looked up
+    lat: 52.21207
+    lon: 20.72171
+    parcels: ["143206_5.0019.197/5", "143206_5.0019.197/6", "143206_5.0019.218/3"]
+    source: "https://bip.ozarow-mazowiecki.pl/a,95091,zawiadomienie-stron-postepowania-o-wszczeciu-postepowania-w-sprawie-wydania-decyzji-o-srodowiskowych.html"
+
+  - name: Sien Real Piaseczno
+    status: under_construction
+    site_ha: 4.53
+    lat: 52.09076
+    lon: 21.03108
+    parcels: ["141804_4.0008.2/4", "141804_4.0008.2/20"]
+    source: "https://piaseczno.eu/budowa-centrum-danych-przy-ulicy-energetycznej/"
+
+  - name: LF1 Bobrowiec
+    status: blocked  # zoning decision (WZ) quashed 09.06.2026: the negative example
+    site_ha: 6.48
+    lat: 52.06433
+    lon: 20.9501
+    parcels: ["141804_5.0005.3/6", "141804_5.0005.4/15"]
+    source: "https://bip.piaseczno.eu/artykul/545/15365/centrum-przetwarzania-danych-w-bobrowcu"
+
+  - name: Vantage Warszawa Bielany
+    status: operating
+    site_ha: 5
+    lat: 52.29337
+    lon: 20.92405
+    parcels: ["146504_8.1103.20/55"]
+    source: "https://bip.warszawa.pl/web/biuro-ochrony-srodowiska/-/decyzja-nr-465-os-2022-z-11-sierpnia-2022-r-znak-os-iv-uii-6220-143-2021-jfi-1274426"
+
+  - name: Hillwood Reguły
+    status: permit_filed
+    site_ha: null
+    lat: 52.17339
+    lon: 20.87107
+    parcels: ["142104_2.0013.562/2"]
+    source: "https://eurobuildcee.com/en/news/37149-hillwood-moves-planned-data-centre-further-from-homes"
+
+  - name: CGE Konin
+    status: permitted
+    site_ha: 34.76
+    lat: 52.25532
+    lon: 18.25098
+    parcels: ["306201_1.0010.544/1", "306201_1.0010.543", "306201_1.0010.545/1", "306201_1.0010.546", "306201_1.0010.537/3", "306201_1.0010.537/1", "306201_1.0010.542"]
+    source: "https://itwiz.pl/w-koninie-moze-powstac-data-center-za-3-mld-euro/"
+
+  - name: Komorniki Plewiska
+    status: unclear  # notice WOŚr.6220.8.2026; later BIP titles do not settle whether the case is open
+    site_ha: null
+    lat: 52.3689
+    lon: 16.8029
+    parcels: ["302107_2.0005.1224"]
+    source: "https://bip2.komorniki.pl/"
