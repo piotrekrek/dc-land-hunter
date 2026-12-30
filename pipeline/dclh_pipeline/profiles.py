@@ -32,6 +32,7 @@ NEUTRAL = 50.0  # soft score of an input we have no data for
 ROAD_ADJOINING_M = 25.0  # a public road this close runs along the plot
 ROAD_FAR_M = 300.0  # beyond this a public road is no longer "near": access needs a road or an easement
 HEIGHT_FLAG_M = 20.0  # a zone height limit at or below this may clash with generator stacks and cooling
+SCORE_RANGE = "score_range"  # to-check key: what is unknown decides a threshold (`unknown_inputs: verify`)
 ZONING_FROZEN = "zoning_frozen"  # to-check key: no MPZP found and the gmina has no plan ogólny
 ROAD_UNKNOWN = "Dostęp do drogi publicznej (EGiB, księga wieczysta)"
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -86,6 +87,13 @@ class ProfileVerdict:
     positives: list[Reason] = field(default_factory=list)
     # Hard filters in penalty mode that fired (a former deal-killer): the site stays listed, never green.
     red_flags: list[Reason] = field(default_factory=list)
+    # The soft score with every input we have no data for at its worst and at its best; both equal `score`
+    # when nothing is missing.
+    score_low: float | None = None
+    score_high: float | None = None
+    # Why the verdict cannot be better than yellow whatever the score: keys of `to_check`, `positives` and
+    # `red_flags`, in the order they were found.
+    caps: list[str] = field(default_factory=list)
 
 
 # Checks no data feed covers yet. Always shown, never blocking (docs/SCORING.md, "Profiles").
@@ -195,7 +203,10 @@ def profile_verdict(
         for c in MANUAL_CHECKS
     ]
     positives: list[Reason] = []
-    cap_yellow = False
+    caps: list[str] = []
+    verify = (
+        cfg.unknown_inputs == "verify" and not shadow_grid
+    )  # the shadow run compares with the usual colour
 
     def reason(key: str, text: str, fact: Fact[object] | None) -> Reason:
         return Reason(key, text, fact.source_id if fact else None, fact.as_of if fact else None)
@@ -233,7 +244,7 @@ def profile_verdict(
     for key, fact, limit, what, missing_what in overlaps:
         if fact is None:
             missing(key, missing_what)
-            cap_yellow = True
+            caps.append(key)
         elif fact.value > limit:
             text = f"{what}: {_pct(fact.value)} terenu"
             if key == "nature":
@@ -256,12 +267,14 @@ def profile_verdict(
                         key, f"{text}: wyłączyć z zabudowy, poza wyłączeniami zostaje {_n(net)} ha", False
                     )
                 )
-                cap_yellow = True
+                caps.append(key)
             elif net is not None:
                 blockers.append(reason(key, f"{text}; poza wyłączeniami zostaje {_n(net)} ha", fact))
             else:
                 blockers.append(reason(key, text, fact))
-    cap_yellow = _built_up(f, spec, hard.built_up_pct_over, blockers, to_check) or cap_yellow
+    unknown_buildings = f.built_up_pct is None or f.built_free_ha is None
+    if _built_up(f, spec, hard.built_up_pct_over, blockers, to_check) or (verify and unknown_buildings):
+        caps.append("built_up")
     heritage = f.on_heritage_register
     if heritage is None:
         # No source feeds the register (docs/SCORING.md), so the gap is on every site: listed, but it does not
@@ -274,6 +287,8 @@ def profile_verdict(
     road = f.dist_public_road_m
     if road is None:
         to_check.append(ToCheck("road_access", ROAD_UNKNOWN, False))
+        if verify:
+            caps.append("road_access")
     elif road.value <= ROAD_ADJOINING_M:
         positives.append(reason("road", f"droga publiczna przy działce ({_n(road.value, 0)} m)", road))
         to_check.append(ToCheck("road_access", "Prawny dostęp do drogi: sprawdź w księdze wieczystej", False))
@@ -295,7 +310,7 @@ def profile_verdict(
                 False,
             )
         )
-        cap_yellow = True
+        caps.append("road_access")
 
     # --- zoning: unknown is not bad (the register is incomplete), but it decides the answer
     z = f.zoning.value if f.zoning else None
@@ -312,7 +327,7 @@ def profile_verdict(
                     False,
                 )
             )
-        cap_yellow = True
+        caps.append("zoning")
     elif z is ZoningKind.OTHER:
         if spec.zoning_other == "block":
             blockers.append(
@@ -366,6 +381,14 @@ def profile_verdict(
 
     # --- soft score: input we have no data for counts 50 and is listed, never passed silently
     soft: list[tuple[float, float]] = []
+    gaps: list[str] = []  # what is missing, in words
+    below = above = 0.0  # what the gaps take off the score at their worst, and add at their best (× weight)
+
+    def gap(weight: float, counted: float, what: str) -> None:
+        nonlocal below, above
+        below += weight * counted
+        above += weight * (100.0 - counted)
+        gaps.append(what)
 
     def add(weight: float, value: float | None, key: str, what: str, text: str | None) -> None:
         if weight == 0:  # not an input of this profile, so not a gap either
@@ -373,6 +396,7 @@ def profile_verdict(
         if value is None:
             soft.append((weight, 0.0 if shadow_grid and key in {"gpz110", "headroom"} else NEUTRAL))
             missing(key, what)
+            gap(weight, soft[-1][1], what.split(" (")[0])
             return
         soft.append((weight, 100.0 * value))
         if text and value >= 0.8:
@@ -403,10 +427,20 @@ def profile_verdict(
         near = stations.nearest_km if stations is not None else None
         value = NEUTRAL / 100 if near is None else ramp_down(near, spec.pse_km.full, spec.pse_km.zero)
         soft.append((w.pse_station, 100.0 * value))
+        if near is None:
+            gap(w.pse_station, NEUTRAL, "odległość do stacji PSE")
     s1, s3 = f.soil_class_i_ii_pct, f.soil_class_iii_pct
     soil_share = (s1.value if s1 else 0.0) + (s3.value if s3 else 0.0) if (s1 or s3) else None
     add(w.soil, None if soil_share is None else max(0.0, 1.0 - soil_share / 100.0), "soil",
         "klasy gleb (poziom 2: nie sprawdzono jeszcze)", None)  # fmt: skip
+
+    if w.soil and (s1 is None) != (s3 is None):
+        # Half of the soil answer: the score counts the known classes only, which is the best case. Nothing
+        # feeds I-II (docs/SCORING.md), so this gap is on every sampled site: listed, never in the range.
+        if s1 is None:
+            missing("soil_i_ii", "udział gleb klas I–II (znana tylko klasa III)")
+        else:
+            missing("soil_iii", "udział gleb klasy III (znane tylko klasy I–II)")
 
     total_w = sum(wt for wt, _ in soft)
     score = sum(wt * s for wt, s in soft) / total_w if total_w else NEUTRAL
@@ -414,18 +448,50 @@ def profile_verdict(
     unpublished = w.headroom * NEUTRAL / total_w if shadow_grid and hr is None and total_w else 0.0
     colour_score = score + unpublished + (unmeasured / total_w if total_w else 0.0)
 
+    score_low = score - below / total_w if total_w else score
+    score_high = score + above / total_w if total_w else score
+    if flags:
+        caps.append(flags[0].key)
+
     # --- category
+    limits = cfg.thresholds
+    if verify:  # only what is certain counts; a gap that decides a threshold is something to check
+        colour_score = score_low
+        for limit, name_pl in ((limits.yellow, "Warunkowo"), (limits.green, "Warto")):
+            decides = score_low < limit <= score_high
+            if decides and not blockers and (limit == limits.yellow or not caps):
+                to_check.append(
+                    ToCheck(
+                        SCORE_RANGE,
+                        f"Brakujące dane decydują o werdykcie „{name_pl}”: punktacja cząstkowa od "
+                        f"{_n(score_low, 0)} do {_n(score_high, 0)} przy progu {_n(limit, 0)}. "
+                        f"Sprawdź: {', '.join(gaps)}",
+                        limit == limits.yellow,
+                    )
+                )
+                break
     if blockers:
         category = Category.RED
     elif any(c.blocking for c in to_check):
         category = Category.MANUAL
-    elif colour_score >= cfg.thresholds.green:
-        category = Category.YELLOW if cap_yellow or flags else Category.GREEN
-    elif colour_score >= cfg.thresholds.yellow:
+    elif colour_score >= limits.green:
+        category = Category.YELLOW if caps else Category.GREEN
+    elif colour_score >= limits.yellow:
         category = Category.YELLOW
     else:
         category = Category.RED
-    return ProfileVerdict(name, category, round(score, 1), blockers, to_check, positives[:3], list(flags))
+    return ProfileVerdict(
+        name,
+        category,
+        round(score, 1),
+        blockers,
+        to_check,
+        positives[:3],
+        list(flags),
+        round(score_low, 1),
+        round(score_high, 1),
+        caps,
+    )
 
 
 def _built_up(
