@@ -155,6 +155,7 @@ It reads stored EGiB pages, asks no server and writes nothing. It stops when a p
 - `compact_minimum_vs_per_powiat`: what a 3 ha minimum near Warsaw would add (E). An experiment; production keeps 5 ha.
 - `contiguity`: sites that reach the minimum only across a gap of up to 5 m, such as a road.
 - `retrieval`: parcels the distance rule before 29.12.2026 missed (C), and the check that a wider download changes nothing.
+- `tiles`: 1 km tiles near the grid that a search needs, and how many of them are stored.
 - `parcels.multiply_assigned` and `parcels.unassigned` must be 0.
 
 The report changes no rule. Whether sites may cross a border is the owner's decision.

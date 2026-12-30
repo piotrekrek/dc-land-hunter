@@ -27,7 +27,7 @@ TEST_DB_ENV = "DCLH_TEST_DATABASE_URL"
 
 # GDAL fetches the XSD a GML file names (EGiB: mapy.geoportal.gov.pl) unless a `.gfs` lies beside it. Polish
 # services may hang for a non-Polish IP, so CI hung for 15 minutes (22.12.2026). Tests run offline: GDAL reads
-# the types from the data, as it does locally from the git-ignored `.gfs`. Production still reads the schema.
+# the types from the data. In production EGiB pages do the same (`egib.read_page`); other GML may fetch it.
 os.environ.setdefault("GML_DOWNLOAD_SCHEMA", "NO")
 if os.environ.get(TEST_DB_ENV):
     os.environ["DATABASE_URL"] = os.environ[TEST_DB_ENV]

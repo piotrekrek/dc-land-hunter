@@ -101,28 +101,31 @@ def _merge_small_pieces(pieces: list[list[Parcel]], min_piece_ha: float, gap_m: 
     another piece unless the cluster is a single piece.
     """
     pieces = [list(p) for p in pieces]
+    # Merging only adds parcels to a piece, so which pieces touch is worked out once, from the parcels.
+    piece_of = [i for i, piece in enumerate(pieces) for _ in piece]
+    geoms = [p.geom for piece in pieces for p in piece]
+    touching: list[set[int]] = [set() for _ in pieces]
+    for a, b in STRtree(geoms).query(geoms, predicate="dwithin", distance=gap_m).T:
+        if piece_of[a] != piece_of[b]:
+            touching[piece_of[a]].add(piece_of[b])
 
-    def ha(piece: list[Parcel]) -> float:
-        return float(sum(p.geom.area for p in piece)) / 10_000
+    def key(piece: list[Parcel]) -> tuple[float, list[str]]:
+        return float(sum(p.geom.area for p in piece)) / 10_000, sorted(p.parcel_id for p in piece)
 
-    def key(i: int) -> tuple[float, list[str]]:
-        return ha(pieces[i]), sorted(p.parcel_id for p in pieces[i])
-
-    while True:
-        for i in sorted((i for i in range(len(pieces)) if ha(pieces[i]) < min_piece_ha), key=key):
-            geom = union_all([p.geom for p in pieces[i]])
-            touching = [
-                j
-                for j in range(len(pieces))
-                if j != i and geom.distance(union_all([p.geom for p in pieces[j]])) <= gap_m
-            ]
-            if touching:
-                j = min(touching, key=key)
-                pieces[j].extend(pieces[i])
-                del pieces[i]
-                break
-        else:
-            return pieces
+    keys = [key(piece) for piece in pieces]
+    alive = set(range(len(pieces)))
+    while small := [i for i in alive if touching[i] and keys[i][0] < min_piece_ha]:
+        i = min(small, key=keys.__getitem__)
+        j = min(touching[i], key=keys.__getitem__)
+        pieces[j].extend(pieces[i])
+        keys[j] = key(pieces[j])
+        alive.remove(i)
+        for k in touching[i]:
+            touching[k].discard(i)
+            if k != j:
+                touching[k].add(j)
+                touching[j].add(k)
+    return [pieces[i] for i in sorted(alive)]
 
 
 def cluster_sites(

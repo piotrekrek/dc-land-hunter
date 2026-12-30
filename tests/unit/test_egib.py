@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import gzip
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 
 import httpx
+import pyogrio
 import pytest
 
 from dclh_pipeline.config import load_sources
 from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.snapshots import SnapshotStore
-from dclh_pipeline.sources.egib import EgibConnector, tile_bbox
+from dclh_pipeline.sources.egib import EgibConnector, read_page, tile_bbox
 from tests.conftest import FIXTURES
 
 FIX = FIXTURES / "egib"
@@ -191,3 +194,38 @@ def test_a_self_intersecting_parcel_is_repaired(
     assert len(table) == 3
     assert table.geometry.is_valid.all()
     assert (table.geometry.area > 0).all()
+
+
+def test_reading_a_page_asks_no_server_for_its_schema(tmp_path: Path) -> None:
+    # Live pages name their schema by a Geoportal URL; GDAL must not download it behind our client's back.
+    before = pyogrio.get_gdal_config_option("GML_DOWNLOAD_SCHEMA")
+    pyogrio.set_gdal_config_options({"GML_DOWNLOAD_SCHEMA": "YES"})  # as in production; conftest.py says NO
+    asked: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            self.send_error(404)
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        schema = (
+            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="'
+            f"http://mapserver.gis.umn.edu/mapserver http://127.0.0.1:{server.server_port}"
+            "/wss/service/PZGIK/EGIB/WFS/UslugaZbiorcza?SERVICE=WFS&amp;"  # GDAL knows this path
+            "VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=ms:dzialki&amp;"
+            "OUTPUTFORMAT=application%2Fgml%2Bxml%3B%20version%3D3.2 "
+            "http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd "
+            'http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd" numberMatched'
+        )
+        page = tmp_path / "page.gml.gz"
+        page.write_bytes(
+            gzip.compress(read("tile_a_page1.gml").replace(b"numberMatched", schema.encode(), 1))
+        )
+        try:
+            frame = read_page(page)
+        finally:
+            pyogrio.set_gdal_config_options({"GML_DOWNLOAD_SCHEMA": before})
+            server.shutdown()
+    assert asked == []
+    assert list(frame["identyfikator"]) == ["146510_8.0502.55", "146510_8.0502.56"]

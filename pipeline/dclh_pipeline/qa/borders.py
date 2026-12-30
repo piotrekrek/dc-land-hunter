@@ -36,10 +36,17 @@ from dclh_pipeline.model.features import GridIndex
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites
 from dclh_pipeline.qa.common import envelope, share
 from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config
-from dclh_pipeline.search import BUFFER_SEGMENTS, _prefilter_limits, near_grid, owned_by
+from dclh_pipeline.search import (
+    BUFFER_SEGMENTS,
+    _prefilter_limits,
+    grid_seed_area,
+    near_grid,
+    owned_by,
+    seed_tiles,
+)
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore, object_path
-from dclh_pipeline.sources.egib import _combine, read_page
+from dclh_pipeline.sources.egib import BBox, _combine, read_page
 
 VARIANTS = (
     "A_per_powiat",
@@ -252,11 +259,12 @@ def _on_disk(objects: Path, sha: str, suffix: str) -> Path:
 
 def parcels_from_snapshots(
     store: SnapshotStore, areas: Iterable[BaseGeometry]
-) -> tuple[gpd.GeoDataFrame, int]:
-    """Parcels of the stored EGiB pages whose tile touches one of the areas, the newest copy of each tile, and
-    how many stored downloads are not on this disk (older ones move to R2; this report downloads nothing)."""
+) -> tuple[gpd.GeoDataFrame, int, set[BBox]]:
+    """Parcels of the stored EGiB pages whose tile touches one of the areas, the newest copy of each tile,
+    how many stored downloads are not on this disk (older ones move to R2; this report downloads nothing), and
+    the tiles found."""
     wanted = union_all(list(areas))
-    pages: dict[tuple[float, ...], list[Path]] = {}
+    pages: dict[BBox, list[Path]] = {}
     absent = 0
     for snap in store.history("egib"):  # oldest first, so a newer copy of a tile replaces an older one
         if not snap.path.exists():
@@ -274,7 +282,7 @@ def parcels_from_snapshots(
     files = [path for paths in pages.values() for path in paths]
     if gone := sum(not path.exists() for path in files):
         raise ValueError(f"{gone} of {len(files)} EGiB pages are not here: the sample would have holes")
-    return _combine([read_page(path) for path in files]), absent
+    return _combine([read_page(path) for path in files]), absent, set(pages)
 
 
 def borders_report(teryts: Sequence[str]) -> dict[str, Any]:
@@ -283,11 +291,14 @@ def borders_report(teryts: Sequence[str]) -> dict[str, Any]:
     store, cfg = SnapshotStore(settings.raw_dir), load_scoring()
     static = load_static_layers(settings, load_sources(), cfg, store)
     areas = {t: powiat_unit(static, t).geometry for t in teryts}
-    parcels, absent = parcels_from_snapshots(store, areas.values())
+    parcels, absent, tiles = parcels_from_snapshots(store, areas.values())
+    needed = {t for a in areas.values() for t in seed_tiles(grid_seed_area(a, static.grid, cfg.prefilter))}
     data = borders_data(areas, parcels, static.grid, cfg)
     if empty := data["powiaty_without_parcels"]:
         raise ValueError(f"no stored parcels of {', '.join(empty)}: there is no border to compare")
+    data["tiles"] = {"needed": len(needed), "stored": len(needed & tiles)}
     counts = data["parcels"]
+    gone = len(needed - tiles)
     return envelope(
         "granice",
         data,
@@ -296,9 +307,14 @@ def borders_report(teryts: Sequence[str]) -> dict[str, Any]:
         snapshot_id=f"osm-{static.osm_snapshot.sha256[:12]}",
         population=counts["owned"] + counts["unassigned"],
         missing=counts["unassigned"],
-        warnings=[f"{absent} stored EGiB downloads are not on this disk; some tiles can be missing or older"]
-        if absent
-        else [],
+        warnings=[
+            *(
+                [f"{absent} stored EGiB downloads are not on this disk; some tiles can be older"]
+                if absent
+                else []
+            ),
+            *([f"{gone} tiles near the grid were never stored: their land is not counted"] if gone else []),
+        ],
         limitations=[
             "A sample of powiaty, made on an isolated copy; it says nothing about powiaty it does not name.",
             "Only tiles near the grid are stored, as a search downloads them.",

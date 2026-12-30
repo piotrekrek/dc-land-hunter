@@ -182,7 +182,10 @@ def read_page(path: Path) -> gpd.GeoDataFrame:
     geometries. Checked on the CGE Konin sample against ULDK: the parcel 101103_5.0011.1 comes out at
     easting 485065, northing 448637, which is the same place as ULDK's geometry for that id.
     """
-    frame = gpd.read_file(f"/vsigzip/{path}" if path.suffix == ".gz" else path)
+    # A page names its schema by a Geoportal URL. By default GDAL downloads it for every page, past our client
+    # and its request intervals. Ids and shapes read the same without it.
+    source = f"/vsigzip/{path}" if path.suffix == ".gz" else path
+    frame = gpd.read_file(source, DOWNLOAD_SCHEMA="NO")
     return frame.set_crs(SRS, allow_override=True) if frame.crs is None else frame.to_crs(SRS)
 
 
