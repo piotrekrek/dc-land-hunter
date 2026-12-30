@@ -47,7 +47,8 @@ Pass one frozen shadow_score JSON export from #337 per powiat and profile. Compa
 exports against the expected administrative inventory separately. Rows count stored sites including
 holds. Keep small and standard denominators separate. Never add duplicate profiles. Counts describe
 the recorded fact and its date. A dated record may still contain an unknown value or a fetch date.
-Missing station identity is expected before #339. Report green verdicts with critical gaps and
+The station of a published MW (`published_gpz`) is missing on sites searched before #352, until
+their next search or `dclh backfill-gpz`. Report green verdicts with critical gaps and
 other unknowns separately, with the green denominator. No green rows cannot validate a rule.
 
 For history, supply a JSON array, one case per entry. Minimal deliberately incomplete example:
