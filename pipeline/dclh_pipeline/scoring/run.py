@@ -57,6 +57,7 @@ class ScoredSite:
     deepened_at: datetime | None = (
         None  # when level 2 was done; None at depth 2 means "at this run's scored_at"
     )
+    level2: dict[str, Any] | None = None  # `detail.level2` carried over (`level2.updated_record`)
 
 
 def score_candidates(
@@ -124,7 +125,11 @@ def _row(
     columns = built_up.hold_columns(score_columns(sc) | verdict_columns(verdicts), built_up_at)
     score = json.loads(columns.pop("score_json"))  # part of `detail` here
     detail = {"score": score, "features": to_jsonable(item.features), "depth": item.depth}
-    if item.depth >= 2:
+    if item.level2 is not None:
+        detail["level2"] = item.level2
+        if item.deepened_at is not None:
+            detail["deepened_at"] = item.deepened_at.isoformat()
+    elif item.depth >= 2:
         detail["deepened_at"] = (item.deepened_at or scored_at).isoformat()
     node = item.features.dist_node_220_400_km
     if item.grid60 is not None:

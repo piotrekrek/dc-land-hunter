@@ -19,6 +19,7 @@ from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Site
 from dclh_pipeline.powiat_search import hide_sites_outside_aoi
 from dclh_pipeline.rescore import rescore_all
+from dclh_pipeline.scoring.level2 import Outcome, due_layers
 from dclh_pipeline.scoring.run import score_candidates, write_sites
 from dclh_pipeline.scoring.types import Fact, ZoningKind
 from tests.unit.test_scoring_run import CFG as RUN_CFG
@@ -82,7 +83,7 @@ def kept_ids() -> list[str]:
 def fake_sampler(
     *, soil_pct: float | None = 45.0, kimpzp: ZoningKind | None = None, asked: list[str] | None = None
 ):  # type: ignore[no-untyped-def]
-    def sample(sites: list[Site]) -> Level2Sample:
+    def sample(sites: list[Site], plan_sites: list[Site]) -> Level2Sample:
         if asked is not None:
             asked.extend(s.site_id for s in sites)
         soil = (
@@ -90,9 +91,16 @@ def fake_sampler(
             if soil_pct is None
             else {s.site_id: Fact(soil_pct, "kiug", AS_OF, Confidence.ESTIMATED) for s in sites}
         )
-        zones = () if kimpzp is None else tuple((kimpzp, s.geom) for s in sites)
+        zones = () if kimpzp is None else tuple((kimpzp, s.geom) for s in plan_sites)
         return Level2Sample(
-            soil, ZoningLayer("kimpzp", AS_OF, zones, Confidence.ESTIMATED), {"parcel": 3}, {"ok": 1}
+            soil,
+            ZoningLayer("kimpzp", AS_OF, zones, Confidence.ESTIMATED),
+            {"parcel": 3},
+            {"ok": 1},
+            outcomes={
+                "kiug": {s.site_id: Outcome.NO_COVERAGE if soil_pct is None else Outcome.OK for s in sites},
+                "kimpzp": {s.site_id: Outcome.OK for s in plan_sites},
+            },
         )
 
     return sample
@@ -231,7 +239,7 @@ def test_a_failing_sampler_marks_nothing_and_the_job_gives_up_after_two_chunks(
     ids = kept_ids()
     assert len(ids) >= 2
 
-    def down(sites: list[Site]) -> Level2Sample:
+    def down(sites: list[Site], plan_sites: list[Site]) -> Level2Sample:
         raise ConnectionError("KIUG is down")
 
     with pytest.raises(RuntimeError, match="2 failed chunks"):
@@ -242,7 +250,7 @@ def test_a_failing_sampler_marks_nothing_and_the_job_gives_up_after_two_chunks(
 def test_a_chunk_where_kiug_mostly_failed_is_not_stamped() -> None:
     [site_id] = kept_ids()[:1]
 
-    def mostly_errors(sites: list[Site]) -> Level2Sample:
+    def mostly_errors(sites: list[Site], plan_sites: list[Site]) -> Level2Sample:
         return Level2Sample({}, None, {"error": 4, "parcel": 1})
 
     summary = run_deepen({"site_ids": [site_id]}, sampler=mostly_errors)
@@ -314,7 +322,12 @@ def test_a_deepened_site_outside_the_search_area_stays_hidden() -> None:
     site_id = kept_ids()[0]
     with session_scope() as session:
         assert hide_sites_outside_aoi(session, {POWIAT}) > 0
-        apply_sample(session, Level2Sample({}, None), [site_id], SCORED_AT)
+        apply_sample(
+            session,
+            Level2Sample({}, None, outcomes={"kiug": {site_id: Outcome.NO_COVERAGE}}),
+            [site_id],
+            SCORED_AT,
+        )
     row = stored(site_id)
     assert row["excluded"] is True and row["detail"]["depth"] == 2
     assert [e["key"] for e in row["detail"]["score"]["exclusions"]].count("outside_aoi") == 1
@@ -360,3 +373,107 @@ def test_deepening_keeps_a_confirmed_built_up_site_held() -> None:
     finally:
         with session_scope() as session:
             session.execute(text("DELETE FROM site_feedback"))
+
+
+# --- what came of asking, per service --------------------
+
+
+def answering(soil: Outcome, plan: Outcome, asked: dict[str, list[str]] | None = None):  # type: ignore[no-untyped-def]
+    def sample(soil_sites: list[Site], plan_sites: list[Site]) -> Level2Sample:
+        if asked is not None:
+            asked["kiug"], asked["kimpzp"] = [s.site_id for s in soil_sites], [s.site_id for s in plan_sites]
+        got = soil in (Outcome.OK, Outcome.PARTIAL)
+        return Level2Sample(
+            {s.site_id: Fact(10.0, "kiug", AS_OF, Confidence.ESTIMATED) for s in soil_sites} if got else {},
+            None,
+            outcomes={
+                "kiug": {s.site_id: soil for s in soil_sites},
+                "kimpzp": {s.site_id: plan for s in plan_sites},
+            },
+        )
+
+    return sample
+
+
+def qualify(site_id: str, now: datetime) -> bool:
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE sites SET score = 80, verdict_built = 'yellow' WHERE site_id = :s"), {"s": site_id}
+        )
+        return site_id in qualifying_site_ids(session, powiat=POWIAT, now=now)
+
+
+def test_a_failed_service_gets_no_success_date_and_is_asked_again_alone() -> None:
+    [site_id] = kept_ids()[:1]
+    now = datetime.now(UTC)
+    run_deepen({"site_ids": [site_id]}, sampler=answering(Outcome.ERROR, Outcome.OK))
+    detail = stored(site_id)["detail"]
+    assert detail["level2"]["kiug"]["ok_at"] is None and detail["level2"]["kiug"]["asked_at"]
+    assert detail["level2"]["kimpzp"]["ok_at"] is not None
+    assert detail["depth"] == 2 and "deepened_at" not in detail
+    assert not qualify(site_id, now + timedelta(days=1))  # not every night
+    assert qualify(site_id, now + timedelta(days=4))
+
+    with session_scope() as session:  # four days later
+        session.execute(
+            text(
+                "UPDATE sites SET detail = jsonb_set(detail, '{level2,kiug,asked_at}', "
+                "to_jsonb(CAST(:d AS text))) WHERE site_id = :s"
+            ),
+            {"d": (now - timedelta(days=4)).isoformat(), "s": site_id},
+        )
+    asked: dict[str, list[str]] = {}
+    run_deepen({"site_ids": [site_id]}, sampler=answering(Outcome.OK, Outcome.ERROR, asked))
+    assert asked == {"kiug": [site_id], "kimpzp": []}
+    detail = stored(site_id)["detail"]
+    assert detail["features"]["soil_class_iii_pct"]["value"] == 10.0
+    assert detail["level2"]["kimpzp"]["outcome"] == "ok"  # not asked, so nothing moved
+    assert detail["deepened_at"]
+    assert not qualify(site_id, now + timedelta(days=100)) and qualify(site_id, now + timedelta(days=181))
+
+
+def test_a_timeout_on_both_services_leaves_the_site_at_level_1() -> None:
+    [site_id] = kept_ids()[:1]
+    before = stored(site_id)
+    run_deepen({"site_ids": [site_id]}, sampler=answering(Outcome.ERROR, Outcome.ERROR))
+    after = stored(site_id)
+    assert after["detail"]["depth"] == 1 and "deepened_at" not in after["detail"]
+    assert after["score"] == before["score"]
+
+
+def test_a_later_failure_keeps_the_old_data_and_its_date() -> None:
+    [site_id] = kept_ids()[:1]
+    run_deepen({"site_ids": [site_id]}, sampler=answering(Outcome.OK, Outcome.OK))
+    first = stored(site_id)["detail"]
+    run_deepen({"site_ids": [site_id]}, sampler=answering(Outcome.ERROR, Outcome.OK))
+    second = stored(site_id)["detail"]
+    assert second["features"]["soil_class_iii_pct"] == first["features"]["soil_class_iii_pct"]
+    assert second["level2"]["kiug"]["ok_at"] == first["level2"]["kiug"]["ok_at"]
+    assert second["deepened_at"] == first["deepened_at"]
+
+
+def test_land_nobody_publishes_soil_for_is_not_asked_again_every_few_days() -> None:
+    [site_id] = kept_ids()[:1]
+    run_deepen({"site_ids": [site_id]}, sampler=answering(Outcome.NO_COVERAGE, Outcome.UNREADABLE))
+    now = datetime.now(UTC)
+    assert stored(site_id)["detail"]["deepened_at"]
+    assert not qualify(site_id, now + timedelta(days=30)) and qualify(site_id, now + timedelta(days=181))
+
+
+def test_a_re_search_keeps_the_record_of_a_failure() -> None:
+    [site_id] = kept_ids()[:1]
+    run_deepen({"site_ids": [site_id]}, sampler=answering(Outcome.ERROR, Outcome.OK))
+    before = stored(site_id)["detail"]
+    reseach(parcel_sites())
+    after = stored(site_id)["detail"]
+    assert after["level2"] == before["level2"] and "deepened_at" not in after
+
+
+def test_a_site_from_before_the_record_is_due_for_both_services() -> None:
+    now = datetime.now(UTC)
+    fresh, retry = now - timedelta(days=180), now - timedelta(days=3)
+    kiug = {"soil_class_iii_pct": {"source_id": "kiug", "as_of": now.isoformat()}}
+    assert due_layers({"features": kiug}, fresh, retry) == ()  # no `depth`: sampled by an old search
+    assert due_layers({"features": {}}, fresh, retry) == ("kiug", "kimpzp")
+    old = {"depth": 2, "deepened_at": (now - timedelta(days=200)).isoformat()}
+    assert due_layers(old, fresh, retry) == ("kiug", "kimpzp")

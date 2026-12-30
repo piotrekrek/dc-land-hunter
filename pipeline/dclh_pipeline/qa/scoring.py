@@ -17,8 +17,11 @@ from dclh_pipeline.config import load_scoring
 from dclh_pipeline.model.features import GridIndex, Line, build_grid_index, independent_lines_fact
 from dclh_pipeline.qa.common import share
 from dclh_pipeline.qa.scan import LAYERS, SiteRow
+from dclh_pipeline.scoring.level2 import KIMPZP, KIUG, Outcome
 
 PROFILES = ("built", "container", "pse100")
+LEVEL2 = (KIUG, KIMPZP)
+LEVEL2_KEYS = (*(o.value for o in Outcome), "never_asked", "answered_before_records", "no_record")
 PERCENTILES = (10, 25, 50, 75, 90, 95, 99)
 BIN = 5
 RECOUNT_SAMPLE = 2000
@@ -93,6 +96,8 @@ class ScoringCounter:
         self.bonus_mismatch = 0
         self.text_mismatch = 0
         self.text_without_number = 0
+        self.level2: dict[str, Counter[str]] = {layer: Counter() for layer in LEVEL2}
+        self.answered_at: dict[str, list[datetime]] = {layer: [] for layer in LEVEL2}
 
     def add(self, row: SiteRow) -> None:
         self.groups[(row.kind, row.excluded)].add(row.score)
@@ -120,6 +125,19 @@ class ScoringCounter:
                 self.green_gaps[profile].update(gaps)
         self.scored_at.append(row.scored_at)
         self._lines(row)
+        self._level2(row)
+
+    def _level2(self, row: SiteRow) -> None:
+        for layer, source in ((KIUG, row.soil_source), (KIMPZP, row.zoning_source)):
+            one = (row.level2 or {}).get(layer)
+            if one is not None:
+                self.level2[layer][one["outcome"]] += 1
+                if one["ok_at"]:
+                    self.answered_at[layer].append(datetime.fromisoformat(one["ok_at"]))
+            elif row.depth < 2:
+                self.level2[layer]["never_asked"] += 1
+            else:  # asked before outcomes were kept: only a fact of that service proves an answer
+                self.level2[layer]["answered_before_records" if source == layer else "no_record"] += 1
 
     def _lines(self, row: SiteRow) -> None:
         value = (row.lines or {}).get("value")
@@ -224,6 +242,20 @@ def _lines_section(c: ScoringCounter, active: int, recount: dict[str, Any]) -> d
     }
 
 
+def _level2_section(c: ScoringCounter, active: int, now: datetime) -> dict[str, Any]:
+    """Each active standard site once per service, so the counts add up to the population."""
+    return {
+        layer: {
+            "outcomes": {k: share(c.level2[layer][k], active, "active standard sites") for k in LEVEL2_KEYS},
+            "sums_to_population": sum(c.level2[layer].values()) == active,
+            "last_answer_days_ago": None
+            if not (days := sorted((now - t).days for t in c.answered_at[layer]))
+            else {"median": days[len(days) // 2], "max": days[-1], "sites": len(days)},
+        }
+        for layer in LEVEL2
+    }
+
+
 def scoring_data(c: ScoringCounter, recount: dict[str, Any], now: datetime) -> dict[str, Any]:
     active = c.groups[("standard", False)]
     n_active = len(active.scores) + active.missing
@@ -263,6 +295,7 @@ def scoring_data(c: ScoringCounter, recount: dict[str, Any], now: datetime) -> d
         },
         "critical_layers": list(CRITICAL_LAYERS),
         "score_age": _ages(c.scored_at, now),
+        "level2": _level2_section(c, n_active, now),
         "lines_110kv": _lines_section(c, n_active, recount),
     }
 

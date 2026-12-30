@@ -56,8 +56,15 @@ _FETCH_ERROR = b"dclh-fetch-error: "
 PARCEL_FIELD = "Identyfikator działki"
 AREA_FIELD = "Pole pow. w ewidencji gruntów (ha)"
 CONTOUR_FIELD = "Oznaczenie konturu"
-# Answer statuses. Only "parcel" carries a parcel and its contours.
-PARCEL, NO_PARCEL, UNPARSED, ERROR = "parcel", "no_parcel", "unparsed", "error"
+# Answer statuses. Only "parcel" carries a parcel and its contours. "no_land_use": the parcel is there, but
+# its powiat publishes neither the registered area nor the contours (30.12.2026: 65% of 3,323 answers).
+PARCEL, NO_LAND_USE, NO_PARCEL, UNPARSED, ERROR = (
+    "parcel",
+    "no_land_use",
+    "no_parcel",
+    "unparsed",
+    "error",
+)
 
 _CLASS_III = re.compile(r"(?:R|Ps|Ł)III")
 
@@ -129,7 +136,8 @@ def parse_answer(body: bytes) -> tuple[str, dict[str, str]]:
         if el.tag.rsplit("}", 1)[-1] == "Attribute" and "Name" in el.attrib
     }
     if attributes.get(PARCEL_FIELD):
-        return PARCEL, attributes
+        known = attributes.get(CONTOUR_FIELD) and _hectares(attributes.get(AREA_FIELD, "")) is not None
+        return (PARCEL if known else NO_LAND_USE), attributes
     if not attributes or "Informacja" in attributes:
         return NO_PARCEL, {}
     return UNPARSED, {}

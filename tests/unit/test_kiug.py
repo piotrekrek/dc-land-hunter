@@ -15,9 +15,11 @@ from shapely.geometry import box
 
 from dclh_pipeline.config import SourceSpec
 from dclh_pipeline.http import PoliteClient
+from dclh_pipeline.scoring.level2 import KIUG_ANSWERED, site_outcomes
 from dclh_pipeline.snapshots import SnapshotStore
 from dclh_pipeline.sources.kiug import (
     ERROR,
+    NO_LAND_USE,
     NO_PARCEL,
     PARCEL,
     UNPARSED,
@@ -152,3 +154,30 @@ def test_a_before_request_hook_can_stop_the_run_between_points(
     with pytest.raises(Stop):
         connector.fetch(make_client(handler), SnapshotStore(tmp_path))
     assert len(seen) == 2  # nothing was asked after the stop
+
+
+def _empty_answer() -> bytes:
+    """A real answer's shape: the parcel is known, its land use is not published."""
+    fields = {
+        "Identyfikator działki": "x",
+        "Pole pow. w ewidencji gruntów (ha)": "",
+        "Oznaczenie konturu": "",
+    }
+    inner = "".join(f'<Attribute Name="{k}">{v}</Attribute>' for k, v in fields.items())
+    return f"<Root>{inner}</Root>".encode()
+
+
+def test_a_parcel_without_published_land_use_is_no_coverage_not_an_answer() -> None:
+    assert parse_answer(_empty_answer())[0] == NO_LAND_USE
+
+
+def test_the_outcome_of_a_site_tells_a_failure_from_land_without_data() -> None:
+    rows = {
+        "ok": [PARCEL, NO_LAND_USE],
+        "partial": [PARCEL, ERROR],
+        "no_coverage": [NO_LAND_USE, NO_PARCEL],
+        "unreadable": [UNPARSED, NO_PARCEL],
+        "error": [ERROR, NO_LAND_USE],
+    }
+    answers = _answers([(k, s, None, None, "") for k, statuses in rows.items() for s in statuses])
+    assert {k: v.value for k, v in site_outcomes(answers, KIUG_ANSWERED).items()} == {k: k for k in rows}
