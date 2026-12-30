@@ -16,12 +16,13 @@ import threading
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from shapely import union_all
 from shapely.geometry.base import BaseGeometry
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -38,14 +39,19 @@ from dclh_pipeline.layers import (
     load_area_layers,
     load_industrial,
     load_static_layers,
+    merge_area_layers,
     powiat_unit,
     powiats_before,
     soil_sampler,
     zoning_sampler,
 )
 from dclh_pipeline.model.features import RouteLayers
+from dclh_pipeline.model.joining import Joined, Piece, join_pieces
+from dclh_pipeline.parcel_check import check_buffer_m
 from dclh_pipeline.response_cache import ResponseCache
 from dclh_pipeline.scoring.rating import OUTSIDE_AOI_KEY
+from dclh_pipeline.scoring.run import ScoredSite, score_candidates
+from dclh_pipeline.scoring.zones import area_zone, zoned_config
 from dclh_pipeline.search import (
     SamplingAbortedError,
     SearchDeadlineError,
@@ -131,8 +137,52 @@ class _StepTimer:
         self.seconds[name] = time.monotonic() - self._started
 
 
+def score_joined(
+    joined: Sequence[Joined],
+    own: str,
+    static: StaticLayers,
+    own_layers: AreaLayers,
+    load_neighbour: Callable[[str, BaseGeometry], AreaLayers],
+    cfg: ScoringConfig,
+) -> list[ScoredSite]:
+    """Score the sites that lie in more than one powiat, each with the layers of all its powiats.
+
+    `load_neighbour(teryt, area)` gives the layers of one neighbour around the joined sites; it is asked once
+    per neighbour. A joined site below the minimum area is left out, like any other cluster. When the layers
+    of a neighbour cannot be loaded, the sites it shares are left out too and their parts stay on the list:
+    half the layers would hide a flood zone or a house, and the rest of the search is still good.
+    """
+    big = [
+        j for j in joined if j.site.area_ha >= zoned_config(cfg, area_zone(cfg, j.site.geom)).target.ha_min
+    ]
+    neighbours = {}
+    for t in sorted({t for j in big for t in j.powiats} - {own}):
+        try:
+            neighbours[t] = load_neighbour(t, union_all([j.site.geom for j in big if t in j.powiats]))
+        except SearchDeadlineError:
+            raise
+        except Exception:
+            log.exception("layers of powiat %s could not be read; its land is not joined this time", t)
+    big = [j for j in big if set(j.powiats) - {own} <= neighbours.keys()]
+    out = []
+    for group in sorted({frozenset(j.powiats) for j in big}, key=sorted):
+        layers = own_layers
+        for t in sorted(group - {own}):
+            layers = merge_area_layers(layers, neighbours[t])
+        of_group = {j.site.site_id: j for j in big if frozenset(j.powiats) == group}
+        land = union_all([j.site.geom for j in of_group.values()])
+        site_layers = build_site_layers(static, layers, load_industrial(static, land))
+        scored = score_candidates([j.site for j in of_group.values()], site_layers, cfg)
+        out += [replace(s, powiats=of_group[s.site.site_id].powiats) for s in scored]
+    return out
+
+
 def search_powiat(
-    teryt: str, settings: Settings | None = None, *, not_after: datetime | None = None
+    teryt: str,
+    settings: Settings | None = None,
+    *,
+    not_after: datetime | None = None,
+    neighbour_pieces: Callable[[BaseGeometry], list[Piece]] | None = None,
 ) -> PowiatSearch:
     """Search one powiat. Needs saved `prg`, `osm_power` and `gdos` snapshots. Does not write to the DB.
 
@@ -148,6 +198,9 @@ def search_powiat(
     The RU requests have a budget (`Settings.ru_budget_s`, never beyond `not_after`): when the service is
     slow or down the search carries on without the RU layers and zoning reads "unknown". With `not_after` the
     search raises `SearchDeadlineError` between steps once that time has passed; it has written nothing then.
+
+    `neighbour_pieces(area)` gives the neighbours' stored clusters at the border (`joined_sites.free_pieces`).
+    With it and `search.join_across_powiats`, land on both sides of the border becomes one site.
     """
     started = time.monotonic()
     settings = settings or get_settings()
@@ -227,7 +280,40 @@ def search_powiat(
             profiles=load_profiles(),
             abort_sampling=sampling_failed.set,
             areas_before=powiats_before(static, unit),
+            powiat=str(unit["teryt"]) if cfg.search.join_across_powiats else None,
         )
+        if result.border_pieces and neighbour_pieces is not None:
+            step = time.monotonic()
+
+            def load_neighbour(code: str, land: BaseGeometry) -> AreaLayers:
+                if should_stop():
+                    raise SearchDeadlineError("sites across the powiat border")
+                around = land.buffer(check_buffer_m(cfg))
+                window = tuple(around.bounds)
+                other = powiat_unit(static, code).geometry
+                return load_area_layers(
+                    client,
+                    config,
+                    store,
+                    window,
+                    code,
+                    powiat_area=other,
+                    strict=True,
+                    clip=window,
+                    ru_budget=ru_budget,
+                    ru_area=around.intersection(other),
+                )
+
+            joined = join_pieces(
+                result.border_pieces,
+                neighbour_pieces(area),
+                max_ha=cfg.target.large_site_split_ha,
+                mw_per_ha=cfg.target.mw_per_ha,
+            )
+            result.scored.extend(
+                score_joined(joined, str(unit["teryt"]), static, area_layers, load_neighbour, cfg)
+            )
+            result.report.seconds["joined"] = time.monotonic() - step
     result.report.seconds.update(timer.seconds)
     return PowiatSearch(
         teryt=str(unit["teryt"]),

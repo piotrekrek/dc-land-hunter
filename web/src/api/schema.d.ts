@@ -2583,7 +2583,8 @@ export interface components {
              * @default {
              *       "min_parcel_ha": 1,
              *       "soil_points_per_site": 5,
-             *       "sampling": "inline"
+             *       "sampling": "inline",
+             *       "join_across_powiats": false
              *     }
              */
             search: components["schemas"]["SearchParams"];
@@ -2726,6 +2727,11 @@ export interface components {
              * @enum {string}
              */
             sampling: "inline" | "deferred";
+            /**
+             * Join Across Powiats
+             * @default false
+             */
+            join_across_powiats: boolean;
         };
         /** SheetLayerOut */
         SheetLayerOut: {

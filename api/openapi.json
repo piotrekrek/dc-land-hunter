@@ -7049,7 +7049,8 @@
             "default": {
               "min_parcel_ha": 1.0,
               "soil_points_per_site": 5,
-              "sampling": "inline"
+              "sampling": "inline",
+              "join_across_powiats": false
             }
           },
           "funnel": {
@@ -7217,6 +7218,11 @@
             ],
             "title": "Sampling",
             "default": "inline"
+          },
+          "join_across_powiats": {
+            "type": "boolean",
+            "title": "Join Across Powiats",
+            "default": false
           }
         },
         "additionalProperties": false,

@@ -43,7 +43,8 @@ two scripts of #344 (`granice` and `sources` replace them).
 - [ ] `granice` measured on real neighbouring powiaty (needs the server's stored EGiB pages).
 - [f] Published MW tied to one station (P1.1). Owner's decision 29.12.2026: keep the nearest station **with data**, name it,
   and say when another station is nearer but has no data. No change of points. Stored sites: `dclh backfill-gpz`, **owner decides** when.
-- [ ] Sites across powiat borders. **Owner decides** after `granice` has measured how many there are.
+- [f] Sites across powiat borders. Owner's decision 30.12.2026: join them. Built behind `search.join_across_powiats` (off);
+  **owner decides** when to turn it on, because the nightly searches get longer (`docs/SCORING.md`, "Sites across a powiat border").
 - [ ] Offline experiments: net area, no 1 ha parcel floor, 3 ha near Warsaw, heritage layers, planned PSE stations.
 
 ## Phase 0: Setup and source discovery

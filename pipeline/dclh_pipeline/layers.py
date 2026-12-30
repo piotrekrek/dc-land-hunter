@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -458,6 +458,59 @@ def load_area_layers(
         roads=roads,
         zoning=zoning,
         plan_ogolny=plan_ogolny,
+    )
+
+
+def merge_area_layers(one: AreaLayers, two: AreaLayers) -> AreaLayers:
+    """The layers of two neighbouring areas as one, for a site that lies in both.
+
+    A layer missing on either side is missing here: half of it would read "nothing there" on the other half.
+    Each keeps the older date. A shape downloaded for both sides counts once in every share of area, because
+    those are taken of the union.
+    """
+
+    def older(a: datetime | None, b: datetime | None) -> datetime | None:
+        return None if a is None or b is None else min(a, b)
+
+    def both(a: Layer | None, b: Layer | None) -> Layer | None:
+        if a is None or b is None:
+            return None
+        geoms = (*a.index.geoms, *b.index.geoms)
+        attrs = (*(a.attrs or ({},) * len(a.index)), *(b.attrs or ({},) * len(b.index)))
+        return Layer(a.source_id, GeomIndex(geoms), older(a.as_of, b.as_of), a.confidence, attrs)
+
+    mining = None
+    if one.mining is not None and two.mining is not None:
+        merged = {k: both(one.mining[k], two.mining[k]) for k in one.mining.keys() & two.mining.keys()}
+        mining = {k: layer for k, layer in merged.items() if layer is not None}
+    zoning: tuple[ZoningLayer, ...] = ()
+    if one.zoning and two.zoning:
+        zoning = tuple(
+            replace(a, as_of=older(a.as_of, b.as_of), zones=(*a.zones, *b.zones))
+            for a, b in zip(one.zoning, two.zoning, strict=True)
+        )
+    plan = None
+    if one.plan_ogolny is not None and two.plan_ogolny is not None:
+        p, q = one.plan_ogolny, two.plan_ogolny
+        plan = PlanOgolnyLayer(
+            as_of=older(p.as_of, q.as_of),
+            acts=(*p.acts, *q.acts),
+            zones=(*p.zones, *q.zones),
+            ouz=(*p.ouz, *q.ouz),
+            mpzp_in_force=(*p.mpzp_in_force, *q.mpzp_in_force),
+            mpzp_from=(*p.mpzp_from, *q.mpzp_from),
+        )
+    return AreaLayers(
+        flood=both(one.flood, two.flood),
+        flood_02=both(one.flood_02, two.flood_02),
+        mining=mining,
+        housing=both(one.housing, two.housing),
+        buildings=both(one.buildings, two.buildings),
+        forest=both(one.forest, two.forest),
+        built_up=both(one.built_up, two.built_up),
+        roads=both(one.roads, two.roads),
+        zoning=zoning,
+        plan_ogolny=plan,
     )
 
 

@@ -38,6 +38,8 @@ from dclh_pipeline.sources.ru import load_plan_register
 # The exclusion the planner adds to sites of powiats outside the search area
 # (`powiat_search.hide_sites_outside_aoi`). It is not a scoring rule, so a new score has to carry it over.
 OUTSIDE_AOI_KEY = "outside_aoi"
+# The exclusion of a site that is part of a site joined across a powiat border (`joined_sites.py`): same care.
+JOINED_KEY = "in_joined_site"
 NOT_STORED = ("score_low", "score_high", "caps")  # fields of `ProfileVerdict` left out of `sites.profiles`
 
 
@@ -123,11 +125,12 @@ def stored_stations(rules: Pse100, node_km: float | None, node2_km: float | None
 
 
 def with_outside_aoi(sc: SiteScore, stored_score: Mapping[str, Any] | None) -> SiteScore:
-    """`sc` with the "outside the search area" exclusion of the stored score, when it had one."""
+    """`sc` with the exclusions of the stored score that no scoring rule gives: outside the search area, or
+    part of a joined site."""
     hidden = [
         Exclusion(e["key"], e["reason_pl"], e["mode"], e["penalty_points"])
         for e in (stored_score or {}).get("exclusions", [])
-        if e["key"] == OUTSIDE_AOI_KEY
+        if e["key"] in (OUTSIDE_AOI_KEY, JOINED_KEY)
     ]
     return replace(sc, excluded=True, exclusions=[*sc.exclusions, *hidden]) if hidden else sc
 

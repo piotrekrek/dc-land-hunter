@@ -6,7 +6,7 @@ becomes excluded counts as dropped, and one that stops being excluded as new.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -19,7 +19,7 @@ VERDICTS = ("verdict_built", "verdict_container", "verdict_pse100")
 _OLD = text(
     """
     SELECT site_id, score, verdict_built, verdict_container, verdict_pse100 FROM sites
-    WHERE powiat = :powiat AND kind = 'standard' AND NOT excluded
+    WHERE (powiat = :powiat OR joined_powiats @> ARRAY[:powiat]) AND kind = 'standard' AND NOT excluded
     """
 )
 _INSERT = text(
@@ -45,7 +45,21 @@ _DROPPED = text(
            s.verdict_container, s.verdict_pse100, :scored_at
     FROM sites s
     LEFT JOIN admin_units g ON g.level = 'gmina' AND ST_Covers(g.geom, ST_PointOnSurface(s.geom))
-    WHERE s.powiat = :powiat AND s.site_id = ANY(:ids)
+    WHERE s.site_id = ANY(:ids)
+    """
+)
+
+
+_KEPT = "kind = 'standard' AND NOT excluded"
+_SHOWN = text(
+    """
+    INSERT INTO site_history (
+        site_id, event, powiat, area_ha, estimated_mw, score, verdict_built, verdict_container,
+        verdict_pse100, scored_at
+    )
+    SELECT site_id, 'new', powiat, area_ha, estimated_mw, score, verdict_built, verdict_container,
+           verdict_pse100, :scored_at
+    FROM sites WHERE site_id = ANY(:ids)
     """
 )
 
@@ -97,7 +111,8 @@ def diff(
 def record(
     session: Session, new_rows: Sequence[Mapping[str, Any]], *, powiat: str, scored_at: datetime
 ) -> None:
-    """Write the events of one powiat's re-search. Call before the powiat's old rows are deleted.
+    """Write the events of one powiat's re-search, with the sites it shares with a neighbour. Call before the
+    old rows are deleted.
 
     One indexed read of the powiat's kept rows; nothing is written when nothing changed.
     """
@@ -106,7 +121,7 @@ def record(
     if events:
         session.execute(_INSERT, [{**e, "scored_at": scored_at} for e in events])
     if dropped:
-        session.execute(_DROPPED, {"powiat": powiat, "ids": dropped, "scored_at": scored_at})
+        session.execute(_DROPPED, {"ids": dropped, "scored_at": scored_at})
 
 
 _OLD_OF = text(
@@ -126,11 +141,28 @@ def record_changes(session: Session, new_rows: Sequence[Mapping[str, Any]], *, s
     by_powiat: dict[str, list[Mapping[str, Any]]] = {}
     for row in new_rows:
         by_powiat.setdefault(row["powiat"], []).append(row)
-    for powiat, rows in sorted(by_powiat.items()):
+    for _, rows in sorted(by_powiat.items()):
         ids = [r["site_id"] for r in rows]
         old = {r["site_id"]: r for r in session.execute(_OLD_OF, {"ids": ids}).mappings()}
         events, dropped = diff(old, rows)
         if events:
             session.execute(_INSERT, [{**e, "scored_at": scored_at} for e in events])
         if dropped:
-            session.execute(_DROPPED, {"powiat": powiat, "ids": dropped, "scored_at": scored_at})
+            session.execute(_DROPPED, {"ids": dropped, "scored_at": scored_at})
+
+
+def kept_ids(session: Session, powiats: Collection[str]) -> set[str]:
+    """The kept sites of these powiats, without the sites joined across a border."""
+    sql = f"SELECT site_id FROM sites WHERE powiat = ANY(:powiats) AND joined_powiats IS NULL AND {_KEPT}"
+    return {str(i) for i in session.execute(text(sql), {"powiats": sorted(powiats)}).scalars()}
+
+
+def record_visibility(
+    session: Session, before: Collection[str], powiats: Collection[str], *, scored_at: datetime
+) -> None:
+    """Write the events of sites hidden or shown again since `before` (`kept_ids`) without a new score."""
+    after = kept_ids(session, powiats)
+    if dropped := sorted(set(before) - after):
+        session.execute(_DROPPED, {"ids": dropped, "scored_at": scored_at})
+    if shown := sorted(after - set(before)):
+        session.execute(_SHOWN, {"ids": shown, "scored_at": scored_at})

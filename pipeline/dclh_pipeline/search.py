@@ -39,6 +39,7 @@ from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.config import Prefilter, ProfilesConfig, ScoringConfig
 from dclh_pipeline.model.features import GeomIndex, GridIndex, SiteLayers, ZoningLayer
+from dclh_pipeline.model.joining import Piece, border_pieces
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites, expansion_ha, parcel_site
 from dclh_pipeline.profiles import Category, profile_verdicts
@@ -119,6 +120,7 @@ class SamplingAbortedError(RuntimeError):
 class SearchResult:
     scored: list[ScoredSite]
     report: SearchReport
+    border_pieces: list[Piece] | None = None  # None: joining across powiats is off
 
 
 def _prefilter_limits(grid: GridIndex, prefilter: Prefilter) -> tuple[tuple[GeomIndex, float], ...]:
@@ -198,6 +200,7 @@ def run_search(
     profiles: ProfilesConfig | None = None,
     abort_sampling: Callable[[], None] | None = None,
     areas_before: BaseGeometry | None = None,
+    powiat: str | None = None,
 ) -> SearchResult:
     """Search `area` (EPSG:2180) and return every scored site with the funnel counts.
 
@@ -206,6 +209,8 @@ def run_search(
 
     `areas_before` is the land of the neighbouring areas that take a parcel lying exactly on the shared border
     (`owned_by`); without it this area keeps such a parcel.
+
+    With `powiat` (the code of `area`) the result also lists its clusters that reach the border.
 
     `sample_zoning` and `sample_soil` are asked only about the sites the hard filters keep: an excluded site's
     zoning or soil changes nothing, and KIMPZP and KIUG each cost a request per sampled point. The soil share
@@ -236,7 +241,7 @@ def run_search(
     fetched = fetch_parcels(tiles) if tiles else None
     report.seconds["parcels"] = time.monotonic() - started
     if fetched is None or fetched.empty:
-        return SearchResult([], report)
+        return SearchResult([], report, None if powiat is None else [])
     _checkpoint(should_stop, "cluster and score")
     report.parcels_fetched = len(fetched)
 
@@ -343,7 +348,8 @@ def run_search(
             if not s.score.excluded
         )
     )
-    return SearchResult(scored + scored_small, report)
+    pieces = None if powiat is None else border_pieces(sites, area, powiat)
+    return SearchResult(scored + scored_small, report, pieces)
 
 
 def _sample_concurrently[Z, S](

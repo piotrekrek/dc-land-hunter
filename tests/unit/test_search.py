@@ -467,3 +467,18 @@ def test_a_site_red_in_every_profile_is_not_sampled_but_one_with_only_a_zoning_g
     (site,) = result.scored
     assert asked["zoning"] == [site.site.site_id] == asked["soil"]
     assert result.report.sampling_skipped == 0
+
+
+def test_the_border_clusters_are_listed_only_when_asked() -> None:
+    area = box(X0, Y0, X0 + 20_000, Y0 + 20_000)
+
+    def fetch(tiles: list[BBox]) -> gpd.GeoDataFrame:
+        return parcels()
+
+    assert run_search(area, SiteLayers(grid=grid()), CFG, fetch).border_pieces is None
+    pieces = run_search(area, SiteLayers(grid=grid()), CFG, fetch, powiat="0201").border_pieces
+    assert pieces is not None and all(p.geom.distance(area.boundary) <= 5 for p in pieces)
+    # Both are at the southern border; the small one is no site of its own, but a neighbour may need it.
+    assert sorted(p.parcel_ids for p in pieces) == [("near-a", "near-b"), ("small",)]
+    nothing = run_search(area, SiteLayers(grid=grid()), CFG, lambda tiles: parcels().iloc[:0], powiat="0201")
+    assert nothing.border_pieces == []

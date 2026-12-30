@@ -17,6 +17,16 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Codex report on ranking and verdicts (30.12.2026)
+
+- **Verdicts and missing data:** a verdict knows its lowest and highest score and every cap. The careful rule
+  (`profiles.yaml: unknown_inputs: verify`) is built and **off**; the owner decides.
+- **QA reports** give the cause of every verdict, the gaps, and the outcome of the soil and plan checks. A failed check is told
+  apart from a powiat that publishes no soil classes (65% of the recent answers without a class).
+- **Sites across powiat borders** can be joined (`docs/SCORING.md`). **Off.** Migration 0034. Tried on
+  the stored parcels of 26 powiaty: 27,783 sites become 27,253, 517 of them joined, no parcel twice.
+- No rescore. Not deployed when this was written.
+
 ## Faster searches and no hidden schema downloads (30.12.2026)
 
 Found while measuring `granice` on real parcels. Same results, less work:

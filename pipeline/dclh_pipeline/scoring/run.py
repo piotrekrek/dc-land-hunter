@@ -25,8 +25,9 @@ from dclh_pipeline.config import (
     load_scoring,
 )
 from dclh_pipeline.model.features import SiteLayers, build_site_features
+from dclh_pipeline.model.joining import Piece
 from dclh_pipeline.model.sites import Site
-from dclh_pipeline.scoring import history
+from dclh_pipeline.scoring import history, joined_sites
 from dclh_pipeline.scoring.engine import score_site
 from dclh_pipeline.scoring.grid60 import Grid60Tier, grid60_tier
 from dclh_pipeline.scoring.level2 import carry_level2
@@ -52,6 +53,8 @@ class ScoredSite:
     kind: SiteKind = "standard"  # "small": a plot of up to 2 ha where the grid carries the 60 MW
     grid60: Fact[Grid60Tier] | None = None  # set on small sites only
     zone: AreaZone | None = None  # set on standard sites in an `area_zones` circle (lower minimum area)
+    # Set on a site joined across a powiat border (`model/joining.py`): its powiats, the largest share first.
+    powiats: tuple[str, ...] = ()
     # Search funnel (PLAN.md): 2 once KIUG and KIMPZP were asked about the site, else 1 ("not checked yet").
     depth: int = 1
     deepened_at: datetime | None = (
@@ -92,14 +95,16 @@ _INSERT = text(
         site_id, powiat, zone_id, parcel_ids, area_ha, compactness, estimated_mw, score, upside_score,
         completeness, excluded, grid_badge, large_campus, split_suggested, flags, detail, scored_at, geom,
         profiles, verdict_built, verdict_container, kind, grid60, dist_node_km,
-        node_osm_id, node_km, node2_osm_id, node2_km, verdict_pse100, built_up_confirmed
+        node_osm_id, node_km, node2_osm_id, node2_km, verdict_pse100, built_up_confirmed,
+        joined_powiats, joined_into
     ) VALUES (
         :site_id, :powiat, :zone_id, :parcel_ids, :area_ha, :compactness, :estimated_mw, :score,
         :upside_score, :completeness, :excluded, :grid_badge, :large_campus, :split_suggested, :flags,
         CAST(:detail AS jsonb),
         :scored_at, ST_SetSRID(ST_GeomFromWKB(:wkb), 2180),
         CAST(:profiles AS jsonb), :verdict_built, :verdict_container, :kind, :grid60, :dist_node_km,
-        :node_osm_id, :node_km, :node2_osm_id, :node2_km, :verdict_pse100, :built_up_confirmed
+        :node_osm_id, :node_km, :node2_osm_id, :node2_km, :verdict_pse100, :built_up_confirmed,
+        :joined_powiats, :joined_into
     )
     """
 )
@@ -136,7 +141,9 @@ def _row(
         detail["grid60"] = to_jsonable(item.grid60)
     return {
         "site_id": s.site_id,
-        "powiat": powiat,
+        "powiat": item.powiats[0] if item.powiats else powiat,
+        "joined_powiats": list(item.powiats) or None,
+        "joined_into": None,
         "zone_id": s.zone_id,
         "parcel_ids": list(s.parcel_ids),
         "area_ha": s.area_ha,
@@ -155,6 +162,17 @@ def _row(
     }
 
 
+def _without_taken(
+    session: Session, scored: Sequence[ScoredSite], powiat: str, pieces: Sequence[Piece]
+) -> Sequence[ScoredSite]:
+    """Leave out a joined site whose land across the border another search changed or took meanwhile."""
+    others = {t for s in scored for t in s.powiats} - {powiat}
+    if not others:
+        return scored
+    here = {pid for p in pieces for pid in p.parcel_ids} | joined_sites.still_free(session, powiat, others)
+    return [s for s in scored if not s.powiats or here.issuperset(s.site.parcel_ids)]
+
+
 def write_sites(
     session: Session,
     scored: Sequence[ScoredSite],
@@ -162,20 +180,28 @@ def write_sites(
     scored_at: datetime,
     powiat: str,
     profiles: ProfilesConfig | None = None,
+    pieces: Sequence[Piece] | None = None,
 ) -> int:
     """Replace the sites of one powiat with this run's results; other powiats are kept.
+
+    A site joined across a border (`ScoredSite.powiats`) belongs to all its powiats: a search of any of them
+    replaces it. Its parts stay stored, excluded, on both sides (`joined_sites.py`). `pieces`: this powiat's
+    clusters along its border, kept for the neighbours' searches (None: joining is off).
 
     Runs inside the caller's transaction. What changed against the old rows goes to `site_history` first
     (`history.record`), in the same transaction.
     """
     rows: list[dict[str, Any]] = []
+    neighbours = joined_sites.partners(session, powiat)
+    scored = _without_taken(session, scored, powiat, pieces or ())
     if scored:
         # A re-search keeps the soil and KIMPZP answers of a site whose parcel set is unchanged.
         scored = carry_level2(session, list(scored), powiat, load_scoring())
         profiles = profiles or load_profiles()
         stations = station_link.for_geometries(session, [wkb.dumps(item.site.geom) for item in scored])
         scoring = load_scoring()
-        reports = built_up.confirmed_reports(session, powiat)
+        # A joined site reaches into other powiats, so then the reports of all of them count.
+        reports = built_up.confirmed_reports(session, None if any(s.powiats for s in scored) else powiat)
         rows = [
             _row(
                 item,
@@ -188,8 +214,19 @@ def write_sites(
             )
             for item, st in zip(scored, stations, strict=True)
         ]
+    joined = [r for r in rows if r["joined_powiats"]]
+    rows = joined + [joined_sites.hide_part(r, joined) for r in rows if not r["joined_powiats"]]
     history.record(session, rows, powiat=powiat, scored_at=scored_at)
-    session.execute(text("DELETE FROM sites WHERE powiat = :powiat"), {"powiat": powiat})
+    session.execute(
+        text(
+            "DELETE FROM sites WHERE joined_powiats @> ARRAY[:powiat] "
+            "OR (powiat = :powiat AND joined_powiats IS NULL)"
+        ),
+        {"powiat": powiat},
+    )
     if rows:
         session.execute(_INSERT, rows)
+    joined_sites.store_pieces(session, powiat, pieces or ())
+    neighbours |= {t for r in joined for t in r["joined_powiats"]} - {powiat}
+    joined_sites.sync_parts(session, neighbours, joined, scored_at)
     return len(scored)

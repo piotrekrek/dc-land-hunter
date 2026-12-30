@@ -204,6 +204,8 @@ class SearchParams(_Model):
     # Search funnel (PLAN.md): "inline" asks KIUG and KIMPZP for every kept site during the search; "deferred"
     # skips them (level 1, about 40% of the time) and leaves them to the `deepen` job (level 2).
     sampling: Literal["inline", "deferred"] = "inline"
+    # Join land on both sides of a powiat border into one site (`joining.py`; owner's decision 30.12.2026).
+    join_across_powiats: bool = False
 
 
 class Funnel(_Model):

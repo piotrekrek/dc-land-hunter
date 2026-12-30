@@ -44,6 +44,7 @@ def test_summary_has_steps_and_cache() -> None:
         "clusters": 50,
         "clusters_below_min_area": 20,
         "small_candidates": 9,
+        "joined_sites": 0,
         "small_kept": 4,
         "tiles": 40,
         "seconds": 3700.3,
