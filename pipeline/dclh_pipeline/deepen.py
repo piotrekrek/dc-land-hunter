@@ -5,9 +5,11 @@ The `deepen` job takes `{"site_ids": [...]}` (sites asked for on demand), `{"pow
 first), plus an optional `not_after` (ISO time, the end of the night window) and `limit`. It runs the samplers
 of a search (same code, same per-host throttle, both hosts at once) in chunks of sites, and after each chunk
 patches the stored features of those sites, rescores and reprofiles them in place (UPDATE in `site_id` order,
-one small transaction a chunk) and writes `site_history` for changed verdicts. A site is stamped
-`detail.depth = 2` and `detail.deepened_at`. The powiat is not searched again, so no area layers are loaded:
-only the two facts change, the rest of a site's features stay as stored.
+one small transaction a chunk) and writes `site_history` for changed verdicts.
+Per service `detail.level2` keeps the last outcome, when it was asked and when it last answered. A site that
+got an answer has `detail.depth = 2`; `detail.deepened_at` moves only when no request about it failed. A
+service that failed is asked again after a few days, on its own. The powiat is not searched again, so no
+area layers are loaded: only the two facts change, the rest of a site's features stay as stored.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import json
 import logging
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -38,7 +41,20 @@ from dclh_pipeline.profiles import features_from_detail
 from dclh_pipeline.response_cache import ResponseCache
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.engine import score_site
-from dclh_pipeline.scoring.level2 import DEPTH, kimpzp_zoning, with_level2
+from dclh_pipeline.scoring.level2 import (
+    DEPTH,
+    KIMPZP,
+    KIUG,
+    LAYERS,
+    RETRY,
+    RETRY_AFTER,
+    STALE_SQL,
+    Outcome,
+    due_layers,
+    kimpzp_zoning,
+    updated_record,
+    with_level2,
+)
 from dclh_pipeline.scoring.rating import (
     SET_SCORE,
     SET_VERDICTS,
@@ -70,9 +86,10 @@ class Level2Sample:
     kiug_answers: dict[str, int] = field(default_factory=dict)
     kimpzp_answers: dict[str, int] = field(default_factory=dict)
     seconds: dict[str, float] = field(default_factory=dict)
+    outcomes: dict[str, dict[str, Outcome]] = field(default_factory=dict)  # per service, per site asked about
 
 
-Sampler = Callable[[list[Site]], Level2Sample]
+Sampler = Callable[[list[Site], list[Site]], Level2Sample]  # the sites to ask KIUG about, and KIMPZP
 
 
 @dataclass
@@ -85,6 +102,7 @@ class DeepenReport:
     chunks_failed: int = 0
     kiug_answers: dict[str, int] = field(default_factory=dict)
     kimpzp_answers: dict[str, int] = field(default_factory=dict)
+    outcomes: dict[str, dict[str, int]] = field(default_factory=dict)  # per service: sites by outcome
     step_seconds: dict[str, float] = field(default_factory=dict)
 
     def summary(self) -> dict[str, Any]:
@@ -98,6 +116,7 @@ class DeepenReport:
             "chunks_failed": self.chunks_failed,
             "kiug_answers": self.kiug_answers,
             "kimpzp_answers": self.kimpzp_answers,
+            "outcomes": self.outcomes,
             "step_seconds": {k: round(v, 1) for k, v in self.step_seconds.items()},
         }
 
@@ -110,15 +129,12 @@ def _add(into: dict[str, Any], more: dict[str, Any]) -> None:
 # --- which sites -------------------------------------------
 
 _QUALIFYING = text(
-    """
+    f"""
     SELECT s.site_id FROM sites s
     WHERE NOT s.excluded
       AND (s.kind = 'standard' OR s.grid60 = 'strong')   -- the small plots a search samples
       AND (CAST(:powiat AS text) IS NULL OR s.powiat = :powiat)
-      AND NOT COALESCE(
-            CAST(COALESCE(s.detail ->> 'deepened_at',
-                 s.detail -> 'features' -> 'soil_class_iii_pct' ->> 'as_of') AS timestamptz) >= :fresh,
-            false)
+      AND {STALE_SQL}
       AND (
         (s.score >= :min_score
          AND (s.verdict_built IS DISTINCT FROM 'red' OR s.verdict_container IS DISTINCT FROM 'red'
@@ -132,40 +148,39 @@ _QUALIFYING = text(
 )
 
 
+def _limits(now: datetime | None) -> tuple[datetime, datetime]:
+    """(fresh, retry): answers older than the first, and failures older than the second, are asked again."""
+    now = now or datetime.now(UTC)
+    return now - timedelta(days=load_scoring().funnel.max_age_days), now - RETRY_AFTER
+
+
 def qualifying_site_ids(
     session: Session, *, powiat: str | None = None, limit: int = 100_000, now: datetime | None = None
 ) -> list[str]:
     """Sites of the funnel's level 2, most valuable (highest score) first.
 
     Not excluded, not red in every profile, `score >= funnel.min_score`; watched and pipeline sites whatever
-    their score. A site deepened (or sampled by a search) within `funnel.max_age_days` is skipped. A site that
-    has no level-2 facts yet is the common case: it has no `deepened_at` and no KIUG fact, so it never counts
-    as fresh.
+    their score. A site deepened (or sampled by a search) within `funnel.max_age_days` is skipped, unless a
+    service failed on it (`due_layers`). A site that has no level-2 facts yet is the common case: it has no
+    `deepened_at` and no KIUG fact, so it never counts as fresh.
     """
     funnel = load_scoring().funnel
-    fresh = (now or datetime.now(UTC)) - timedelta(days=funnel.max_age_days)
+    fresh, retry = _limits(now)
     return list(
         session.scalars(
             _QUALIFYING,
-            {"powiat": powiat, "fresh": fresh, "min_score": funnel.min_score, "limit": limit},
+            {"powiat": powiat, "fresh": fresh, "retry": retry, "min_score": funnel.min_score, "limit": limit},
         )
     )
 
 
 def fresh_site_ids(session: Session, site_ids: Sequence[str], *, now: datetime | None = None) -> set[str]:
-    """Of `site_ids`, those deepened within `funnel.max_age_days`: an on-demand request adds nothing."""
-    fresh = (now or datetime.now(UTC)) - timedelta(days=load_scoring().funnel.max_age_days)
+    """Of `site_ids`, those with nothing due (`due_layers`): an on-demand request adds nothing."""
+    fresh, retry = _limits(now)
     return set(
         session.scalars(
-            text(
-                """
-                SELECT site_id FROM sites WHERE site_id = ANY(:ids)
-                  AND CAST(COALESCE(detail ->> 'deepened_at',
-                                    detail -> 'features' -> 'soil_class_iii_pct' ->> 'as_of')
-                           AS timestamptz) >= :fresh
-                """
-            ),
-            {"ids": list(site_ids), "fresh": fresh},
+            text(f"SELECT site_id FROM sites s WHERE site_id = ANY(:ids) AND NOT {STALE_SQL}"),
+            {"ids": list(site_ids), "fresh": fresh, "retry": retry},
         )
     )
 
@@ -194,17 +209,22 @@ def network_sampler(settings: Settings, not_after: datetime | None) -> Iterator[
         retries=2,
         cache=cache,
     ) as client:
-        sample_zoning = zoning_sampler(client, config, store, stop)
-        sample_soil = soil_sampler(client, config, store, cfg, stop)
 
-        def sample(sites: list[Site]) -> Level2Sample:
+        def sample(soil_sites: list[Site], plan_sites: list[Site]) -> Level2Sample:
             seconds: dict[str, float] = {}
+            outcomes: dict[str, dict[str, Outcome]] = {KIUG: {}, KIMPZP: {}}
+            sample_zoning = zoning_sampler(client, config, store, stop, outcomes[KIMPZP])
+            sample_soil = soil_sampler(client, config, store, cfg, stop, outcomes[KIUG])
             failed.clear()
             zoning, soil = _sample_concurrently(
-                lambda: sample_zoning(sites), lambda: sample_soil(sites), seconds, failed.set
+                (lambda: sample_zoning(plan_sites)) if plan_sites else None,
+                (lambda: sample_soil(soil_sites)) if soil_sites else None,
+                seconds,
+                failed.set,
             )
-            assert zoning is not None and soil is not None
-            return Level2Sample(soil[0], zoning[0], soil[1], zoning[1], seconds)
+            facts, kiug_answers = soil if soil is not None else ({}, {})
+            layer, kimpzp_answers = zoning if zoning is not None else (None, {})
+            return Level2Sample(facts, layer, kiug_answers, kimpzp_answers, seconds, outcomes)
 
         yield sample
 
@@ -221,7 +241,9 @@ def _check_health(sample: Level2Sample) -> None:
 
 _LOAD_SITES = text(
     """
-    SELECT site_id, zone_id, parcel_ids, ST_AsBinary(geom) AS geom, area_ha, compactness, estimated_mw
+    SELECT site_id, zone_id, parcel_ids, ST_AsBinary(geom) AS geom, area_ha, compactness, estimated_mw,
+           detail -> 'level2' AS record, detail ->> 'depth' AS depth, detail ->> 'deepened_at' AS deepened_at,
+           detail -> 'features' -> 'soil_class_iii_pct' AS soil
     FROM sites WHERE site_id = ANY(:ids) ORDER BY site_id
     """
 )
@@ -229,27 +251,32 @@ _LOCK_SITES = text(
     """
     SELECT site_id, powiat, kind, area_ha, estimated_mw, ST_AsBinary(geom) AS geom,
            detail -> 'features' AS features, detail -> 'score' AS stored_score, score, verdict_built,
-           verdict_container, verdict_pse100, parcel_ids[1] AS parcel_id, node_km, node2_km
+           verdict_container, verdict_pse100, parcel_ids[1] AS parcel_id, node_km, node2_km,
+           detail -> 'level2' AS record, COALESCE(CAST(detail ->> 'depth' AS int), 1) AS depth,
+           detail ->> 'deepened_at' AS deepened_at
     FROM sites WHERE site_id = ANY(:ids) ORDER BY site_id FOR UPDATE SKIP LOCKED
     """
 )
 _UPDATE = text(
     f"""
     UPDATE sites SET {SET_SCORE}, {SET_VERDICTS},
-        detail = jsonb_set(jsonb_set(jsonb_set(jsonb_set(detail,
+        detail = jsonb_set(jsonb_set(detail,
                     '{{score}}', CAST(:score_json AS jsonb)),
-                    '{{features}}', CAST(:features_json AS jsonb)),
-                    '{{depth}}', CAST(:depth AS jsonb)),
-                    '{{deepened_at}}', to_jsonb(CAST(:deepened_at AS text)))
+                    '{{features}}', CAST(:features_json AS jsonb)) || CAST(:stamp AS jsonb)
     WHERE site_id = :site_id
     """
 )
 
 
-def read_sites(session: Session, site_ids: Sequence[str]) -> list[Site]:
-    """The stored sites as `Site` objects, which is all the samplers need (id and geometry)."""
-    return [
-        Site(
+def read_sites(session: Session, site_ids: Sequence[str]) -> dict[str, list[Site]]:
+    """The sites to ask each service about, as `Site` objects (the samplers need the id and geometry).
+
+    Only the services that are due; a site named by hand with nothing due is asked about at both.
+    """
+    fresh, retry = _limits(None)
+    out: dict[str, list[Site]] = {layer: [] for layer in LAYERS}
+    for r in session.execute(_LOAD_SITES, {"ids": list(site_ids)}):
+        site = Site(
             r.site_id,
             r.zone_id,
             tuple(r.parcel_ids),
@@ -259,8 +286,23 @@ def read_sites(session: Session, site_ids: Sequence[str]) -> list[Site]:
             r.estimated_mw,
             False,
         )
-        for r in session.execute(_LOAD_SITES, {"ids": list(site_ids)})
-    ]
+        stored = {"depth": r.depth, "deepened_at": r.deepened_at, "features": {"soil_class_iii_pct": r.soil}}
+        if r.record is not None:
+            stored["level2"] = r.record
+        for layer in due_layers(stored, fresh, retry) or LAYERS:
+            out[layer].append(site)
+    return out
+
+
+def _stamp(row: Any, sample: Level2Sample, now: datetime) -> dict[str, Any]:
+    """`depth`, `deepened_at` and `level2` of a site after `sample`; an error alone moves `level2` only."""
+    asked = {layer: sites[row.site_id] for layer, sites in sample.outcomes.items() if row.site_id in sites}
+    stamp: dict[str, Any] = {"level2": updated_record(row.record, asked, now)}
+    if any(o is not Outcome.ERROR for o in asked.values()):
+        stamp["depth"] = DEPTH
+    if asked and not any(one["outcome"] in RETRY for one in stamp["level2"].values()):
+        stamp["deepened_at"] = now.isoformat()
+    return stamp
 
 
 def apply_sample(
@@ -306,8 +348,7 @@ def apply_sample(
                 "site_id": r.site_id,
                 **new,
                 "features_json": json.dumps(to_jsonable(features), ensure_ascii=False),
-                "depth": str(DEPTH),
-                "deepened_at": now.isoformat(),
+                "stamp": json.dumps(_stamp(r, sample, now)),
             }
         )
         history_rows.append(
@@ -372,9 +413,9 @@ def _run_chunks(
             return
         try:
             with session_scope() as session:
-                sites = read_sites(session, chunk)
+                due = read_sites(session, chunk)
             began = time.monotonic()
-            sample = sampler(sites)
+            sample = sampler(due[KIUG], due[KIMPZP])
             _check_health(sample)
             report.step_seconds["sampling"] = (
                 report.step_seconds.get("sampling", 0.0) + time.monotonic() - began
@@ -401,3 +442,5 @@ def _run_chunks(
         report.skipped_locked += locked
         _add(report.kiug_answers, sample.kiug_answers)
         _add(report.kimpzp_answers, sample.kimpzp_answers)
+        for layer, sites in sample.outcomes.items():
+            _add(report.outcomes.setdefault(layer, {}), Counter(o.value for o in sites.values()))

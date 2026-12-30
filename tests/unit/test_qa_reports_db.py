@@ -337,3 +337,22 @@ def test_a_site_sampled_before_the_depth_was_stored_counts_as_level_2(world: Pat
     generate.generate_reports()
     row = next(r for r in _report(world, "powiaty")["data"]["rows"] if r["teryt"] == "1421")
     assert '"2": 1' in json.dumps(row) and '"1": 1' in json.dumps(row)
+
+
+def test_level_2_outcomes_are_disjoint_and_add_up(world: Path) -> None:
+    record = {
+        "kiug": {"outcome": "error", "asked_at": NOW.isoformat(), "ok_at": None},
+        "kimpzp": {"outcome": "ok", "asked_at": NOW.isoformat(), "ok_at": NOW.isoformat()},
+    }
+    with session_scope() as session:
+        site = session.execute(text("SELECT site_id FROM sites WHERE NOT excluded LIMIT 1")).scalar_one()
+        session.execute(
+            text("UPDATE sites SET detail = detail || CAST(:r AS jsonb) WHERE site_id = :s"),
+            {"r": json.dumps({"level2": record, "depth": 2}), "s": site},
+        )
+    generate.generate_reports()
+    level2 = _report(world, "scoring")["data"]["level2"]
+    assert all(v["sums_to_population"] for v in level2.values())
+    assert level2["kiug"]["outcomes"]["error"]["n"] == level2["kiug"]["outcomes"]["never_asked"]["n"] == 1
+    assert level2["kiug"]["last_answer_days_ago"] is None
+    assert level2["kimpzp"]["last_answer_days_ago"]["sites"] == 1
