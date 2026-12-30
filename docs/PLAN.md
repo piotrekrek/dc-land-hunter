@@ -61,6 +61,7 @@ Tasks:
 - [x] CI: ruff, mypy, pytest, eslint, tsc, vitest, image builds, compose smoke test with Playwright.
 - [x] **Run `dclh discover` from a machine in Poland** and record ✓/⚠/✗ per source in `docs/SOURCES.md` (19.10.2026: 20 ✓, 1 ⚠ `uke`; `enea` manual CSV only by owner decision).
 - [ ] Research golden-set coordinates (Hillwood Reguły, Tauron Jaworzno, Bełchatów/Domiechowice, CGE Konin, Data4 Jawczyce, Atman Duchnice, Switch Mory) and verify them on Geoportal.
+  30.12.2026: parcels of 12 announced or running projects, checked in ULDK, are in `tests/golden/reference_projects.yaml` (Bełchatów and Jaworzno still have none).
 
 Acceptance: `docker compose up` starts everything; CI green; every MVP source has a verified status.
 
