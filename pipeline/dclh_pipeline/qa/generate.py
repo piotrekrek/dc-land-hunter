@@ -36,6 +36,8 @@ from dclh_pipeline.qa.scan import by_powiat, stream_sites
 from dclh_pipeline.qa.scoring import ScoringCounter, recount_lines, scoring_changes, scoring_data
 from dclh_pipeline.qa.sources import sources_data
 from dclh_pipeline.qa.top100 import top100_data
+from dclh_pipeline.qa.verdicts import VerdictCounter
+from dclh_pipeline.scoring.rating import RatingRules
 from dclh_pipeline.settings import get_settings
 from dclh_pipeline.snapshots import SnapshotStore
 
@@ -112,10 +114,13 @@ def generate_reports() -> dict[str, Any]:
     with qa_session(timeout_s=STATEMENT_S) as session:
         ident, seen = snapshot_id(session, store)
         previous = {name: compared_with(folder, name, ident) for name in REPORTS}
+        rating = RatingRules.load()
         scores, gpz_sites, powiats = ScoringCounter(), GpzCounter(), by_powiat()
+        why = VerdictCounter(rating)
         for row in stream_sites(session):
             scores.add(row)
             gpz_sites.add(row)
+            why.add(row)
             powiats[row.powiat or ""].add(row)
         scanned = time.monotonic() - started
         stations = load_stations(session)
@@ -123,7 +128,8 @@ def generate_reports() -> dict[str, Any]:
         data["sources"] = sources_data(session, store, config, now, _published(capacity))
         data["powiaty"] = powiaty_data(session, powiats, previous["powiaty"])
         data["scoring"] = scoring_data(scores, recount_lines(session), now)
-        data["top100"] = top100_data(session, key, now, previous["top100"])
+        data["scoring"]["verdict_causes"] = why.report()
+        data["top100"] = top100_data(session, key, now, previous["top100"], rating)
         data["gpz"] = gpz_data(capacity, stations, gpz_sites)
         data["gpz"]["compared_with_nearest_station_only"] = _read(folder / "offline", "gpz_variants")
     totals = data["scoring"]["totals"]
@@ -181,6 +187,8 @@ LIMITATIONS: dict[str, list[str]] = {
     "scoring": [
         "110 kV routes are counted on a map (OpenStreetMap). Only the operator can confirm independence.",
         "Scores rest on distances and published lists, never on a confirmed connection capacity.",
+        "What caps a listed verdict is worked out with today's rules from the stored features; `different` "
+        "in listed_verdicts_reproduced counts the ones stored under other rules.",
     ],
     "top100": [
         "Distances and areas are rounded and sites are pseudonyms: this report does not lead to a plot.",

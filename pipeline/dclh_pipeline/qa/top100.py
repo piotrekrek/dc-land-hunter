@@ -15,15 +15,18 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from dclh_pipeline.qa.common import pseudonym, share
+from dclh_pipeline.qa.verdicts import PROFILES, explain, rate_again
+from dclh_pipeline.scoring.level2 import depth_of
+from dclh_pipeline.scoring.rating import RatingRules
 
-PROFILES = ("built", "container", "pse100")
 LIMIT = 100
 SAME_LAND_M = 50.0  # two sites this close are probably one piece of land offered twice
 VERDICTS = ("green", "yellow")
 SORT_RULE = "kind = standard, not excluded, verdict green or yellow; score descending, then site id"
 
 _TOP = """
-    SELECT site_id, powiat, score, scored_at, area_ha, estimated_mw, node_km, detail,
+    SELECT site_id, powiat, score, scored_at, area_ha, estimated_mw, node_km, node2_km, detail,
+           kind, ST_AsBinary(ST_Centroid(geom)) AS centroid,
            verdict_{p} AS verdict, profiles->'{p}' AS profile
     FROM sites
     WHERE kind = 'standard' AND NOT excluded AND verdict_{p} IN ('green', 'yellow')
@@ -48,7 +51,16 @@ def _rounded(value: Any, digits: int = 1) -> float | None:
     return None if value is None else round(float(value), digits)
 
 
-def _position(row: Any, place: int, key: bytes, before: dict[str, int], now: datetime) -> dict[str, Any]:
+def _position(
+    row: Any,
+    place: int,
+    key: bytes,
+    before: dict[str, int],
+    now: datetime,
+    *,
+    profile_name: str,
+    rating: RatingRules,
+) -> dict[str, Any]:
     detail, profile = row.detail, row.profile or {}
     features, score = detail["features"], detail["score"]
     gpz = (features.get("published_gpz") or {}).get("value")
@@ -56,6 +68,17 @@ def _position(row: Any, place: int, key: bytes, before: dict[str, int], now: dat
     zoning = features.get("zoning") or {}
     name = pseudonym(key, row.site_id)
     items = [i for i in score["items"] if i["max_points"] > 0]
+    fresh = rate_again(
+        rating,
+        features=features,
+        exclusions=score["exclusions"],
+        kind=row.kind,
+        centroid=row.centroid,
+        node_km=row.node_km,
+        node2_km=row.node2_km,
+    )[profile_name]
+    limits, stations = rating.profiles.thresholds, rating.scoring.pse100
+    verify = rating.profiles.unknown_inputs == "verify"
     return {
         "position": place,
         "previous_position": before.get(name),
@@ -63,6 +86,7 @@ def _position(row: Any, place: int, key: bytes, before: dict[str, int], now: dat
         "voivodeship": (row.powiat or "")[:2] or None,
         "score": row.score,
         "verdict": row.verdict,
+        "profile": explain(profile, fresh, limits.green, limits.yellow, verify=verify),
         "area_ha": _rounded(row.area_ha),
         "land_mw_estimate": _rounded(row.estimated_mw, 0),
         "points": {c["category"]: round(c["points"], 1) for c in score["categories"]},
@@ -82,8 +106,12 @@ def _position(row: Any, place: int, key: bytes, before: dict[str, int], now: dat
             "nearer_station_without_data": (gpz["nearer"] is not None) if gpz else None,
         },
         "dist_pse_node_km": _rounded(row.node_km),
+        "dist_second_pse_node_km": _rounded(row.node2_km),
+        "two_pse_nodes_in_range": None
+        if row.node_km is None
+        else row.node2_km is not None and max(row.node_km, row.node2_km) <= stations.max_km,
         "planning": {"value": zoning.get("value"), "source_id": zoning.get("source_id")},
-        "depth": detail.get("depth", 1),
+        "depth": depth_of(detail)[0],
         "risk_flags": sorted(
             {e["key"] for e in score["exclusions"]} | {r["key"] for r in profile.get("red_flags", [])}
         ),
@@ -117,6 +145,8 @@ def _summary(
         "listed": len(rows),
         "shortfall": LIMIT - len(rows),  # never padded with sites of another verdict
         "verdicts": dict(Counter(r["verdict"] for r in rows)),
+        "verdicts_reproduced": sum(r["profile"]["reproduced"] for r in rows),
+        "main_causes": dict(Counter(r["profile"]["main_cause"] for r in rows).most_common()),
         "new": None if was is None else [n for n in names if n not in was],
         "dropped": None if was is None else [n for n in was if n not in set(names)],
         "verdict_changes": None
@@ -136,7 +166,7 @@ def _summary(
 
 
 def top100_data(
-    session: Session, key: bytes, now: datetime, previous: dict[str, Any] | None
+    session: Session, key: bytes, now: datetime, previous: dict[str, Any] | None, rating: RatingRules
 ) -> dict[str, Any]:
     out: dict[str, Any] = {"sort_and_filter": SORT_RULE, "same_land_rule_m": SAME_LAND_M, "profiles": {}}
     for profile in PROFILES:
@@ -145,7 +175,10 @@ def top100_data(
         pairs = session.execute(_SAME_LAND, {"ids": ids, "m": SAME_LAND_M}).all()
         old = previous["data"]["profiles"][profile]["positions"] if previous else None
         before = {r["site"]: r["position"] for r in old or []}
-        rows = [_position(r, i, key, before, now) for i, r in enumerate(found, start=1)]
+        rows = [
+            _position(r, i, key, before, now, profile_name=profile, rating=rating)
+            for i, r in enumerate(found, start=1)
+        ]
         twins = [[pseudonym(key, a), pseudonym(key, b)] for a, b in pairs]
         out["profiles"][profile] = {"summary": _summary(rows, old, twins), "positions": rows}
     return out

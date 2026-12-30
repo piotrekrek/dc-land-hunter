@@ -15,6 +15,8 @@ from typing import Any, NamedTuple
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from dclh_pipeline.scoring.level2 import DEPTH, LEGACY_SOIL
+
 # What `powiaty` calls a layer -> the fact that shows it was there for a site.
 LAYERS: dict[str, str] = {
     "grid_lines": "dist_line110_km",
@@ -38,10 +40,12 @@ LAYERS: dict[str, str] = {
 }
 
 _SCAN = text(
-    """
+    f"""
     SELECT s.site_id, s.powiat, s.kind, s.excluded, s.score, s.scored_at, s.completeness,
            s.verdict_built, s.verdict_container, s.verdict_pse100,
-           COALESCE((d->>'depth')::int, 1) AS depth,
+           -- as `level2.depth_of`: a KIUG soil fact from before `depth` was stored is level 2 as well
+           COALESCE((d->>'depth')::int, CASE WHEN {LEGACY_SOIL.replace("detail", "d", 1)}
+                                             THEN {DEPTH} ELSE 1 END) AS depth,
            d->'score'->'categories' AS categories,
            d->'score'->'exclusions' AS exclusions,
            jsonb_path_query_first(d, '$.score.items[*] ? (@.key == "grid_n1")') AS n1,
@@ -50,10 +54,16 @@ _SCAN = text(
            f->'published_gpz_headroom_mw' AS mw,
            f->'published_gpz' AS gpz,
            ARRAY(SELECT k FROM unnest(CAST(:facts AS text[])) k
-                 WHERE jsonb_typeof(f->k) = 'object' AND f->k->>'confidence' <> 'missing') AS known
+                 WHERE jsonb_typeof(f->k) = 'object' AND f->k->>'confidence' <> 'missing') AS known,
+           s.profiles, s.node_km, s.node2_km,
+           CASE WHEN listed THEN f END AS listed_features,
+           CASE WHEN listed THEN ST_AsBinary(ST_Centroid(s.geom)) END AS centroid
     FROM sites s,
-         LATERAL (SELECT s.detail || '{}'::jsonb AS d OFFSET 0) unpacked,
-         LATERAL (SELECT d->'features' AS f OFFSET 0) facts
+         LATERAL (SELECT s.detail || '{{}}'::jsonb AS d OFFSET 0) unpacked,
+         LATERAL (SELECT d->'features' AS f OFFSET 0) facts,
+         LATERAL (SELECT s.kind = 'standard' AND NOT s.excluded AND (
+                      s.verdict_built IN ('green', 'yellow') OR s.verdict_container IN ('green', 'yellow')
+                      OR s.verdict_pse100 IN ('green', 'yellow')) AS listed) chosen
     """
 )
 
@@ -78,6 +88,11 @@ class SiteRow(NamedTuple):
     mw: dict[str, Any] | None
     gpz: dict[str, Any] | None
     known: list[str]
+    profiles: dict[str, Any] | None
+    node_km: float | None
+    node2_km: float | None
+    listed_features: dict[str, Any] | None  # only for a site green or yellow in some profile
+    centroid: bytes | None
 
 
 def stream_sites(session: Session) -> Iterator[SiteRow]:
