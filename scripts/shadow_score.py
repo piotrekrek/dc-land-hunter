@@ -143,7 +143,10 @@ def assess(row, rules, name, today, layers, review):
         fact = getattr(f, key)
         if not fact or fact.value == "unknown" or fact.confidence == "missing":
             (unknown if key == "on_heritage_register" else gaps).append(key)
-    if review.get("conflict") is True or (level == 5 and head and head.value <= 0 and name != "pse100"):
+    recent_mw = f.published_gpz_headroom_mw  # None when the publication is stale
+    if review.get("conflict") is True or (
+        level == 5 and recent_mw and recent_mw.value <= 0 and name != "pse100"
+    ):
         gaps.append("conflict")
     blockers = [b.key for b in verdict.blockers]
     excluded = [e.key for e in sc.exclusions if e.mode == "exclude"]

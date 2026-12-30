@@ -251,8 +251,11 @@ says "dla odbiorców, nie dla źródeł" and "szacunek", and adds the MV/LV cave
   into `data/manual/` (estimated confidence).
   **Loader done 25.10.2026** (stan na 30.09.2026): `dclh import-manual pse_avail <pdf>` reads section 5, first table (14
   stations dedicated to new customers; the second table, stations for reliability and generation, is skipped) and places
-  them from `data/manual/pse_planned_station_coords.csv`. 8 of the 14 have a row: the 6 left out are NOR, WIG, WYP,
-  EPK (east of the Vistula) and REM, SWR ("w rejonie Warszawy", no place named).
+  them from `data/manual/pse_planned_station_coords.csv`. 8 of the 14 have a row at 7 distinct points. The six missing symbols
+  are NOR, WIG, WYP, EPK, REM and SWR. Do not treat all missing symbols as outside the search area.
+  [PSE locates WYP](https://inwestycje.pse.pl/stacjawypedy/) in Michałowice and Raszyn west of the Vistula.
+  Check the project footprint before adding a point. Do not infer parcel-level capacity from the plan.
+  Use `python -m scripts.audit_planned_stations --help` to check a local edition against both symbol lists.
 - **`enea` – manual CSV only (owner decision 19.10.2026).** "Mapa Dostępnych Mocy Przyłączeniowych" is a public Power BI
   report (`app.powerbi.com/view?r=…`), with no file or stable API. Its own disclaimer says the values are for **MV/LV end
   users and do not apply to connection group II** (110 kV), the group for a 60 MW site. So Enea stays a weak signal,
