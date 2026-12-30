@@ -741,7 +741,9 @@ def _penalty_items(f: SiteFeatures, cfg: ScoringConfig, *, housing_filter: bool 
 # --------------------------------------------------------------------------- hard filters
 
 
-def evaluate_hard_filters(f: SiteFeatures, cfg: ScoringConfig) -> tuple[list[Exclusion], list[bool]]:
+def evaluate_hard_filters(
+    f: SiteFeatures, cfg: ScoringConfig, *, usable_ha: float | None = None
+) -> tuple[list[Exclusion], list[bool]]:
     """Returns triggered filters and, per filter, whether its input data was available (for completeness)."""
     hf = cfg.hard_filters
     triggered: list[Exclusion] = []
@@ -755,7 +757,7 @@ def evaluate_hard_filters(f: SiteFeatures, cfg: ScoringConfig) -> tuple[list[Exc
 
     ha_min = cfg.target.ha_min
     area = f.area_ha
-    net = net_area_ha(f)
+    net = net_area_ha(f) if usable_ha is None else usable_ha
 
     def over(key: str, fact: Fact[float] | None, what: str, *, net_area: bool = False) -> None:
         """`net_area`: an overlap that leaves `ha_min` or more outside every such layer is built around, not
@@ -843,7 +845,7 @@ def _without_non_finite(f: SiteFeatures) -> SiteFeatures:
     return replace(f, **dict.fromkeys(bad)) if bad else f
 
 
-def score_site(features: SiteFeatures, cfg: ScoringConfig) -> SiteScore:
+def score_site(features: SiteFeatures, cfg: ScoringConfig, *, usable_ha: float | None = None) -> SiteScore:
     f = _without_non_finite(features)
     est_mw, project_mw, spare_ha = (
         project_capacity(f.area_ha.value, cfg.target) if f.area_ha else (None, None, None)
@@ -907,7 +909,7 @@ def score_site(features: SiteFeatures, cfg: ScoringConfig) -> SiteScore:
                 )
             )
 
-    exclusions, hf_known = evaluate_hard_filters(f, cfg)
+    exclusions, hf_known = evaluate_hard_filters(f, cfg, usable_ha=usable_ha)
     housing_filter = any(e.key == "residential_within_m" and e.mode == "penalty" for e in exclusions)
     penalties = _penalty_items(f, cfg, housing_filter=housing_filter)
     pen_total = sum(d.raw for d in penalties)  # negative or zero
