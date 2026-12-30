@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
+from shapely.affinity import translate
 from sqlalchemy import text
 
 from dclh_pipeline import gpz_backfill
@@ -98,3 +99,33 @@ def test_a_site_whose_mw_would_change_is_counted_and_left_alone(stored: GpzCapac
     st = backfill_gpz(dry_run=False)
     assert (st.written, st.mw_differs) == (0, st.sites)
     assert _named() == 0
+
+
+@pytest.mark.parametrize(
+    ("operator", "mw", "group", "undecided", "in_group"),
+    [
+        ("energa", 12.0, "Wschód", True, True),
+        ("energa", 12.0, "Zachód", True, False),
+        ("energa", 13.0, "Wschód", False, False),
+        ("tauron", 12.0, None, False, False),
+    ],
+)
+def test_a_second_station_with_the_same_mw_leaves_the_name_open(
+    stored: GpzCapacityLayer,
+    monkeypatch: pytest.MonkeyPatch,
+    operator: str,
+    mw: float,
+    group: str | None,
+    undecided: bool,
+    in_group: bool,
+) -> None:
+    first = stored.items[0]
+    second = GpzCapacityItem(
+        translate(first.geom, 3000), operator, "Górka", mw, AS_OF, Confidence.ESTIMATED, group=group
+    )
+    layer = GpzCapacityLayer.build([first, second])
+    monkeypatch.setattr(gpz_backfill, "load_layers", lambda: (layers().grid, layer))
+    st = backfill_gpz(dry_run=False)
+    assert st.with_mw == st.agree + st.undecided + st.mw_differs == st.sites
+    assert (st.undecided, st.undecided_group) == (undecided * st.sites, in_group * st.sites)
+    assert st.written == _named() == st.agree
