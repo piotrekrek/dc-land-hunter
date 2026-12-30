@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 KIMPZP = "kimpzp"
 DEPTH = 2  # `detail.depth` of a site that KIUG and KIMPZP have been asked about
 # A search stored `soil_class_iii_pct` from KIUG before `detail.depth` existed: such a site is at level 2 too.
-_LEGACY_SOIL = "detail -> 'features' -> 'soil_class_iii_pct' ->> 'source_id' = 'kiug'"
+LEGACY_SOIL = "detail -> 'features' -> 'soil_class_iii_pct' ->> 'source_id' = 'kiug'"
 
 
 def with_level2(
@@ -103,7 +103,7 @@ def carry_level2(
                        detail -> 'features' -> 'zoning' AS zoning
                 FROM sites
                 WHERE powiat = :powiat
-                  AND (detail ->> 'depth' = '{DEPTH}' OR (detail -> 'depth' IS NULL AND {_LEGACY_SOIL}))
+                  AND (detail ->> 'depth' = '{DEPTH}' OR (detail -> 'depth' IS NULL AND {LEGACY_SOIL}))
                 """
             ),
             {"powiat": powiat},

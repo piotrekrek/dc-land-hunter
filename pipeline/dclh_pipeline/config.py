@@ -614,6 +614,9 @@ class ProfileThresholds(_Model):
 class ProfilesConfig(_Model):
     hard: ProfileHard
     thresholds: ProfileThresholds
+    # A soft-score input with no data: `neutral` counts it as 50 and decides on that score; `verify` decides
+    # only on what is certain, and a gap that decides a threshold is a check to do.
+    unknown_inputs: Literal["neutral", "verify"] = "neutral"
     profiles: dict[Literal["built", "container", "pse100"], ProfileSpec]
 
     @model_validator(mode="after")

@@ -274,3 +274,66 @@ def test_a_changed_verdict_alone_is_another_snapshot(world: Path) -> None:
     with session_scope() as session:
         session.execute(text("UPDATE sites SET verdict_pse100 = 'yellow' WHERE NOT excluded"))
     assert generate.generate_reports()["snapshot_id"] != first
+
+
+def _set_verdict(session: Any, site_id: str, profile: str, category: str, **changes: Any) -> None:
+    session.execute(
+        text(
+            f"UPDATE sites SET verdict_{profile} = :c, "
+            f"profiles = jsonb_set(profiles, '{{{profile}}}', profiles->'{profile}' || CAST(:p AS jsonb)) "
+            "WHERE site_id = :s"
+        ),
+        {"c": category, "p": json.dumps({"category": category, **changes}), "s": site_id},
+    )
+
+
+def test_every_listed_verdict_says_what_keeps_it_from_green(world: Path) -> None:
+    generate.generate_reports()
+    rated = 0
+    for name, profile in _report(world, "top100")["data"]["profiles"].items():
+        assert profile["summary"]["verdicts_reproduced"] == profile["summary"]["listed"], name
+        for r in profile["positions"]:
+            p = r["profile"]
+            rated += 1
+            assert p["reproduced"] is True and p["score_low"] <= p["score"] <= p["score_high"]
+            if r["verdict"] == "yellow":
+                assert p["main_cause"] not in ("none", "unexplained")
+                assert (p["score_alone_gives"] == "green") == ("score_below_green" not in p["causes"])
+    assert rated
+
+
+def test_each_active_site_has_one_main_cause_in_every_profile(world: Path) -> None:
+    generate.generate_reports()
+    data = _report(world, "scoring")["data"]
+    for name, why in data["verdict_causes"].items():
+        assert why["main_cause_sums_to_population"] is True
+        per_category = {c: sum(keys.values()) for c, keys in why["main_cause"].items()}
+        assert per_category == {c: v["n"] for c, v in data["verdicts"][name].items() if v["n"]}
+
+
+def test_a_verdict_stored_under_other_rules_is_not_called_reproduced(world: Path) -> None:
+    with session_scope() as session:
+        site = session.execute(text("SELECT site_id FROM sites WHERE NOT excluded LIMIT 1")).scalar_one()
+        _set_verdict(session, site, "built", "green", blockers=[])
+    generate.generate_reports()
+    why = _report(world, "scoring")["data"]["verdict_causes"]["built"]
+    built = _report(world, "top100")["data"]["profiles"]["built"]
+    wrong = [r for r in built["positions"] if not r["profile"]["reproduced"]]
+    assert why["listed_verdicts_reproduced"]["different"] == len(wrong) == 1
+
+
+def test_a_site_sampled_before_the_depth_was_stored_counts_as_level_2(world: Path) -> None:
+    soil = {"value": 0.0, "source_id": "kiug", "as_of": NOW.isoformat(), "confidence": "estimated"}
+    with session_scope() as session:
+        site = session.execute(text("SELECT site_id FROM sites WHERE NOT excluded LIMIT 1")).scalar_one()
+        session.execute(text("UPDATE sites SET detail = detail - 'depth'"))
+        session.execute(
+            text(
+                "UPDATE sites SET detail = jsonb_set(detail, '{features,soil_class_iii_pct}', "
+                "CAST(:f AS jsonb)) WHERE site_id = :s"
+            ),
+            {"f": json.dumps(soil), "s": site},
+        )
+    generate.generate_reports()
+    row = next(r for r in _report(world, "powiaty")["data"]["rows"] if r["teryt"] == "1421")
+    assert '"2": 1' in json.dumps(row) and '"1": 1' in json.dumps(row)

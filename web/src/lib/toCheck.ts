@@ -81,6 +81,8 @@ const PROFILE_CHECK: Readonly<Record<string, { label: string; who?: string }>> =
   planning_rent: { label: "Renta planistyczna" },
   pse_capacity: { label: "Moc przyłączeniowa stacji PSE" },
   road_access: { label: "Dojazd do drogi publicznej" },
+  score_range: { label: "Brakujące dane, od których zależy werdykt" },
+  soil_i_ii: { label: "Gleby klas I–II" },
   title: { label: "Tytuł prawny do nieruchomości", who: "Księga wieczysta działek: właściciel, udziały, hipoteki i służebności." },
   zone_height: { label: "Limit wysokości zabudowy" },
 };

@@ -27,6 +27,13 @@ Found while measuring `granice` on real parcels. Same results, less work:
 - **EGiB pages:** GDAL asked Geoportal for the schema of every page it read, past our client and its request intervals. It no longer does.
 - `granice` now says how many of the tiles a search needs are stored. No migration, no rescore.
 
+## One local database dump, history in R2 (30.12.2026)
+
+- **Why:** three dumps of 1.9 GB took 5.6 GB of the 59 GB disk, and R2 already holds the last 30 (owner's decision).
+- **What:** `scripts/backup_db.sh` rotates after the upload and keeps only the newest dump once R2 confirmed it. When the
+  upload fails or R2 is off, the newest 3 stay, as before. Stub tests in `tests/unit/test_backup_script.py`.
+- **Production:** the two older local dumps were deleted by hand on 30.12.2026 (same size confirmed in R2 first).
+
 ## Codex drafts merged as offline tools (30.12.2026)
 
 - `scripts/audit_parcels.py` (#336), `scripts/shadow_score.py`, `shadow_validation.py`, `export_layers.py` (#337,

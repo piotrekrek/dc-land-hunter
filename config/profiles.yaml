@@ -27,6 +27,14 @@ hard:
 # Category cut-offs on the 0-100 soft score (no blocker, nothing blocking to check).
 thresholds: {green: 70, yellow: 45}
 
+# What an input of that score with no data does to the verdict (docs/SCORING.md, "Unknown inputs"):
+#   neutral  it counts 50 points, so a gap can give a better verdict than a known bad value;
+#   verify   the verdict rests on the score with every gap at its worst. Where a gap decides between red and
+#            yellow the verdict is "Do weryfikacji"; where it decides green, it stays yellow and says what to check.
+#            No data on buildings or the nearest road caps at yellow too.
+# `verify` waits for the owner's decision; switching it needs `dclh reprofile` for the stored sites.
+unknown_inputs: neutral
+
 profiles:
   built:
     label_pl: Budowane

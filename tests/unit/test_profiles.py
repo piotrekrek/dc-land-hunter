@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from dclh_pipeline.config import ProfilesConfig, load_profiles, load_scoring
@@ -13,6 +15,7 @@ from dclh_pipeline.profiles import (
     profile_verdicts,
 )
 from dclh_pipeline.scoring import SiteFeatures, ZoningKind
+from dclh_pipeline.scoring.rating import verdict_columns
 from dclh_pipeline.scoring.types import Exclusion
 from dclh_pipeline.scoring.zones import zoned_profiles
 from tests.unit.test_scoring import F, full_features
@@ -489,3 +492,122 @@ def test_pse100_minimum_near_warsaw_still_carries_100_mw() -> None:
     zoned = zoned_profiles(CFG, zone)
     assert zoned.profiles["pse100"].min_area_ha == pytest.approx(100 / 12)  # not the zone's 5 ha (60 MW)
     assert zoned.profiles["built"].min_area_ha == 5
+
+
+# --- unknown inputs (Codex audit, 30.12.2026)
+
+VERIFY = CFG.model_copy(update={"unknown_inputs": "verify"})
+ORDER = [Category.RED, Category.MANUAL, Category.YELLOW, Category.GREEN]
+STATIONS = StationDistances(20.0, True, 10.0, 12.0)
+
+
+def strict(name: str, **overrides: object):  # type: ignore[no-untyped-def]
+    return profile_verdict(full_features(**overrides), name, VERIFY, stations=STATIONS)
+
+
+# The case of the audit: 0 MW published by the operator against nothing published.
+AUDIT = {"dist_gpz110_km": F(2.0), "soil_class_i_ii_pct": None, "soil_class_iii_pct": None}
+MEASURED = {"dist_public_road_m": F(10.0), "built_up_pct": F(0.0), "built_free_ha": F(20.0)}
+
+
+def test_the_switch_is_off_until_the_owner_decides() -> None:
+    assert CFG.unknown_inputs == "neutral"
+    assert verdict("built", **AUDIT, published_gpz_headroom_mw=F(0.0)).category is Category.YELLOW
+    assert verdict("built", **AUDIT, published_gpz_headroom_mw=None).category is Category.GREEN
+
+
+@pytest.mark.parametrize("name", ["built", "container"])
+def test_not_knowing_the_mw_is_never_better_than_a_published_zero(name: str) -> None:
+    zero = strict(name, **AUDIT, **MEASURED, published_gpz_headroom_mw=F(0.0))
+    gap = strict(name, **AUDIT, **MEASURED, published_gpz_headroom_mw=None)
+    assert zero.category is Category.YELLOW and gap.category is Category.YELLOW
+    check = next(c for c in gap.to_check if c.key == "score_range")
+    assert not check.blocking and "opublikowana moc GPZ" in check.text_pl and "Warto" in check.text_pl
+
+
+BAD: dict[str, float] = {
+    "published_gpz_headroom_mw": 0.0,
+    "soil_class_iii_pct": 100.0,
+    "residential_min_m": 0.0,
+    "dist_gpz110_km": 99.0,
+}
+
+
+@pytest.mark.parametrize("name", ["built", "container", "pse100"])
+@pytest.mark.parametrize("field", list(BAD))
+def test_removing_a_bad_value_never_lifts_a_site_over_a_threshold(name: str, field: str) -> None:
+    """Over a spread of sites on both sides of 45 and 70: at best the answer becomes "Do weryfikacji"."""
+    seen = set()
+    for house in (0.0, 300.0, 1000.0):
+        for gpz in (1.0, 4.0, 9.0, 30.0):
+            for mw in (0.0, 30.0, 60.0):
+                site = {
+                    "residential_min_m": F(house),
+                    "dist_gpz110_km": F(gpz),
+                    "published_gpz_headroom_mw": F(mw),
+                    "soil_class_i_ii_pct": None,
+                }
+                known = strict(name, **site | {field: F(BAD[field])})
+                gap = strict(name, **site | {field: None})
+                seen.add((known.category, gap.category))
+                if known.category is Category.RED:
+                    assert gap.category in (Category.RED, Category.MANUAL)
+                else:
+                    assert ORDER.index(gap.category) <= ORDER.index(known.category)
+                assert gap.score_low <= known.score <= gap.score_high  # type: ignore[operator]
+    assert len(seen) > 1 or name == "pse100"
+
+
+def test_a_gap_that_decides_the_yellow_threshold_asks_for_a_check() -> None:
+    site = {"residential_min_m": F(0.0), "dist_gpz110_km": F(6.0)}
+    assert strict("built", **site, published_gpz_headroom_mw=F(0.0)).category is Category.RED
+    gap = strict("built", **site, published_gpz_headroom_mw=None)
+    assert gap.category is Category.MANUAL
+    assert next(c for c in gap.to_check if c.key == "score_range").blocking
+
+
+@pytest.mark.parametrize("name", ["built", "container", "pse100"])
+def test_a_complete_site_is_the_same_in_both_modes(name: str) -> None:
+    usual = profile_verdict(full_features(), name, CFG, stations=STATIONS)
+    # The full synthetic site has no road or building fact; those cap only in `verify`.
+    a = profile_verdict(full_features(**MEASURED), name, CFG, stations=STATIONS)
+    b = strict(name, **MEASURED)
+    assert a == b and a.category is Category.GREEN
+    assert a.score_low == a.score == a.score_high
+    assert usual.category is Category.GREEN
+
+
+def test_published_mw_never_moves_the_pse_profile() -> None:
+    assert strict("pse100", published_gpz_headroom_mw=None).score_low == strict("pse100").score_low
+
+
+def test_known_class_iii_does_not_hide_that_i_ii_are_unknown() -> None:
+    v = verdict("built", soil_class_i_ii_pct=None, soil_class_iii_pct=F(0.0))
+    assert "soil_i_ii" in keys(v.to_check) and "soil" not in keys(v.to_check)
+
+
+def test_caps_say_why_a_high_score_is_only_yellow() -> None:
+    v = verdict(
+        "built",
+        zoning=F(ZoningKind.PLAN_OGOLNY_SG),
+        dist_public_road_m=F(900.0),
+        built_up_pct=F(0.2),
+        built_free_ha=F(19.0),
+    )
+    assert v.category is Category.YELLOW
+    assert v.caps == ["built_up", "road_access", "zoning"]
+    assert verdict("built").caps == []
+
+
+@pytest.mark.parametrize("field", ["built_up_pct", "dist_public_road_m"])
+def test_unknown_buildings_or_road_cap_at_yellow_only_when_gaps_are_verified(field: str) -> None:
+    known = MEASURED | {field: None}
+    assert verdict("built", **known).category is Category.GREEN
+    assert strict("built", **known).category is Category.YELLOW
+
+
+def test_the_range_and_the_caps_are_not_stored() -> None:
+    """Otherwise the next reprofile would rewrite every site."""
+    stored = json.loads(verdict_columns({"built": verdict("built")})["profiles"])["built"]
+    assert not {"score_low", "score_high", "caps"} & set(stored)
+    assert {"category", "score", "to_check"} <= set(stored)
