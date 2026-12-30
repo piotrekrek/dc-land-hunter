@@ -33,6 +33,7 @@ from datetime import datetime
 
 import geopandas as gpd
 import numpy as np
+import shapely
 from shapely import box, union_all
 from shapely.geometry.base import BaseGeometry
 
@@ -153,7 +154,11 @@ def near_grid(
 ) -> np.ndarray:
     """Which parcels have land in `area` within a pre-filter distance (at the limit counts). Exact."""
     # Only the part inside the area counts, as in the seed: the tiles beyond it are not fetched on purpose.
-    parts = parcels.where(parcels.within(area), parcels.intersection(area)).to_numpy()
+    # Cutting is slow (0.25 ms a parcel, minutes for a powiat), so only the few on the border are cut.
+    parts = parcels.to_numpy().copy()
+    shapely.prepare(area)
+    crossing = ~shapely.covers(area, parts)
+    parts[crossing] = shapely.intersection(parts[crossing], area)
     near = np.zeros(len(parts), dtype=bool)
     for index, limit_m in _prefilter_limits(grid, prefilter):
         near |= index.any_within_m(parts, limit_m)
@@ -166,10 +171,13 @@ def owned_by(points: gpd.GeoSeries, area: BaseGeometry, before: BaseGeometry | N
     A point inside an area is that area's. A point exactly on a shared border is in neither, so the area that
     comes first takes it: `before` is the land of the neighbours that come before this one.
     """
-    on_border = points.touches(area)
+    at = points.to_numpy()
+    shapely.prepare(area)  # a powiat has thousands of corners: unprepared, each point walks all of them
+    on_border = shapely.touches(area, at)
     if before is not None:
-        on_border &= ~points.intersects(before)
-    return np.asarray(points.within(area) | on_border, dtype=bool)
+        shapely.prepare(before)
+        on_border &= ~shapely.intersects(before, at)
+    return np.asarray(shapely.contains(area, at) | on_border, dtype=bool)
 
 
 def seed_tiles(seed: BaseGeometry, size_m: float = TILE_M) -> list[BBox]:
