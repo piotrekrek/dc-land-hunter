@@ -2,3 +2,6 @@
 # Wins over OSM tags and DSO lists (source "manual", verified). An id missing from the OSM extract is logged as a warning.
 osm_id,station_class,note
 1000294015824,operator_gpz,"Enea GPZ 110/15 kV Rzepin; no operator tag in OSM and no Enea list names it (owner decision 13.11.2026)"
+1000193956108,operator_gpz,"PSE Gorzów 220/110 kV; tagged substation=industrial in OSM, but operator is PSE and PSE's own station list names it (GOR, 04.02.2026)"
+1000223873553,operator_gpz,"PSE Gorzów 220/110 kV, second OSM outline of the same station"
+1000385539724,operator_gpz,"PSE Gorzów 220/110 kV, third OSM outline of the same station"
