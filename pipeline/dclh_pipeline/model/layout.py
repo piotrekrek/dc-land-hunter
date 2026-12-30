@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import combinations
 from typing import Literal
 
 import numpy as np
@@ -24,6 +25,17 @@ class ParcelLoss:
 
 
 @dataclass(frozen=True)
+class PurchaseSet:
+    """Estimated from the parent preview's ULDK outlines at its as_of date."""
+
+    method: Literal["exhaustive", "greedy"]
+    parcel_ids: list[str]
+    area_ha: float
+    contiguous_ha: float
+    omitted_ha: float
+
+
+@dataclass(frozen=True)
 class LayoutPreview:
     source_id: str
     as_of: datetime
@@ -36,6 +48,7 @@ class LayoutPreview:
     outlines: dict[str, list[list[list[float]]]]
     footprint: list[list[float]] | None
     losses: list[ParcelLoss]
+    purchase: PurchaseSet | None = None
 
 
 def _templates() -> np.ndarray:
@@ -93,6 +106,60 @@ def _fit(parts: list[BaseGeometry], minimum: float) -> list[list[float]] | None:
     return None
 
 
+def _purchase(
+    parcels: dict[str, BaseGeometry], whole: BaseGeometry, rectangle: BaseGeometry, minimum: float
+) -> PurchaseSet | None:
+    """Minimise lot count for the displayed footprint, with gross area then IDs breaking ties.
+
+    Test each selection as a union: two individually optional parcels may not both be optional.
+    Use the original threshold and require a single qualifying component covering the entire rectangle.
+    """
+    ids = tuple(sorted(parcels))
+    method: Literal["exhaustive", "greedy"] = "exhaustive" if len(ids) <= 7 else "greedy"
+
+    areas = {k: parcels[k].area for k in ids}
+
+    def check(keys: tuple[str, ...]) -> PurchaseSet | None:
+        # Fast upper bound with a tiny tolerance before the exact union test.
+        if keys != ids and sum(areas[k] for k in keys) + 0.01 < minimum * 10000:
+            return None
+        geom = whole if keys == ids else sh.union_all([parcels[k] for k in keys])
+        for part in sh.get_parts(geom):
+            if part.area >= minimum * 10000 and part.covers(rectangle):
+                return PurchaseSet(
+                    method,
+                    list(keys),
+                    geom.area / 10000,
+                    part.area / 10000,
+                    max(0.0, whole.area - geom.area) / 10000,
+                )
+        return None
+
+    if method == "exhaustive":
+        # At most 127 subsets. A rectangle search is never repeated here.
+        for size in range(1, len(ids) + 1):
+            choices = (check(keys) for keys in combinations(ids, size))
+            best = min(
+                (c for c in choices if c is not None), key=lambda c: (c.area_ha, c.parcel_ids), default=None
+            )
+            if best is not None:
+                return best
+        return None
+
+    # Above the cap, discard larger parcels first. Once an omission fails, further
+    # removals cannot restore coverage or area, so one pass suffices for this order.
+    selected = ids
+    best = check(ids)
+    for key in sorted(ids, key=lambda k: (areas[k], k), reverse=True):
+        if len(selected) == 1:
+            break
+        trial = tuple(k for k in selected if k != key)
+        candidate = check(trial)
+        if candidate is not None:
+            selected, best = trial, candidate
+    return best
+
+
 def preview(parcels: dict[str, BaseGeometry], cfg: ScoringConfig, checked: datetime) -> LayoutPreview | None:
     if (
         not 1 <= len(parcels) <= MAX_INPUTS
@@ -131,5 +198,15 @@ def preview(parcels: dict[str, BaseGeometry], cfg: ScoringConfig, checked: datet
                 losses.append(ParcelLoss(key, area, "retained"))
     outlines = {k: [_screen(r) for p in sh.get_parts(g) for r in sh.get_rings(p)] for k, g in parcels.items()}
     return LayoutPreview(
-        "uldk", checked, "estimated", minimum, largest, WIDTH, DEPTH, outlines, footprint, losses
+        "uldk",
+        checked,
+        "estimated",
+        minimum,
+        largest,
+        WIDTH,
+        DEPTH,
+        outlines,
+        footprint,
+        losses,
+        _purchase(parcels, whole, original, minimum) if original is not None else None,
     )

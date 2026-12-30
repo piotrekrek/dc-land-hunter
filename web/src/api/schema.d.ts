@@ -1700,6 +1700,7 @@ export interface components {
             footprint: number[][] | null;
             /** Losses */
             losses: components["schemas"]["ParcelLoss"][];
+            purchase?: components["schemas"]["PurchaseSet"] | null;
         };
         /**
          * Level2Out
@@ -2162,6 +2163,25 @@ export interface components {
             nearer_km?: number | null;
             /** Text Pl */
             text_pl: string;
+        };
+        /**
+         * PurchaseSet
+         * @description Estimated from the parent preview's ULDK outlines at its as_of date.
+         */
+        PurchaseSet: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "exhaustive" | "greedy";
+            /** Parcel Ids */
+            parcel_ids: string[];
+            /** Area Ha */
+            area_ha: number;
+            /** Contiguous Ha */
+            contiguous_ha: number;
+            /** Omitted Ha */
+            omitted_ha: number;
         };
         /**
          * Queue

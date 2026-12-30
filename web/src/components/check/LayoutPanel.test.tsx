@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
@@ -29,4 +30,22 @@ it("distinguishes missing geometry, a small site and an inconclusive search", ()
   expect(screen.getByText(/Brakuje wymaganej powierzchni/)).toBeInTheDocument();
   view.rerender(<LayoutPanel layout={{ ...layout, footprint:null, losses:[] }} />);
   expect(screen.getByText(/Inny układ/)).toBeInTheDocument();
+});
+
+it("shows a verified subset separately from parcel loss warnings", async () => {
+  const purchase = { method: "exhaustive" as const, parcel_ids: ["A"], area_ha: 9, contiguous_ha: 9, omitted_ha: 1 };
+  const set = { ...layout, losses: [], outlines: { A: [ring], B: [[[300,0],[400,0],[400,100],[300,100],[300,0]]] }, purchase };
+  const user = userEvent.setup();
+  const view = render(<LayoutPanel layout={set} />);
+  expect(screen.getByText(/Najmniej działek/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /Pokaż wariant/ }));
+  expect(screen.getByRole("img").querySelectorAll("[stroke-dasharray]")).toHaveLength(1);
+  await user.click(screen.getByText(/Numery działek/));
+  expect(screen.getByText("A", {selector: "li"})).toBeVisible();
+  expect(screen.queryByText("B", {selector: "li"})).toBeNull();
+  await user.click(screen.getByRole("button", { name: /Pokaż ryzyka/ }));
+  expect(screen.getByRole("img").querySelectorAll("[stroke-dasharray]")).toHaveLength(0);
+  view.rerender(<LayoutPanel layout={{ ...set, purchase: { ...purchase, method: "greedy" } }} />);
+  expect(screen.getByText(/Wariant przybliżony/)).toBeVisible();
+  expect(screen.queryByText(/Najmniej działek/)).toBeNull();
 });
