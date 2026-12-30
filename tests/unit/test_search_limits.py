@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import geopandas as gpd
 import pytest
+import shapely
 from shapely import union_all
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
@@ -96,6 +97,19 @@ def test_only_the_land_inside_the_area_makes_a_parcel_near() -> None:
     grid = build_grid_index([NODE], [])
     assert near_grid(frame(parcel).geometry, west, grid, CFG.prefilter).tolist() == [False]
     assert near_grid(frame(parcel).geometry, AREA, grid, CFG.prefilter).tolist() == [True]
+
+
+def test_only_parcels_on_the_border_of_the_area_are_cut(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Cutting every parcel of a powiat took minutes; those inside stay as they are.
+    cut: list[int] = []
+    real = shapely.intersection
+    monkeypatch.setattr(shapely, "intersection", lambda a, b: (cut.append(len(a)), real(a, b))[1])
+    inside, crossing = box(X0, Y0, X0 + 100, Y0 + 100), box(X0 - 50, Y0 + 200, X0 + 50, Y0 + 300)
+    area = box(X0 - 10, Y0 - 5_000, X0 + 60_000, Y0 + 5_000)
+    before = [inside.wkt, crossing.wkt]
+    parcels = frame(inside, crossing).geometry
+    assert near_grid(parcels, area, build_grid_index([NODE], []), CFG.prefilter).tolist() == [True, True]
+    assert cut == [1] and [g.wkt for g in parcels] == before
 
 
 # --- a representative point exactly on the shared border -------------------------------------------------------

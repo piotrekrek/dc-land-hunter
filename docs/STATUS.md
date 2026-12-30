@@ -17,6 +17,16 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## Faster searches and no hidden schema downloads (30.12.2026)
+
+Found while measuring `granice` on real parcels. Same results, less work:
+
+- **Border cuts:** since #346 a search cut every parcel to the powiat, not only those on its border (Zabrze, 50,673 parcels: 12.5 s,
+  now 0.14 s; larger powiaty cost minutes). Assigning parcels to their powiat uses the same prepared shape (3.2 s, now 0.07 s).
+- **Joining small pieces** of an oversized cluster no longer rebuilds every piece in every round (5,835 parcels: 131 s, now 2 s).
+- **EGiB pages:** GDAL asked Geoportal for the schema of every page it read, past our client and its request intervals. It no longer does.
+- `granice` now says how many of the tiles a search needs are stored. No migration, no rescore.
+
 ## One local database dump, history in R2 (30.12.2026)
 
 - **Why:** three dumps of 1.9 GB took 5.6 GB of the 59 GB disk, and R2 already holds the last 30 (owner's decision).
