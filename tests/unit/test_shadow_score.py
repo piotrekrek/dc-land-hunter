@@ -113,6 +113,9 @@ def test_grid_examples_and_stale_evidence():
     )
     assert result(stale)["power"] == "E2"
     assert result(stale)["color"] == "yellow" and result(stale)["unknown"] == ["headroom_stale"]
+    # A zero too old to count is no conflict with issued conditions either.
+    old_zero = replace(BASE, published_gpz_headroom_mw=replace(ZERO, as_of=datetime(2024, 1, 1, tzinfo=UTC)))
+    assert result(old_zero, review=REVIEW)["color"] == "green"
     assert result(review={"source_id": "test", "profile": "built"})["power"] == "E3"
     assert result(review=REVIEW | {"as_of": "2022-01-01"})["power"] == "E3"
     assert result(review=REVIEW | {"analysis_verified": True}, attached=False)["power"] == "E4"
