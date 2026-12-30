@@ -29,7 +29,9 @@ A phase is finished only when its acceptance check passes on live data.
 ## Codex audit (29.12.2026)
 
 Owner's brief of 29.12.2026 after an independent audit. Changes to scoring rules, stored data or production jobs wait for
-the owner. Codex drafts (#336, #337, #339, #340, #344) are not merged as they are; useful parts are taken over.
+the owner. Codex drafts (owner, 30.12.2026: merge what fits): #336, #337 and #340 are merged as offline
+tools, and the planned-station check of #344. Not merged: #339 (against the decision on published MW below) and the other
+two scripts of #344 (`granice` and `sources` replace them).
 
 - [x] Exact pre-filter distances and one owner for a parcel on a powiat border (P1.2, P1.3).
 - [x] 110 kV wording: routes counted on a map, never "independent supply" (P1.4). No change of points.

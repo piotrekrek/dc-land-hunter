@@ -24,6 +24,16 @@ This file holds the current state and the entries since 13.12.2026, newest first
   upload fails or R2 is off, the newest 3 stay, as before. Stub tests in `tests/unit/test_backup_script.py`.
 - **Production:** the two older local dumps were deleted by hand on 30.12.2026 (same size confirmed in R2 first).
 
+## Codex drafts merged as offline tools (30.12.2026)
+
+- `scripts/audit_parcels.py` (#336), `scripts/shadow_score.py`, `shadow_validation.py`, `export_layers.py` (#337,
+  `docs/SHADOW_SCORING.md`), `scripts/site_pilot.py` (#340, `docs/SITE_PILOT.md`) and `scripts/audit_planned_stations.py`
+  (from #344). Nothing in the app or its jobs calls them; they run by hand on local files or a copy of the database.
+- **Scores and verdicts are unchanged.** #337 adds optional arguments to `score_site` and `profile_verdict`; without them
+  4,000 made-up sites gave the same scores and verdicts as before. The shadow ranking has not been validated on real data,
+  so it decides nothing.
+- No migration, no rescore, no deploy needed.
+
 ## Codex audit fixes 7: prepared QA reports (30.12.2026)
 
 - `ssh dclh-qa sources|powiaty|scoring|top100|gpz` print JSON prepared by the job `qa_reports` (daily 12:30, `docs/QA_REPORTS.md`).
