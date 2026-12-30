@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from dclh_pipeline.config import ProfilesConfig, load_profiles, load_scoring
@@ -13,6 +15,7 @@ from dclh_pipeline.profiles import (
     profile_verdicts,
 )
 from dclh_pipeline.scoring import SiteFeatures, ZoningKind
+from dclh_pipeline.scoring.rating import verdict_columns
 from dclh_pipeline.scoring.types import Exclusion
 from dclh_pipeline.scoring.zones import zoned_profiles
 from tests.unit.test_scoring import F, full_features
@@ -601,3 +604,10 @@ def test_unknown_buildings_or_road_cap_at_yellow_only_when_gaps_are_verified(fie
     known = MEASURED | {field: None}
     assert verdict("built", **known).category is Category.GREEN
     assert strict("built", **known).category is Category.YELLOW
+
+
+def test_the_range_and_the_caps_are_not_stored() -> None:
+    """Otherwise the next reprofile would rewrite every site."""
+    stored = json.loads(verdict_columns({"built": verdict("built")})["profiles"])["built"]
+    assert not {"score_low", "score_high", "caps"} & set(stored)
+    assert {"category", "score", "to_check"} <= set(stored)

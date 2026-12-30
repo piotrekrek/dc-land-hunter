@@ -174,8 +174,8 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   (+12.9 points built, +10.4 container). `verify` (off until the owner decides): the verdict rests on `score_low`, the
   score with every gap at its worst. When the gap decides the yellow threshold the verdict is "Do weryfikacji"; when it
   decides green, the verdict stays yellow and the card says what to check. A missing building or road fact then caps at
-  yellow, like the other layers. The ranking score is untouched. Every verdict stores `score_low`, `score_high` and
-  `caps` (why it cannot be green) in both modes.
+  yellow, like the other layers. The ranking score is untouched. `ProfileVerdict` carries `score_low`, `score_high`
+  and `caps` (why it cannot be green) in both modes; they are computed for the QA reports and not stored.
 - **Soil classes I–II** have no source, so a known class III share alone sets the soil points, which is the best case.
   The gap is listed (`soil_i_ii`) but is not part of the range: like the heritage register it is on every site.
 - **Heritage register:** no source feeds it, so it is missing on every site. It is listed under "to check" but does
