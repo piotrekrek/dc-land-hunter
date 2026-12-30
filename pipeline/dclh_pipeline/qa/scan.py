@@ -53,6 +53,8 @@ _SCAN = text(
            f->'independent_110_lines_near' AS lines,
            f->'published_gpz_headroom_mw' AS mw,
            f->'published_gpz' AS gpz,
+           d->'level2' AS level2, f->'soil_class_iii_pct'->>'source_id' AS soil_source,
+           f->'zoning'->>'source_id' AS zoning_source,
            ARRAY(SELECT k FROM unnest(CAST(:facts AS text[])) k
                  WHERE jsonb_typeof(f->k) = 'object' AND f->k->>'confidence' <> 'missing') AS known,
            s.profiles, s.node_km, s.node2_km,
@@ -87,6 +89,9 @@ class SiteRow(NamedTuple):
     lines: dict[str, Any] | None
     mw: dict[str, Any] | None
     gpz: dict[str, Any] | None
+    level2: dict[str, Any] | None
+    soil_source: str | None
+    zoning_source: str | None
     known: list[str]
     profiles: dict[str, Any] | None
     node_km: float | None

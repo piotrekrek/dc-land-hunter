@@ -52,6 +52,7 @@ from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.psi import PsiLayer
 from dclh_pipeline.model.sites import Site
 from dclh_pipeline.model.zoning import mpzp_outline_kind, plan_ogolny_kind
+from dclh_pipeline.scoring.level2 import KIMPZP_ANSWERED, KIUG_ANSWERED, Outcome, site_outcomes
 from dclh_pipeline.scoring.types import Fact
 from dclh_pipeline.settings import Settings
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
@@ -618,8 +619,11 @@ def zoning_sampler(
     config: SourcesConfig,
     store: SnapshotStore,
     before_request: Callable[[], None] | None = None,
+    outcomes: dict[str, Outcome] | None = None,
 ) -> Callable[[list[Site]], tuple[ZoningLayer, dict[str, int]]]:
     """KIMPZP point samples for the sites; a gmina server that is down leaves that point without a plan.
+
+    `outcomes`, when given, gets what came of each site (`level2.site_outcomes`).
 
     `before_request` runs before each point and may raise to stop the sampling (the night window closed).
     """
@@ -632,6 +636,8 @@ def zoning_sampler(
         answers = connector.parse(snapshot)
         store.mark_good(snapshot)
         counts = {str(k): int(v) for k, v in answers["status"].value_counts().items()}
+        if outcomes is not None:
+            outcomes.update(site_outcomes(answers, KIMPZP_ANSWERED))
         return kimpzp_zoning_layer(sites, answers, snapshot.fetched_at), counts
 
     return sample
@@ -643,8 +649,9 @@ def soil_sampler(
     store: SnapshotStore,
     cfg: ScoringConfig,
     before_request: Callable[[], None] | None = None,
+    outcomes: dict[str, Outcome] | None = None,
 ) -> Callable[[list[Site]], tuple[dict[str, Fact[float]], dict[str, int]]]:
-    """KIUG soil samples for the given sites. `before_request`: see `zoning_sampler`."""
+    """KIUG soil samples for the given sites. `before_request` and `outcomes`: see `zoning_sampler`."""
 
     def sample(sites: list[Site]) -> tuple[dict[str, Fact[float]], dict[str, int]]:
         points = site_soil_points(sites, cfg.search.soil_points_per_site)
@@ -653,6 +660,8 @@ def soil_sampler(
         answers = connector.parse(snapshot)
         store.mark_good(snapshot)
         counts = {str(k): int(v) for k, v in answers["status"].value_counts().items()}
+        if outcomes is not None:
+            outcomes.update(site_outcomes(answers, KIUG_ANSWERED))
         return soil_iii_facts(answers, snapshot.fetched_at), counts
 
     return sample

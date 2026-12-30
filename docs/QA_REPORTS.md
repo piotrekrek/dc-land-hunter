@@ -125,6 +125,11 @@ so it adds up to the population; `every_cause` also counts the ones that come to
 `score_below_green`. Caps are not stored: listed sites are rated again from their stored features with today's rules, and
 `listed_verdicts_reproduced` says how many come out the same.
 
+`level2` counts each active standard site once per service (KIUG soil, KIMPZP plan): `ok`, `partial` (some requests failed),
+`no_coverage` (the powiat does not publish it), `unreadable`, `error`, `never_asked`; sites asked before 31.12.2026 have no
+record: `answered_before_records` when they hold a fact of that service, else `no_record`. `last_answer_days_ago` is the age of
+the last answer, never of a failed try.
+
 `lines_110kv` compares the stored count with the N-1 points, with the stored text, and with a new count for a fixed sample of
 2000 sites. A difference on the `same_extract` points at the code; on an `older_extract` the map may have changed.
 
