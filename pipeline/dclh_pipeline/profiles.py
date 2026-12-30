@@ -182,6 +182,9 @@ def profile_verdict(
     cfg: ProfilesConfig,
     flags: Sequence[Reason] = (),
     stations: StationDistances | None = None,
+    *,
+    usable_ha: float | None = None,
+    shadow_grid: bool = False,
 ) -> ProfileVerdict:
     """`flags`: `penalty_flags` of the site's score. Each one caps the verdict at yellow (TAK rule: a former
     deal-killer is shown, never decided automatically, and never reads "Warto")."""
@@ -226,7 +229,7 @@ def profile_verdict(
     # Flood, forest, mining: an overlap is built around while the net area (outside all four layers) still
     # meets the profile minimum: then it caps the verdict at yellow and is listed to check. Below the minimum,
     # or with the area unknown, it blocks. Nature always blocks (below).
-    net = net_area_ha(f, hard.forest_min_ha)
+    net = net_area_ha(f, hard.forest_min_ha) if usable_ha is None else usable_ha
     for key, fact, limit, what, missing_what in overlaps:
         if fact is None:
             missing(key, missing_what)
@@ -368,7 +371,7 @@ def profile_verdict(
         if weight == 0:  # not an input of this profile, so not a gap either
             return
         if value is None:
-            soft.append((weight, NEUTRAL))
+            soft.append((weight, 0.0 if shadow_grid and key in {"gpz110", "headroom"} else NEUTRAL))
             missing(key, what)
             return
         soft.append((weight, 100.0 * value))
@@ -381,7 +384,15 @@ def profile_verdict(
         "odległość od zabudowy mieszkaniowej",
         f"zabudowa mieszkaniowa dalej niż {_n(spec.housing_m.full, 0)} m" if h else None)  # fmt: skip
     g = f.dist_gpz110_km
-    add(w.gpz110, ramp_down(g.value, spec.gpz110_km.full, spec.gpz110_km.zero) if g else None, "gpz110",
+    proximity = ramp_down(g.value, spec.gpz110_km.full, spec.gpz110_km.zero) if g else None
+    unmeasured = 0.0
+    if shadow_grid and g and proximity is not None:
+        operator = f.dist_gpz110_operator_km
+        known = ramp_down(operator.value, spec.gpz110_km.full, spec.gpz110_km.zero) if operator else 0.0
+        nearest, proximity = proximity, max(known, proximity * 0.5)
+        if operator is None:  # searched before the field existed: the colour uses the nearest GPZ, as v1 does
+            unmeasured = w.gpz110 * 100.0 * (nearest - proximity)
+    add(w.gpz110, proximity, "gpz110",
         "odległość do GPZ 110 kV",
         f"GPZ 110 kV w odległości {_n(g.value)} km" if g else None)  # fmt: skip
     hr = f.published_gpz_headroom_mw
@@ -399,15 +410,18 @@ def profile_verdict(
 
     total_w = sum(wt for wt, _ in soft)
     score = sum(wt * s for wt, s in soft) / total_w if total_w else NEUTRAL
+    # The shadow score gives unpublished headroom no points; the colour keeps it neutral (unknown is not bad).
+    unpublished = w.headroom * NEUTRAL / total_w if shadow_grid and hr is None and total_w else 0.0
+    colour_score = score + unpublished + (unmeasured / total_w if total_w else 0.0)
 
     # --- category
     if blockers:
         category = Category.RED
     elif any(c.blocking for c in to_check):
         category = Category.MANUAL
-    elif score >= cfg.thresholds.green:
+    elif colour_score >= cfg.thresholds.green:
         category = Category.YELLOW if cap_yellow or flags else Category.GREEN
-    elif score >= cfg.thresholds.yellow:
+    elif colour_score >= cfg.thresholds.yellow:
         category = Category.YELLOW
     else:
         category = Category.RED

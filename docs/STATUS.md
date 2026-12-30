@@ -27,6 +27,16 @@ Found while measuring `granice` on real parcels. Same results, less work:
 - **EGiB pages:** GDAL asked Geoportal for the schema of every page it read, past our client and its request intervals. It no longer does.
 - `granice` now says how many of the tiles a search needs are stored. No migration, no rescore.
 
+## Codex drafts merged as offline tools (30.12.2026)
+
+- `scripts/audit_parcels.py` (#336), `scripts/shadow_score.py`, `shadow_validation.py`, `export_layers.py` (#337,
+  `docs/SHADOW_SCORING.md`), `scripts/site_pilot.py` (#340, `docs/SITE_PILOT.md`) and `scripts/audit_planned_stations.py`
+  (from #344). Nothing in the app or its jobs calls them; they run by hand on local files or a copy of the database.
+- **Scores and verdicts are unchanged.** #337 adds optional arguments to `score_site` and `profile_verdict`; without them
+  4,000 made-up sites gave the same scores and verdicts as before. The shadow ranking has not been validated on real data,
+  so it decides nothing.
+- No migration, no rescore, no deploy needed.
+
 ## Codex audit fixes 7: prepared QA reports (30.12.2026)
 
 - `ssh dclh-qa sources|powiaty|scoring|top100|gpz` print JSON prepared by the job `qa_reports` (daily 12:30, `docs/QA_REPORTS.md`).
