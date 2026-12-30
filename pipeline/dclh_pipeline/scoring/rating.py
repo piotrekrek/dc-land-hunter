@@ -38,6 +38,7 @@ from dclh_pipeline.sources.ru import load_plan_register
 # The exclusion the planner adds to sites of powiats outside the search area
 # (`powiat_search.hide_sites_outside_aoi`). It is not a scoring rule, so a new score has to carry it over.
 OUTSIDE_AOI_KEY = "outside_aoi"
+NOT_STORED = ("score_low", "score_high", "caps")  # fields of `ProfileVerdict` left out of `sites.profiles`
 
 
 def to_jsonable(value: Any) -> Any:
@@ -157,8 +158,15 @@ def score_columns(sc: SiteScore) -> dict[str, Any]:
 
 
 def verdict_columns(verdicts: Mapping[str, ProfileVerdict]) -> dict[str, Any]:
-    """The `sites` columns of the profile verdicts."""
-    return {"profiles": json.dumps(to_jsonable(verdicts), ensure_ascii=False)} | {
+    """The `sites` columns of the profile verdicts.
+
+    `NOT_STORED` follows from the stored features, so whoever needs it rates the site again (the QA reports).
+    Stored, it would make the next `reprofile` rewrite every row.
+    """
+    stored = {
+        name: {k: x for k, x in to_jsonable(v).items() if k not in NOT_STORED} for name, v in verdicts.items()
+    }
+    return {"profiles": json.dumps(stored, ensure_ascii=False)} | {
         f"verdict_{name}": v.category.value for name, v in verdicts.items()
     }
 
