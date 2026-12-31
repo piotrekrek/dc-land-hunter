@@ -4837,6 +4837,16 @@
             },
             "type": "array",
             "title": "Losses"
+          },
+          "purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseSet"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6114,6 +6124,47 @@
         ],
         "title": "PublishedGpzOut",
         "description": "The station the published MW belongs to, and the nearer one without data. The MW itself is the fact\n`published_gpz_headroom_mw`."
+      },
+      "PurchaseSet": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "exhaustive",
+              "greedy"
+            ],
+            "title": "Method"
+          },
+          "parcel_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Parcel Ids"
+          },
+          "area_ha": {
+            "type": "number",
+            "title": "Area Ha"
+          },
+          "contiguous_ha": {
+            "type": "number",
+            "title": "Contiguous Ha"
+          },
+          "omitted_ha": {
+            "type": "number",
+            "title": "Omitted Ha"
+          }
+        },
+        "type": "object",
+        "required": [
+          "method",
+          "parcel_ids",
+          "area_ha",
+          "contiguous_ha",
+          "omitted_ha"
+        ],
+        "title": "PurchaseSet",
+        "description": "Estimated from the parent preview's ULDK outlines at its as_of date."
       },
       "Queue": {
         "properties": {
