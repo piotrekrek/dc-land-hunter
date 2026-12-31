@@ -185,9 +185,9 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   published GPZ headroom, soil classes. An input with no data counts 50 and is listed, never passed silently.
   Headroom earns full marks at 60 MW in both profiles (the target power; it was 10 MW built and 2 MW container
   until 11.11.2026).
-- **Unknown inputs** (`unknown_inputs` in `config/profiles.yaml`; Codex audit, 30.12.2026). `neutral` (in use): a gap
-  counts 50, so a site with *no* published MW can get a better verdict than the same site with a published 0 MW
-  (+12.9 points built, +10.4 container). `verify` (off until the owner decides): the verdict rests on `score_low`, the
+- **Unknown inputs** (`unknown_inputs` in `config/profiles.yaml`; Codex audit, 30.12.2026). `neutral` (until
+  31.12.2026): a gap counts 50, so a site with *no* published MW can get a better verdict than the same site with a
+  published 0 MW (+12.9 points built, +10.4 container). `verify` (in use, owner's decision 31.12.2026): the verdict rests on `score_low`, the
   score with every gap at its worst. When the gap decides the yellow threshold the verdict is "Do weryfikacji"; when it
   decides green, the verdict stays yellow and the card says what to check. A missing building or road fact then caps at
   yellow, like the other layers. The ranking score is untouched. `ProfileVerdict` carries `score_low`, `score_high`

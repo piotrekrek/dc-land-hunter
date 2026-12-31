@@ -20,7 +20,8 @@ This file holds the current state and the entries since 13.12.2026, newest first
 ## Codex report on ranking and verdicts (30.12.2026)
 
 - **Verdicts and missing data:** a verdict knows its lowest and highest score and every cap. The careful rule
-  (`profiles.yaml: unknown_inputs: verify`) is built and **off**; the owner decides.
+  (`profiles.yaml: unknown_inputs: verify`) is **on** since 31.12.2026 (owner's decision). After the deploy and a backup:
+  `dclh reprofile`. In the trial 293 of 693 yellow built sites moved to "Do weryfikacji".
 - **QA reports** give the cause of every verdict, the gaps, and the outcome of the soil and plan checks. A failed check is told
   apart from a powiat that publishes no soil classes (65% of the recent answers without a class).
 - **Sites across powiat borders** can be joined (`docs/SCORING.md`). **Off.** Migration 0034. Tried on

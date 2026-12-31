@@ -15,9 +15,13 @@ from sqlalchemy import text
 
 from dclh_pipeline.config import load_sources
 from dclh_pipeline.db import session_scope
+from dclh_pipeline.plan_refresh import reprofile_sites
 from dclh_pipeline.qa import common, generate
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.scoring.run import score_candidates, write_sites
+from dclh_pipeline.scoring.types import ZoningKind
 from dclh_pipeline.settings import get_settings
+from tests.unit.test_scoring import F, full_features
 from tests.unit.test_scoring_run import CFG, X0, Y0, layers, parcel_sites
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
@@ -288,6 +292,18 @@ def _set_verdict(session: Any, site_id: str, profile: str, category: str, **chan
 
 
 def test_every_listed_verdict_says_what_keeps_it_from_green(world: Path) -> None:
+    # The searched sites lack the inputs that decide, so all are "Do weryfikacji"; one gets every fact, but no plan.
+    known = json.dumps(to_jsonable(full_features(zoning=F(ZoningKind.PLAN_OGOLNY_SG))))
+    with session_scope() as session:
+        site = session.execute(text("SELECT site_id FROM sites WHERE NOT excluded LIMIT 1")).scalar_one()
+        session.execute(
+            text(
+                "UPDATE sites SET detail = jsonb_set(detail, '{features}', CAST(:f AS jsonb)) "
+                "WHERE site_id = :s"
+            ),
+            {"f": known, "s": site},
+        )
+    reprofile_sites()
     generate.generate_reports()
     rated = 0
     for name, profile in _report(world, "top100")["data"]["profiles"].items():
