@@ -23,7 +23,7 @@ This file holds the current state and the entries since 13.12.2026, newest first
   (`profiles.yaml: unknown_inputs: verify`) is built and **off**; the owner decides.
 - **QA reports** give the cause of every verdict, the gaps, and the outcome of the soil and plan checks. A failed check is told
   apart from a powiat that publishes no soil classes (65% of the recent answers without a class).
-- **Sites across powiat borders** can be joined (`docs/SCORING.md`). **Off.** Migration 0034. Tried on
+- **Sites across powiat borders** can be joined (`docs/SCORING.md`). **On** since 31.12.2026 (owner). Migration 0034. Tried on
   the stored parcels of 26 powiaty: 27,783 sites become 27,253, 517 of them joined, no parcel twice.
 - No rescore. Not deployed when this was written.
 
