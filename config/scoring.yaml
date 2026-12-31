@@ -148,8 +148,8 @@ search:
   # qualifying sites only (`funnel:` below). A site "not checked yet" scores neutral, never worse.
   sampling: deferred
   # Join land on both sides of a powiat border into one site (owner's decision 30.12.2026). A border is joined
-  # once both powiats have been searched with this on. Off until the owner agrees to the nightly cost.
-  join_across_powiats: false
+  # once both powiats have been searched with this on. On since 31.12.2026 (owner's decision).
+  join_across_powiats: true
 
 # Search funnel, level 2 (PLAN.md "Search funnel", F2): the `deepen` job asks KIUG (soil) and KIMPZP (zoning
 # points) for stored sites only. Qualifying: not red in every profile and score >= min_score, plus watched and

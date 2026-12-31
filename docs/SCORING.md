@@ -42,7 +42,7 @@ its centre. `area_zones` in `config/scoring.yaml` holds such circles (`pipeline/
 - The search keeps clusters from the lowest minimum that can apply in the powiat and then holds each to its own zone.
   `search.min_parcel_ha` (1 ha) is unchanged. The list's area filter is off by default (it was 10 ha).
 
-## Sites across a powiat border (30.12.2026, off)
+## Sites across a powiat border (on since 31.12.2026)
 
 Each powiat is searched on its own, so land that goes on across the border used to be two sites, or none when both parts were
 too small. With `search.join_across_powiats: true` it becomes one site, by the rule used inside a powiat: parts at most 5 m
