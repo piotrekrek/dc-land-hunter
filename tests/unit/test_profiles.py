@@ -257,10 +257,10 @@ def test_a_powered_brownfield_under_the_threshold_is_only_capped(name: str) -> N
 
 
 @pytest.mark.parametrize("name", ["built", "container"])
-def test_missing_building_data_is_listed_but_does_not_cap_green(name: str) -> None:
-    # Sites stored before the facts existed: listed until the backfill, not all turned yellow at once.
+def test_missing_building_data_caps_green_at_yellow(name: str) -> None:
+    # Owner, 31.12.2026: a gap must not look better than a known bad value.
     v = verdict(name, built_up_pct=None, built_free_ha=None)
-    assert v.category is Category.GREEN
+    assert v.category is Category.YELLOW
     assert "built_up" in keys(v.to_check)
 
 
@@ -356,7 +356,10 @@ def test_a_road_far_away_caps_the_verdict_at_yellow_but_never_makes_it_red() -> 
 
 
 def test_an_unmeasured_road_keeps_the_old_manual_wording() -> None:
-    assert road_text(verdict("built")) == "Dostęp do drogi publicznej (EGiB, księga wieczysta)"
+    assert (
+        road_text(verdict("built", dist_public_road_m=None))
+        == "Dostęp do drogi publicznej (EGiB, księga wieczysta)"
+    )
 
 
 @pytest.mark.parametrize("name", ["built", "container"])
@@ -497,6 +500,7 @@ def test_pse100_minimum_near_warsaw_still_carries_100_mw() -> None:
 # --- unknown inputs (Codex audit, 30.12.2026)
 
 VERIFY = CFG.model_copy(update={"unknown_inputs": "verify"})
+NEUTRAL = CFG.model_copy(update={"unknown_inputs": "neutral"})
 ORDER = [Category.RED, Category.MANUAL, Category.YELLOW, Category.GREEN]
 STATIONS = StationDistances(20.0, True, 10.0, 12.0)
 
@@ -510,10 +514,13 @@ AUDIT = {"dist_gpz110_km": F(2.0), "soil_class_i_ii_pct": None, "soil_class_iii_
 MEASURED = {"dist_public_road_m": F(10.0), "built_up_pct": F(0.0), "built_free_ha": F(20.0)}
 
 
-def test_the_switch_is_off_until_the_owner_decides() -> None:
-    assert CFG.unknown_inputs == "neutral"
-    assert verdict("built", **AUDIT, published_gpz_headroom_mw=F(0.0)).category is Category.YELLOW
-    assert verdict("built", **AUDIT, published_gpz_headroom_mw=None).category is Category.GREEN
+def test_the_switch_is_on_and_what_it_fixed() -> None:
+    assert CFG.unknown_inputs == "verify"  # owner's decision, 31.12.2026
+    zero = full_features(**AUDIT, published_gpz_headroom_mw=F(0.0))
+    gap = full_features(**AUDIT, published_gpz_headroom_mw=None)
+    assert profile_verdict(zero, "built", NEUTRAL).category is Category.YELLOW
+    assert profile_verdict(gap, "built", NEUTRAL).category is Category.GREEN  # the gap looked better
+    assert profile_verdict(gap, "built", CFG).category is Category.YELLOW
 
 
 @pytest.mark.parametrize("name", ["built", "container"])
@@ -568,13 +575,10 @@ def test_a_gap_that_decides_the_yellow_threshold_asks_for_a_check() -> None:
 
 @pytest.mark.parametrize("name", ["built", "container", "pse100"])
 def test_a_complete_site_is_the_same_in_both_modes(name: str) -> None:
-    usual = profile_verdict(full_features(), name, CFG, stations=STATIONS)
-    # The full synthetic site has no road or building fact; those cap only in `verify`.
-    a = profile_verdict(full_features(**MEASURED), name, CFG, stations=STATIONS)
+    a = profile_verdict(full_features(**MEASURED), name, NEUTRAL, stations=STATIONS)
     b = strict(name, **MEASURED)
     assert a == b and a.category is Category.GREEN
     assert a.score_low == a.score == a.score_high
-    assert usual.category is Category.GREEN
 
 
 def test_published_mw_never_moves_the_pse_profile() -> None:
@@ -602,7 +606,7 @@ def test_caps_say_why_a_high_score_is_only_yellow() -> None:
 @pytest.mark.parametrize("field", ["built_up_pct", "dist_public_road_m"])
 def test_unknown_buildings_or_road_cap_at_yellow_only_when_gaps_are_verified(field: str) -> None:
     known = MEASURED | {field: None}
-    assert verdict("built", **known).category is Category.GREEN
+    assert profile_verdict(full_features(**known), "built", NEUTRAL).category is Category.GREEN
     assert strict("built", **known).category is Category.YELLOW
 
 

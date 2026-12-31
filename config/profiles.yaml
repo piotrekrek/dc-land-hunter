@@ -32,8 +32,8 @@ thresholds: {green: 70, yellow: 45}
 #   verify   the verdict rests on the score with every gap at its worst. Where a gap decides between red and
 #            yellow the verdict is "Do weryfikacji"; where it decides green, it stays yellow and says what to check.
 #            No data on buildings or the nearest road caps at yellow too.
-# `verify` waits for the owner's decision; switching it needs `dclh reprofile` for the stored sites.
-unknown_inputs: neutral
+# `verify` since 31.12.2026 (owner's decision). Changing it needs `dclh reprofile` for the stored sites.
+unknown_inputs: verify
 
 profiles:
   built:
