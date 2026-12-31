@@ -14,6 +14,7 @@ import { Level2 } from "@/components/site/Level2";
 import { ParcelIds } from "@/components/site/ParcelIds";
 import { PlanningPath } from "@/components/site/PlanningPath";
 import { PowerEvidenceEditor } from "@/components/site/PowerEvidenceEditor";
+import { PreparationCosts } from "@/components/site/PreparationCosts";
 import { PriceComparables } from "@/components/site/PriceComparables";
 import { ProfileRows } from "@/components/site/ProfileRows";
 import { ProjectActions } from "@/components/site/ProjectActions";
@@ -157,6 +158,7 @@ function SiteCard({ site }: { site: SiteDetail }) {
           )}
           <ConnectionCostCalculator estimatedMw={site.project_mw} features={site.features} />
           <PriceComparables siteId={site.site_id} />
+          <PreparationCosts key={site.site_id} site={site} />
         </CardSection>
         <CardSection title="Dowód mocy" summary={site.power_evidence.recorded ? evidenceLabel(site.power_evidence.level) : "plotka, nic nie wpisano"}>
           <PowerEvidenceEditor siteId={site.site_id} evidence={site.power_evidence} />
