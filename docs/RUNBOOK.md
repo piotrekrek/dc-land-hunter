@@ -318,8 +318,9 @@ docker exec dclh-api-1 dclh rescore-all                          # dry run; --wr
 ## Which GPZ the published MW belongs to (`backfill-gpz`)
 
 Fills `published_gpz` (station name, distance, group, and the nearer GPZ without data) on stored sites. The MW, the score
-and the verdicts do not change. Only sites where the station is certain are written ("zgodne"). A site whose MW, operator or
-publication date differs today ("konfliktowe"), or where another station within reach publishes the same MW
+and the verdicts do not change. Each MW is compared with the saved edition of the list it was read from, so a monthly refresh does not get in
+the way. Only sites where the station is certain are written ("zgodne"). A site whose edition was not kept, whose nearest
+station has another MW in that edition ("konfliktowe"), or where another station within reach publishes the same MW
 ("nierozstrzygnięte"), is counted and left to its next search. New searches write it by themselves.
 Back up first and run outside 21:00-07:00:
 

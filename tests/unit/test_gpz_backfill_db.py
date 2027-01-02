@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 
 import pytest
 from shapely.affinity import translate
@@ -17,6 +18,7 @@ from dclh_pipeline.scoring.run import score_candidates, write_sites
 from tests.unit.test_backfill_db import AS_OF
 from tests.unit.test_scoring_run import CFG, layers, parcel_sites
 
+KEY = ("energa", AS_OF.isoformat())
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
 
 
@@ -30,7 +32,7 @@ def stored(monkeypatch: pytest.MonkeyPatch) -> Iterator[GpzCapacityLayer]:
     )
     full = layers()
     full = full.__class__(**{**full.__dict__, "capacity": layer})
-    monkeypatch.setattr(gpz_backfill, "load_layers", lambda: (full.grid, layer))
+    monkeypatch.setattr(gpz_backfill, "load_layers", lambda: (full.grid, {KEY: layer}))
     with session_scope() as session:
         session.execute(text("DELETE FROM sites"))
         write_sites(session, score_candidates(sites, full, CFG), scored_at=AS_OF, powiat="1421")
@@ -85,8 +87,20 @@ def test_the_same_mw_from_another_operator_or_publication_proves_nothing(
             {"f": field, "v": other},
         )
     st = backfill_gpz(dry_run=False)
-    assert (st.written, st.mw_differs) == (0, st.sites)
+    assert (st.written, st.no_edition) == (0, st.sites)
     assert _named() == 0
+
+
+def test_an_older_mw_is_compared_with_its_own_edition(
+    stored: GpzCapacityLayer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A refresh brings a new edition with another MW; the sites still hold the old one."""
+    newer = AS_OF.replace(year=AS_OF.year + 1)
+    fresh = GpzCapacityLayer.build([replace(stored.items[0], mw=45.0, as_of=newer)])
+    editions = {KEY: stored, ("energa", newer.isoformat()): fresh}
+    monkeypatch.setattr(gpz_backfill, "load_layers", lambda: (layers().grid, editions))
+    st = backfill_gpz(dry_run=False)
+    assert st.written == st.agree == st.with_mw == _named() > 0
 
 
 def test_a_site_whose_mw_would_change_is_counted_and_left_alone(stored: GpzCapacityLayer) -> None:
@@ -124,7 +138,7 @@ def test_a_second_station_with_the_same_mw_leaves_the_name_open(
         translate(first.geom, 3000), operator, "Górka", mw, AS_OF, Confidence.ESTIMATED, group=group
     )
     layer = GpzCapacityLayer.build([first, second])
-    monkeypatch.setattr(gpz_backfill, "load_layers", lambda: (layers().grid, layer))
+    monkeypatch.setattr(gpz_backfill, "load_layers", lambda: (layers().grid, {KEY: layer}))
     st = backfill_gpz(dry_run=False)
     assert st.with_mw == st.agree + st.undecided + st.mw_differs == st.sites
     assert (st.undecided, st.undecided_group) == (undecided * st.sites, in_group * st.sites)

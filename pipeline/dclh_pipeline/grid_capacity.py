@@ -125,12 +125,14 @@ def load_grid_capacity(
     cfg: ScoringConfig,
     *,
     mapping_path: Path = GPZ_MAPPING,
+    editions: Mapping[str, Snapshot] | None = None,
 ) -> GridCapacity:
+    """`editions`: an older snapshot to read for a DSO instead of its newest good one."""
     min_score = cfg.grid.gpz_match_min_score
     snapshots: dict[str, Snapshot] = {}
     tables: list[pd.DataFrame] = []
     for source_id in DSO_SOURCES:
-        snapshot = store.latest_good(source_id)
+        snapshot = (editions or {}).get(source_id) or store.latest_good(source_id)
         if snapshot is None:
             continue
         tables.append(_parse_capacity(source_id, snapshot, sources))
