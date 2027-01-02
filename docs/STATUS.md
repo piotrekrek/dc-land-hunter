@@ -24,6 +24,23 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - Trial on a copy of 161,614 visible sites: 5,773 leave "Odpada" (133 "Warunkowo", 5,640 "Do weryfikacji"). No other verdict changes.
 - No migration. Stored sites change only after `dclh reprofile`, which needs the owner's separate yes. Not deployed when written.
 
+## Quality fixes before the second Codex audit (2.01.2027)
+
+- **Energa** published a new edition (as of 30.11.2026) under a new file name and with other table columns, so the refresh of 2.01 failed.
+  The connector now finds the PDF by its title on the page and the columns by their headings, and refuses a document with missing pages,
+  double groups, mixed years or generation data (#375). A refused document never replaces the last good one.
+- **Enea** has no data on purpose: it publishes nothing for loads at 110 kV, and its list is typed in by hand (owner, 19.10.2026).
+- **Names of GPZ on stored sites:** each stored MW is compared with the edition it was read from (#376).
+- **QA reports** show what `reprofile` would change, the outcome of the soil and plan checks per site, and how border joining
+  behaves (#377, #378). The two odd 110 kV counts came from the circle before #346: the line lies 2,998 m away, the limit is 3,000 m.
+- **Codex drafts:** #372 (near Warsaw the minimum follows each piece) and #374 (wording of published MW) merged after checks;
+  #373 went in as a check to answer instead of a blocker, for `built` only (#379, owner).
+- **Migration 0034** on 680,000 made-up sites: 1.3 s, data unchanged, downgrade and repeat work. It waits for long reads, so the
+  queue must be empty.
+- **Deployed 2.01.2027** (a9a835e6) with one `dclh reprofile`: 360 built, 205 container and 13 PSE 100+ sites went from "Warunkowo"
+  to "Do weryfikacji". Every score stayed the same. There is still no "Warto"; `scoring.verdict_causes` gives the reason per site.
+- No change of weights, thresholds or points.
+
 ## Codex report on ranking and verdicts (30.12.2026)
 
 - **Verdicts and missing data:** a verdict knows its lowest and highest score and every cap. The careful rule
@@ -33,7 +50,7 @@ This file holds the current state and the entries since 13.12.2026, newest first
   apart from a powiat that publishes no soil classes (65% of the recent answers without a class).
 - **Sites across powiat borders** can be joined (`docs/SCORING.md`). **On** since 31.12.2026 (owner). Migration 0034. Tried on
   the stored parcels of 26 powiaty: 27,783 sites become 27,253, 517 of them joined, no parcel twice.
-- No rescore. Not deployed when this was written.
+- No rescore. Deployed with the entry above.
 
 ## Faster searches and no hidden schema downloads (30.12.2026)
 
