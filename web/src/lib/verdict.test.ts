@@ -58,11 +58,16 @@ describe("shortHeadline", () => {
   const to_check = [{ key: "built_up", text_pl: "Na terenie stoją budynki (4% powierzchni)", blocking: false }];
 
   it("names the buildings of a conditional site instead of its best sign", () => {
-    expect(shortHeadline(profile("yellow", { positives, to_check }))).toBe("na terenie stoją budynki");
+    expect(shortHeadline(profile("yellow", { positives, to_check }))).toBe("Na terenie stoją budynki (4% powierzchni)");
   });
 
   it("still puts a red flag first, and keeps the best sign of a green site", () => {
     expect(shortHeadline(profile("yellow", { positives, to_check, red_flags: [reason("las")] }))).toBe("Czerwona flaga: las");
     expect(shortHeadline(profile("green", { positives, to_check }))).toBe("droga publiczna przy działce (0 m)");
   });
+});
+
+it("does not claim buildings are present when the survey is missing", () => {
+  const unknown = { key: "built_up", text_pl: "Brak danych: zabudowy terenu", blocking: false };
+  expect(shortHeadline(profile("yellow", { to_check: [unknown] }))).toContain("Brak danych");
 });

@@ -179,7 +179,9 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
   come down. Over the threshold (or with too little free land) it is "Do weryfikacji" with a blocking check (is the
   plant still working, are the halls to be demolished?), since BDOT10k cannot tell a closed plant from a working one
   (owner, 19.12.2026, after the first "Zgłoś błąd" report); under it, only capped at yellow. Missing data is listed, not capped (stored sites get the facts from `dclh backfill-buildings`).
-  Yards, car parks and roads are not buildings, and BDOT10k lags new halls by a year or two, so the card links the
+  A `built` site with no building on it whose largest free piece is under the minimum (two parts across a road, or a hall next
+  door) is "Do weryfikacji" with the blocking check `clear_area` (owner, 2.01.2027; 2,637 sites, 96% of them in parts). The
+  other profiles do not ask. Yards, car parks and roads are not buildings, and BDOT10k lags new halls by a year or two, so the card links the
   satellite photo either way. No score points: the facts drive the verdicts only.
 - **Soft score** (0-100): distance to housing (400 m built, 150 m container, zero at 250/80 m), distance to a 110 kV GPZ,
   published GPZ headroom, soil classes. An input with no data counts 50 and is listed, never passed silently.
