@@ -42,6 +42,23 @@ its centre. `area_zones` in `config/scoring.yaml` holds such circles (`pipeline/
 - The search keeps clusters from the lowest minimum that can apply in the powiat and then holds each to its own zone.
   `search.min_parcel_ha` (1 ha) is unchanged. The list's area filter is off by default (it was 10 ha).
 
+## The free part of a built-up site (owner, 2.01.2027; off)
+
+A cluster with more than 5% under buildings is "Odpada" as a whole, also when empty parcels lie beside the halls. With
+`search.split_free_land: true` the search cuts it along parcel borders (`model/free_land.py`):
+
+- Parcels with up to 5% under buildings (`hard.built_up_pct_over`) are free. Their connected pieces of the minimum area become sites
+  of their own, with their own area, housing distance and verdicts. The rest is a cluster too, held to the minimum area, so no
+  parcel is in two sites.
+- Nothing is cut when no free piece is large enough, or when the cluster is a powered brownfield (it is not rejected for its halls).
+- The rest does not count as expansion land of the free part.
+- A parcel is never divided. An empty parcel can be the yard of the plant next to it, so a free part is never "Warto" and asks for
+  a look at the photo (check `built_neighbour`).
+- A joined site over the 5% is not made: it would hide the free part again.
+- A powiat changes at its next search. No migration. Weights and points do not change.
+- **Trial** (2.01.2027, a copy of 161,614 sites): of 1,636 built-up sites with enough free land, 898 give a part that is not
+  rejected for DC budowane, 79 of them with 60 points or more.
+
 ## Sites across a powiat border (on since 31.12.2026)
 
 Each powiat is searched on its own, so land that goes on across the border used to be two sites, or none when both parts were

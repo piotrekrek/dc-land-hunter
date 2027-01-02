@@ -206,6 +206,8 @@ class SearchParams(_Model):
     sampling: Literal["inline", "deferred"] = "inline"
     # Join land on both sides of a powiat border into one site (`joining.py`; owner's decision 30.12.2026).
     join_across_powiats: bool = False
+    # Rate the unbuilt part of a built-up cluster as a site of its own (`free_land.py`; owner, 2.01.2027).
+    split_free_land: bool = False
 
 
 class Funnel(_Model):

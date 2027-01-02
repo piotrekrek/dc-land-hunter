@@ -133,6 +133,8 @@ class SiteFeatures:
     # Existing buildings of any function on the site (BDOT10k): profiles only, no points.
     built_up_pct: Fact[float] | None = None  # share of the site under building footprints
     built_free_ha: Fact[float] | None = None  # largest part of the site clear of every building
+    # The site is the unbuilt part of a built-up cluster (`model/free_land.py`); missing on every other site.
+    cut_from_built_up: Fact[bool] | None = None
     landscape_park_or_ochk: Fact[bool] | None = None
     # Distance in km to the nearest area of each GDOŚ kind, 0 inside it (TAK question 4.4). Informational,
     # not scored. Missing when the area could lie abroad: GDOŚ stops at the border (`nature_distance_facts`).

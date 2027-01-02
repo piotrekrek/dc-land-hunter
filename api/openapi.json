@@ -7101,7 +7101,8 @@
               "min_parcel_ha": 1.0,
               "soil_points_per_site": 5,
               "sampling": "inline",
-              "join_across_powiats": false
+              "join_across_powiats": false,
+              "split_free_land": false
             }
           },
           "funnel": {
@@ -7273,6 +7274,11 @@
           "join_across_powiats": {
             "type": "boolean",
             "title": "Join Across Powiats",
+            "default": false
+          },
+          "split_free_land": {
+            "type": "boolean",
+            "title": "Split Free Land",
             "default": false
           }
         },

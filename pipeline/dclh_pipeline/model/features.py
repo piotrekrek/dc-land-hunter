@@ -32,7 +32,7 @@ from dclh_pipeline.model.osd import OsdLayer, osd_private_facts
 from dclh_pipeline.model.planning import PlanOgolnyLayer, PlanRegister, gmina_plan_fact, planning_facts
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.psi import PsiLayer, psi_points_fact
-from dclh_pipeline.model.sites import Site
+from dclh_pipeline.model.sites import FREE_LAND_FLAG, Site
 from dclh_pipeline.scoring.types import Fact, SiteFeatures, ZoningKind
 
 V_110 = 110_000
@@ -1137,6 +1137,9 @@ def build_site_features(
         site.geom, layers.residential, cfg.hard_filters["residential_within_m"].threshold_m or 150.0
     )
     features.update(built_up_facts(site.geom, layers.buildings))
+    if FREE_LAND_FLAG in site.flags and layers.buildings is not None:
+        b = layers.buildings
+        features["cut_from_built_up"] = _fact(True, b.source_id, b.as_of, b.confidence)
     features.update(constraint_facts(site.geom, layers.constraints))
     features.update(nature_distance_facts(site.geom, layers.nature))
     if site.site_id in layers.soil_iii:

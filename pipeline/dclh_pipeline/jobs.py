@@ -174,6 +174,7 @@ def search_summary(found: PowiatSearch, sites: int) -> dict[str, Any]:
         "parcels_below_min": report.parcels_below_min,
         "clusters": report.clusters,
         "clusters_below_min_area": report.clusters_below_min_area,
+        "clusters_cut_free": report.clusters_cut_free,
         "small_candidates": report.small_candidates,
         "small_kept": report.small_kept,
         "joined_sites": sum(1 for s in found.result.scored if s.powiats),

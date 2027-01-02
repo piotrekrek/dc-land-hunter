@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -187,3 +188,20 @@ def test_a_joined_piece_still_too_small_is_dropped_without_asking(static: Simple
 
     assert score_joined(tiny, "0201", static, _area(NEW), never, CFG) == []  # type: ignore[arg-type]
     assert union_all([t.site.geom for t in tiny]).area == 20_000
+
+
+def test_a_joined_site_rejected_for_its_buildings_does_not_hide_its_free_part(
+    static: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hall = Layer("bdot10k", GeomIndex([box(X0 + 50, Y0 + 50, X0 + 150, Y0 + 150)]), NEW)  # 1 of 14 ha
+    build = powiat_search.build_site_layers
+    monkeypatch.setattr(
+        powiat_search,
+        "build_site_layers",
+        lambda *a: replace(build(*a), buildings=hall),
+    )
+    joined = join_pieces([LEFT], [RIGHT], max_ha=80, mw_per_ha=6)
+    for split, kept in ((False, 1), (True, 0)):
+        cfg = CFG.model_copy(update={"search": CFG.search.model_copy(update={"split_free_land": split})})
+        found = score_joined(joined, "0201", static, _area(NEW), lambda t, land: _area(NEW), cfg)  # type: ignore[arg-type]
+        assert len(found) == kept

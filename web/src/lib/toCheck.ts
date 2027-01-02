@@ -72,6 +72,7 @@ export function toCheck(items: readonly Item[]): ToCheckEntry[] {
 /** Checks of the investor profiles: a short name and what to do. A key that is not here shows the profile's own text. */
 const PROFILE_CHECK: Readonly<Record<string, { label: string; who?: string }>> = {
   built_up: { label: "Zabudowa na działce" },
+  built_neighbour: { label: "Sąsiedni zakład" },
   clear_area: { label: "Spójny wolny teren" },
   closed_area: { label: "Teren zamknięty lub strefa ochronna MON", who: "Starostwo powiatowe lub urząd wojewódzki: publicznych danych brak." },
   heritage: { label: "Rejestr zabytków", who: "Wojewódzki konserwator zabytków: zapytaj o wpisy dla działek." },
@@ -108,7 +109,7 @@ const GROUPS = [
 ] as const;
 type GroupId = (typeof GROUPS)[number]["id"];
 
-const OWNER = new Set(["title", "road_access", "built_up", "clear_area", "bonus_seller", "grid_brownfield"]);
+const OWNER = new Set(["title", "road_access", "built_up", "built_neighbour", "clear_area", "bonus_seller", "grid_brownfield"]);
 const GMINA = new Set([
   "zoning", "mpzp_text", "ouz", "plan_validity", "planning_path", "planning_rent", "zone_height",
   "bonus_env", "bonus_heat", "bonus_psi", "land_expansion", "pen_residential",

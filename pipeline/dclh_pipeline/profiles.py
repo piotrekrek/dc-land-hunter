@@ -276,6 +276,16 @@ def profile_verdict(
     built_up = _built_up(f, spec, hard.built_up_pct_over, blockers, to_check, ask_small_piece=name == "built")
     if built_up or (verify and unknown_buildings):
         caps.append("built_up")
+    if f.cut_from_built_up is not None and f.cut_from_built_up.value:
+        to_check.append(
+            ToCheck(
+                "built_neighbour",
+                f"Wolna część zabudowanego terenu: {PHOTO_CHECK_PL}, czy nie jest to plac lub parking "
+                "sąsiedniego zakładu",
+                False,
+            )
+        )
+        caps.append("built_neighbour")
     heritage = f.on_heritage_register
     if heritage is None:
         # No source feeds the register (docs/SCORING.md), so the gap is on every site: listed, but it does not
