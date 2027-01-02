@@ -316,11 +316,31 @@ describe("SiteCardPage", () => {
     expect(await screen.findByTestId("published-gpz")).toHaveTextContent(text_pl);
   });
 
-  it("shows the published MW without a station for a site measured before the station was stored", async () => {
-    mockFetch({ "/api/sites/site-a": { ...detail, features: { published_gpz_headroom_mw: fact(12) }, published_gpz: null } });
+  it("labels legacy Enea MW as a low or medium voltage estimate without attributing a station", async () => {
+    const mw = { ...fact(12), source_id: "enea", as_of: "2026-12-29" };
+    mockFetch({ "/api/sites/site-a": { ...detail, features: { published_gpz_headroom_mw: mw }, published_gpz: null } });
     renderCard("/lokalizacje/site-a");
-    expect(await screen.findByText(/wolnej mocy dla odbiorców przy pobliskim GPZ/)).toBeInTheDocument();
+    const note = await screen.findByTestId("grid-headroom");
+    expect(note).toHaveTextContent(/Enea Operator.*29.12.2026.*12.MW.*SN.*nN/);
+    expect(note).toHaveTextContent("Brak informacji o stacji");
     expect(screen.queryByTestId("published-gpz")).not.toBeInTheDocument();
+  });
+
+  it("does not describe a published zero as a reserve at one station", async () => {
+    const mw = { ...fact(0), source_id: "tauron" };
+    const published_gpz = { group: "A", text_pl: "GPZ Dolina, grupa A." };
+    mockFetch({ "/api/sites/site-a": { ...detail, features: { published_gpz_headroom_mw: mw }, published_gpz } });
+    renderCard("/lokalizacje/site-a");
+    const note = await screen.findByTestId("grid-headroom");
+    expect(note).toHaveTextContent(/0.MW.*grupy GPZ/);
+    expect(note).not.toHaveTextContent("sygnał rezerwy");
+    expect(note).toHaveTextContent("110 kV");
+  });
+
+  it("distinguishes missing headroom from a published zero", async () => {
+    mockFetch({ "/api/sites/site-a": { ...detail, features: {} } });
+    renderCard("/lokalizacje/site-a");
+    expect(await screen.findByTestId("grid-headroom")).toHaveTextContent("Brak danych o mocy");
   });
 
   it("watches and unwatches, and moves the site through the stages", async () => {
