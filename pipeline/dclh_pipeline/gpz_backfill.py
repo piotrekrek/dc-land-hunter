@@ -71,13 +71,14 @@ def load_layers() -> tuple[GridIndex, Editions]:
     substations, _ = to_grid(osm)
     editions: dict[tuple[str, str], GpzCapacityLayer] = {}
     for source_id in DSO_SOURCES:
-        good = {s.sha256: s for s in store.history(source_id) if s.good}
+        # The same file fetched on another day is another edition: Tauron prints no date, so the day counts.
+        good = {(s.sha256, s.fetched_at.date()): s for s in store.history(source_id) if s.good}
         for snapshot in good.values():
             local = replace(snapshot, path=ensure_local(snapshot.path))
             layer = load_grid_capacity(store, config, substations, cfg, editions={source_id: local}).capacity
-            own = [i for i in layer.items if i.source_id == source_id] if layer else []
-            if layer and own:
-                editions[source_id, to_jsonable(own[0].as_of)] = layer
+            for item in layer.items if layer else ():  # a file typed in by hand can hold several dates
+                if layer and item.source_id == source_id:
+                    editions[source_id, to_jsonable(item.as_of)] = layer
     if not editions:
         raise ValueError("no saved DSO capacity list: nothing to fill")
     return static.grid, editions

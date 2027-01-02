@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from shapely.affinity import translate
@@ -15,6 +18,7 @@ from dclh_pipeline.gpz_backfill import backfill_gpz
 from dclh_pipeline.model.features import GpzCapacityItem, GpzCapacityLayer
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.scoring.run import score_candidates, write_sites
+from dclh_pipeline.snapshots import Snapshot, SnapshotStore
 from tests.unit.test_backfill_db import AS_OF
 from tests.unit.test_scoring_run import CFG, layers, parcel_sites
 
@@ -101,6 +105,32 @@ def test_an_older_mw_is_compared_with_its_own_edition(
     monkeypatch.setattr(gpz_backfill, "load_layers", lambda: (layers().grid, editions))
     st = backfill_gpz(dry_run=False)
     assert st.written == st.agree == st.with_mw == _named() > 0
+
+
+def test_every_date_of_the_saved_lists_is_an_edition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same file fetched on two days, and one file with two dates in its rows."""
+    store = SnapshotStore(tmp_path)
+    days = [AS_OF, AS_OF + timedelta(days=75)]
+    for day in days:
+        store.mark_good(store.save("tauron", b"same", fetched_at=day))
+    store.mark_good(store.save("energa", b"typed in", fetched_at=days[1]))
+
+    def capacity(*_: object, editions: dict[str, Snapshot]) -> SimpleNamespace:
+        ((source_id, snapshot),) = editions.items()
+        dates = [snapshot.fetched_at] if source_id == "tauron" else days
+        at = parcel_sites()[0].geom.centroid
+        items = [GpzCapacityItem(at, source_id, f"GPZ {d}", 5.0, d, Confidence.ESTIMATED) for d in dates]
+        return SimpleNamespace(capacity=GpzCapacityLayer.build(items))
+
+    monkeypatch.setattr(gpz_backfill, "get_settings", lambda: SimpleNamespace(raw_dir=tmp_path))
+    monkeypatch.setattr(
+        gpz_backfill, "load_static_layers", lambda *_: SimpleNamespace(grid=None, osm_snapshot=None)
+    )
+    monkeypatch.setattr(gpz_backfill.OsmPowerConnector, "parse", lambda *_: None)
+    monkeypatch.setattr(gpz_backfill, "to_grid", lambda _: ([], []))
+    monkeypatch.setattr(gpz_backfill, "load_grid_capacity", capacity)
+    _, editions = gpz_backfill.load_layers()
+    assert set(editions) == {(s, d.isoformat()) for s in ("tauron", "energa") for d in days}
 
 
 def test_a_site_whose_mw_would_change_is_counted_and_left_alone(stored: GpzCapacityLayer) -> None:
