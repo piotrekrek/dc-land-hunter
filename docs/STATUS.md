@@ -25,6 +25,13 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - The search code gives the same free parts as the trial on all 503 trial sites of Mazowieckie and Dolnośląskie (326 come back).
 - **Known limit:** a free part cut from a site gets its soil and KIMPZP answers only at the next deepening, like any new site.
 
+## PSE 100+: one close station is enough for "Warunkowo" (2.01.2027)
+
+- **Owner's decision (2.01.2027):** a site with one PSE station within 10 km and no second one within 20 km is no longer
+  rejected by the grid rule. It is "Warunkowo" at best, and the card asks about the second feed (`docs/SCORING.md`).
+- Trial on a copy of 161,614 visible sites: 5,773 leave "Odpada" (133 "Warunkowo", 5,640 "Do weryfikacji"). No other verdict changes.
+- No migration. Stored sites change only after `dclh reprofile`, which needs the owner's separate yes. Not deployed when written.
+
 ## Codex report on ranking and verdicts (30.12.2026)
 
 - **Verdicts and missing data:** a verdict knows its lowest and highest score and every cap. The careful rule

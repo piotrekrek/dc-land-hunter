@@ -82,6 +82,7 @@ const PROFILE_CHECK: Readonly<Record<string, { label: string; who?: string }>> =
   planning_path: { label: "Ścieżka planistyczna" },
   planning_rent: { label: "Renta planistyczna" },
   pse_capacity: { label: "Moc przyłączeniowa stacji PSE" },
+  pse_second_station: { label: "Druga stacja PSE" },
   road_access: { label: "Dojazd do drogi publicznej" },
   score_range: { label: "Brakujące dane, od których zależy werdykt" },
   soil_i_ii: { label: "Gleby klas I–II" },

@@ -2090,6 +2090,11 @@ export interface components {
              */
             min_stations: number;
             /**
+             * Single Station Max Km
+             * @default 0
+             */
+            single_station_max_km: number;
+            /**
              * Min Station Separation Km
              * @default 1
              */
@@ -2685,6 +2690,7 @@ export interface components {
              *       "voltage_110_qualifies": false,
              *       "published_capacity_required": false,
              *       "min_stations": 2,
+             *       "single_station_max_km": 0,
              *       "min_station_separation_km": 1,
              *       "line_min_voltage_kv": 220,
              *       "line_end_within_m": 300,
