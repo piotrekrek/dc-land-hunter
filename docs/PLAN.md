@@ -40,7 +40,7 @@ two scripts of #344 (`granice` and `sources` replace them).
 - [x] Sources: last good snapshot, schedule, request intervals (P2.2, P2.4).
 - [f] Read-only reports `sources`, `powiaty`, `scoring`, `top100`, `gpz` (`docs/QA_REPORTS.md`).
 - [f] Report `granice`: comparison and command.
-- [ ] `granice` measured on real neighbouring powiaty (needs the server's stored EGiB pages).
+- [x] `granice` measured on real neighbouring powiaty: 18 powiaty in 4 regions, on a copy of the stored EGiB pages.
 - [f] Published MW tied to one station (P1.1). Owner's decision 29.12.2026: keep the nearest station **with data**, name it,
   and say when another station is nearer but has no data. No change of points. Stored sites: `dclh backfill-gpz`, **owner decides** when.
 - [f] Sites across powiat borders. Owner's decision 30.12.2026: join them. `search.join_across_powiats`, on since 31.12.2026
