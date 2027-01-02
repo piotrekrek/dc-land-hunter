@@ -483,6 +483,11 @@ def test_one_station_past_the_single_station_limit_is_red() -> None:
     assert past.category is Category.RED and "pse_stations" in keys(past.blockers)
 
 
+def test_a_zero_single_station_limit_is_off_even_with_the_station_on_the_site() -> None:
+    v = pse(StationDistances(20, True, 0.0, 31.5, single_max_km=0))
+    assert v.category is Category.RED and "pse_stations" in keys(v.blockers)
+
+
 def test_two_stations_in_range_never_ask_about_the_second() -> None:
     v = pse(StationDistances(20, True, 4.0, 20.0, single_max_km=10))
     assert v.category is Category.GREEN and "pse_second_station" not in keys(v.to_check)

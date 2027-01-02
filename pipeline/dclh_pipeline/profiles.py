@@ -155,13 +155,14 @@ def _pse_stations(
         )
         return False
     near, second, limit = st.nearest_km, st.second_km, st.max_km
+    one_is_enough = 0 < st.single_max_km and near is not None and near <= st.single_max_km
     capped = False
     if near is None or near > limit:
         where = "brak" if near is None else f"najbliższa w {_n(near)} km"
         blockers.append(
             Reason("pse_stations", f"stacja PSE 220/400 kV dalej niż {_n(limit, 0)} km ({where})")
         )
-    elif st.min_stations > 1 and (second is None or second > limit) and near <= st.single_max_km:
+    elif st.min_stations > 1 and (second is None or second > limit) and one_is_enough:
         capped = True
         positives.append(Reason("pse_stations", f"stacja PSE 220/400 kV w odległości {_n(near)} km"))
         where = "brak" if second is None else f"najbliższa w {_n(second)} km"
