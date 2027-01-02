@@ -33,6 +33,7 @@ import { loadHomeView, rememberOpenedSite } from "@/lib/homeView";
 import { level2Active } from "@/lib/level2";
 import { evidenceLabel } from "@/lib/rtb";
 import { CATEGORY_LABEL, geoportalParcelUrl, siteTitle, type SiteDetail } from "@/lib/sites";
+import { sourceLabel } from "@/lib/sources";
 import { checkGroups } from "@/lib/toCheck";
 import { cn } from "@/lib/utils";
 import { decision, freeLand } from "@/lib/verdict";
@@ -82,7 +83,7 @@ function SiteCard({ site }: { site: SiteDetail }) {
   const gap = site.categories
     .filter((c) => c.max_points - c.points >= 1)
     .sort((a, b) => b.max_points - b.points - (a.max_points - a.points))[0];
-  const headroom = site.features.published_gpz_headroom_mw?.value;
+  const headroom = site.features.published_gpz_headroom_mw;
   const zoning = site.items.find((i) => i.key === "zoning");
   const neighbours = site.features.expansion_ha?.value;
 
@@ -149,13 +150,18 @@ function SiteCard({ site }: { site: SiteDetail }) {
           <Level2 siteId={site.site_id} level2={site.level2} />
         </CardSection>
         <CardSection title="Przyłączenie i ceny" summary={`${formatNumber(connectionCost(site.project_mw).frozen / 1_000_000)} mln zł zamrożone przy ${formatMW(site.project_mw)}`}>
-          {typeof headroom === "number" && (
-            <p className="text-sm">
-              Operator publikuje <b className="font-semibold">{formatMW(headroom)}</b> wolnej mocy dla odbiorców przy pobliskim GPZ.{" "}
-              {site.published_gpz && <span data-testid="published-gpz">{site.published_gpz.text_pl} </span>}
-              To sygnał rezerwy, nie obietnica przyłączenia.
-            </p>
-          )}
+          <p className="text-sm" data-testid="grid-headroom">
+            {typeof headroom?.value === "number" && headroom.confidence !== "missing" ? (
+              <>
+                {sourceLabel(headroom.source_id)}{headroom.as_of && ` (${formatDate(headroom.as_of)})`} podaje szacunek{" "}
+                <b className="font-semibold">{headroom.value > 0 && headroom.value < 0.1 ? `poniżej ${formatMW(0.1)}` : formatMW(headroom.value)}</b>{" "}
+                {site.published_gpz?.group ? "dla grupy GPZ." : "dla GPZ lub grupy GPZ."}{" "}
+                {headroom.source_id === "enea" && "Dane dotyczą tylko odbiorców SN/nN. "}
+                {site.published_gpz ? <span data-testid="published-gpz">{site.published_gpz.text_pl} </span> : "Brak informacji o stacji. "}
+                Ta wartość nie rozstrzyga, czy teren można przyłączyć do sieci 110 kV.
+              </>
+            ) : "Brak danych o mocy dla odbiorców przy pobliskim GPZ."}
+          </p>
           <ConnectionCostCalculator estimatedMw={site.project_mw} features={site.features} />
           <PriceComparables siteId={site.site_id} />
           <PreparationCosts key={site.site_id} site={site} />

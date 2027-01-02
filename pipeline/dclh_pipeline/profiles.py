@@ -420,9 +420,15 @@ def profile_verdict(
         "odległość do GPZ 110 kV",
         f"GPZ 110 kV w odległości {_n(g.value)} km" if g else None)  # fmt: skip
     hr = f.published_gpz_headroom_mw
+    scope = "odbiorców SN/nN" if hr and hr.source_id == "enea" else "GPZ lub grupy GPZ"
+    headroom_note = (
+        f"szacunek dla {scope}: {_n(hr.value)} MW. Nie potwierdza możliwości przyłączenia na 110 kV"
+        if hr
+        else None
+    )
     add(w.headroom, _ramp_up(hr.value, spec.headroom_mw.zero, spec.headroom_mw.full) if hr else None,
         "headroom", "opublikowana moc GPZ (szacunkowa, wiąże ekspertyza do warunków przyłączenia)",
-        f"operator publikuje wolną moc przy GPZ: {_n(hr.value)} MW" if hr else None)  # fmt: skip
+        headroom_note)  # fmt: skip
     if w.pse_station and spec.pse_km is not None:  # its text and its gap are `_pse_stations`'s
         near = stations.nearest_km if stations is not None else None
         value = NEUTRAL / 100 if near is None else ramp_down(near, spec.pse_km.full, spec.pse_km.zero)

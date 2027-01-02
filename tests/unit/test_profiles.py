@@ -264,6 +264,20 @@ def test_missing_building_data_caps_green_at_yellow(name: str) -> None:
     assert "built_up" in keys(v.to_check)
 
 
+@pytest.mark.parametrize(("source", "scope"), [("enea", "SN/nN"), ("tauron", "GPZ lub grupy GPZ")])
+def test_headroom_positive_does_not_claim_available_power(source: str, scope: str) -> None:
+    result = verdict(
+        "built",
+        dist_public_road_m=None,
+        residential_min_m=F(300.0),
+        dist_gpz110_km=F(5.0),
+        published_gpz_headroom_mw=F(60.0, source),
+    )
+    text = next(item.text_pl for item in result.positives if item.key == "headroom")
+    assert scope in text and "60,0 MW" in text
+    assert "Nie potwierdza" in text and "110 kV" in text
+
+
 def test_headroom_is_measured_against_the_60_mw_target() -> None:
     for name in ("built", "container"):
         low, half, full = (verdict(name, published_gpz_headroom_mw=F(mw)).score for mw in (10.0, 30.0, 60.0))
