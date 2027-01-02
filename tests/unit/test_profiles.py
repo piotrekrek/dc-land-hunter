@@ -615,3 +615,45 @@ def test_the_range_and_the_caps_are_not_stored() -> None:
     stored = json.loads(verdict_columns({"built": verdict("built")})["profiles"])["built"]
     assert not {"score_low", "score_high", "caps"} & set(stored)
     assert {"category", "score", "to_check"} <= set(stored)
+
+
+def test_neighbouring_hall_reduces_the_clear_piece_without_covering_the_site() -> None:
+    from shapely import box
+
+    from dclh_pipeline.model.features import built_up_facts
+    from tests.unit.test_features import layer
+
+    facts = built_up_facts(box(0, 0, 500, 200), layer([box(0, 205, 500, 220)]))
+    assert facts["built_up_pct"] == F(0.0)
+    assert facts["built_free_ha"] == F(9.25)
+    site = {"area_ha": F(10.0), **facts}
+    built = verdict("built", **site)
+    assert built.category is Category.RED
+    assert "9,25 ha" in built.blockers[0].text_pl
+    assert "działający zakład" not in built.blockers[0].text_pl
+    assert verdict("container", **site).category is Category.GREEN
+    assert verdict("built", **site, powered_brownfield=F(True)).category is Category.MANUAL
+    assert verdict("built", area_ha=F(10.0), built_free_ha=F(10.0)).category is Category.GREEN
+
+
+@pytest.mark.parametrize(("name", "distance"), [("built", 380), ("container", 140)])
+def test_housing_positive_reports_the_measured_distance(name: str, distance: int) -> None:
+    v = verdict(name, residential_min_m=F(float(distance)))
+    housing = next(p for p in v.positives if p.key == "housing")
+    assert f"{distance} m" in housing.text_pl
+    assert "dalej niż" not in housing.text_pl
+
+
+def test_separated_empty_pieces_do_not_make_a_contiguous_site() -> None:
+    from shapely import MultiPolygon, box
+
+    from dclh_pipeline.model.features import built_up_facts
+    from tests.unit.test_features import layer
+
+    pieces = MultiPolygon([box(0, 0, 300, 200), box(305, 0, 605, 200)])
+    facts = built_up_facts(pieces, layer([]))
+    v = verdict("built", area_ha=F(12.0), **facts)
+    assert v.category is Category.RED
+    assert "6,00 ha" in v.blockers[0].text_pl
+    assert "zakład" not in v.blockers[0].text_pl
+    assert verdict("built", built_free_ha=F(10.0 - 1e-12)).category is Category.GREEN

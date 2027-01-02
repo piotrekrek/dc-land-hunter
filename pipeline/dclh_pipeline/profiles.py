@@ -406,7 +406,7 @@ def profile_verdict(
     h = f.residential_min_m
     add(w.housing, _ramp_up(h.value, spec.housing_m.min, spec.housing_m.full) if h else None, "housing",
         "odległość od zabudowy mieszkaniowej",
-        f"zabudowa mieszkaniowa dalej niż {_n(spec.housing_m.full, 0)} m" if h else None)  # fmt: skip
+        f"zabudowa mieszkaniowa w odległości {_n(h.value, 0)} m" if h else None)  # fmt: skip
     g = f.dist_gpz110_km
     proximity = ramp_down(g.value, spec.gpz110_km.full, spec.gpz110_km.zero) if g else None
     unmeasured = 0.0
@@ -513,11 +513,23 @@ def _built_up(
     if pct is None or free is None:
         to_check.append(ToCheck("built_up", f"Brak danych: zabudowy terenu ({PHOTO_CHECK_PL})", False))
         return False
+    brownfield = f.powered_brownfield is not None and f.powered_brownfield.value
     if pct.value <= 0:
+        # A neighbouring building or a multipart site can leave too little connected land
+        # even without a single footprint on the site. Ignore sub-square-centimetre noise.
+        if f.area_ha is None or f.area_ha.value < spec.min_area_ha or free.value + 1e-8 >= spec.min_area_ha:
+            return False
+        clearance = (
+            f"Największa spójna część po uwzględnieniu odstępów od budynków ma {_n(free.value, 2)} ha "
+            f"(wymagane {_n(spec.min_area_ha, 2)} ha)"
+        )
+        if brownfield:
+            to_check.append(ToCheck("clear_area", f"{clearance}. Sprawdź układ terenu.", True))
+            return True
+        blockers.append(Reason("clear_area", clearance, free.source_id, free.as_of))
         return False
     text = f"teren zabudowany: {_pct(pct.value)} pod budynkami, wolne od zabudowy {_n(free.value)} ha"
     too_much = pct.value > pct_over or free.value < spec.min_area_ha
-    brownfield = f.powered_brownfield is not None and f.powered_brownfield.value
     if too_much and not brownfield:
         blockers.append(Reason("built_up", f"{text} (działający zakład lub firma)", pct.source_id, pct.as_of))
         return False
