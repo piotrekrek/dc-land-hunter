@@ -16,7 +16,7 @@ from dclh_pipeline.config import load_scoring
 from dclh_pipeline.layers import AreaLayers, merge_area_layers
 from dclh_pipeline.model.features import GeomIndex, Layer, ZoningLayer
 from dclh_pipeline.model.joining import Piece, border_pieces, join_pieces
-from dclh_pipeline.model.sites import Parcel, cluster_sites, parcel_site
+from dclh_pipeline.model.sites import FREE_LAND_FLAG, Parcel, cluster_sites, parcel_site
 from dclh_pipeline.powiat_search import score_joined
 from dclh_pipeline.scoring.types import ZoningKind
 from dclh_pipeline.search import SearchDeadlineError
@@ -93,6 +93,20 @@ def test_only_clusters_at_the_border_are_kept_for_the_neighbours() -> None:
         for name, x in (("edge", 0), ("near", 945), ("inside", 500))
     ]
     assert [p.parcel_ids for p in border_pieces(sites, area, "0201")] == [("edge",), ("near",)]
+
+
+@pytest.mark.parametrize("side", ["own", "other", "none"])
+def test_land_joined_with_a_free_part_keeps_the_question_about_the_plant(side: str) -> None:
+    own, other = replace(LEFT, free_part=side == "own"), replace(RIGHT, free_part=side == "other")
+    (joined,) = join_pieces([own], [other], max_ha=80, mw_per_ha=6)
+    assert (FREE_LAND_FLAG in joined.site.flags) is (side != "none")
+
+
+def test_a_border_piece_remembers_that_it_is_a_free_part() -> None:
+    site = parcel_site(Parcel("edge", None, box(X0, Y0, X0 + 50, Y0 + 50)), mw_per_ha=6)
+    area = box(X0, Y0, X0 + 1_000, Y0 + 1_000)
+    free = replace(site, flags=[*site.flags, FREE_LAND_FLAG])
+    assert [p.free_part for p in border_pieces([site, free], area, "0201")] == [False, True]
 
 
 # --- layers --------------------

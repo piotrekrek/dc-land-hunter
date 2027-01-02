@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.model.joining import Piece, join_pieces
-from dclh_pipeline.model.sites import Parcel, parcel_site, parcels_site
+from dclh_pipeline.model.sites import FREE_LAND_FLAG, Parcel, parcel_site, parcels_site
 from dclh_pipeline.rescore import rescore_all
 from dclh_pipeline.scoring.joined_sites import free_pieces
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates, write_sites
@@ -53,7 +53,10 @@ def search(
         others = free_pieces(session, powiat, AREAS[powiat])
         if after_read:
             session.execute(text(after_read))
-        singles = [parcels_site(p.parcel_ids, p.geom, mw_per_ha=6, flags=[]) for p in own]
+        singles = [
+            parcels_site(p.parcel_ids, p.geom, mw_per_ha=6, flags=[FREE_LAND_FLAG] if p.free_part else [])
+            for p in own
+        ]
         joined = {j.site.site_id: j for j in join_pieces(own, others, max_ha=80, mw_per_ha=6)}
         sites = [s for s in singles if s.area_ha >= 10] + [j.site for j in joined.values()]
         scored = [
@@ -120,6 +123,18 @@ def test_a_piece_below_the_minimum_is_only_kept_for_the_neighbour() -> None:
     assert stored() == {}
     search(B, PIECES[B], day=1)
     assert stored() == {"b": (B, True, True), "b+c": (B, False, False)}
+
+
+def test_a_stored_free_part_of_a_built_up_cluster_marks_the_joined_site() -> None:
+    search(A, replace(PIECES[A], free_part=True))
+    with session_scope() as session:
+        assert [p.free_part for p in free_pieces(session, B, AREAS[B])] == [True]
+    for day, powiat in enumerate((B, A, B), 1):  # hidden in the joined site, the part still carries the flag
+        search(powiat, replace(PIECES[powiat], free_part=powiat == A), day=day)
+        with session_scope() as session:
+            rows = session.execute(text("SELECT parcel_ids, flags FROM sites")).all()
+        flagged = {"+".join(r.parcel_ids) for r in rows if FREE_LAND_FLAG in r.flags}
+        assert flagged == {"a", "a+b"}
 
 
 def test_three_powiaty_and_a_piece_that_is_taken() -> None:

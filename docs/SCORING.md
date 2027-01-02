@@ -54,7 +54,8 @@ A cluster with more than 5% under buildings is "Odpada" as a whole, also when em
 - The rest does not count as expansion land of the free part.
 - A parcel is never divided. An empty parcel can be the yard of the plant next to it, so a free part is never "Warto" and asks for
   a look at the photo (check `built_neighbour`).
-- A joined site over the 5% is not made: it would hide the free part again.
+- A joined site over the 5% is not made: it would hide the free part again. One that is made with a free part keeps the
+  question about the plant (`built_neighbour`).
 - A powiat changes at its next search. No migration. Weights and points do not change.
 - **Trial** (2.01.2027, a copy of 161,614 sites): of 1,636 built-up sites with enough free land, 898 give a part that is not
   rejected for DC budowane, 79 of them with 60 points or more.

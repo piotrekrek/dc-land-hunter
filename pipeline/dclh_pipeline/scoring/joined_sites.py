@@ -18,14 +18,19 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from dclh_pipeline.model.joining import Piece
-from dclh_pipeline.model.sites import GAP_M
+from dclh_pipeline.model.sites import FREE_LAND_FLAG, GAP_M
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.rating import JOINED_KEY
 
-# A piece already used by a joined site that `:powiat` has no part in is taken.
-_FREE = """
-    SELECT b.powiat, b.parcel_ids, ST_AsBinary(b.geom) AS wkb FROM border_pieces b
-    WHERE b.powiat <> :powiat AND {where}
+# A piece already used by a joined site that `:powiat` has no part in is taken. A free part of a
+# built-up cluster has the minimum area, so its own site is always stored next to it, with the flag.
+_FREE = f"""
+    SELECT b.powiat, b.parcel_ids, ST_AsBinary(b.geom) AS wkb, EXISTS (
+        SELECT 1 FROM sites s WHERE s.powiat = b.powiat AND s.joined_powiats IS NULL
+          AND s.flags @> ARRAY['{FREE_LAND_FLAG}'] AND s.parcel_ids && b.parcel_ids
+      ) AS free_part
+    FROM border_pieces b
+    WHERE b.powiat <> :powiat AND {{where}}
       AND NOT EXISTS (
         SELECT 1 FROM sites j WHERE j.joined_powiats IS NOT NULL AND NOT j.joined_powiats @> ARRAY[:powiat]
           AND j.joined_powiats @> ARRAY[b.powiat] AND j.parcel_ids && b.parcel_ids
@@ -45,7 +50,7 @@ _INSERT_PIECE = text(
 def free_pieces(session: Session, powiat: str, area: BaseGeometry) -> list[Piece]:
     """The neighbours' stored pieces along the border of `area` that its search may join."""
     rows = session.execute(_FREE_NEAR, {"powiat": powiat, "area": wkb.dumps(area), "m": 2 * GAP_M})
-    return [Piece(r.powiat, tuple(r.parcel_ids), wkb.loads(bytes(r.wkb))) for r in rows]
+    return [Piece(r.powiat, tuple(r.parcel_ids), wkb.loads(bytes(r.wkb)), r.free_part) for r in rows]
 
 
 def still_free(session: Session, powiat: str, powiats: Collection[str]) -> set[str]:
