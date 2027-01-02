@@ -42,7 +42,7 @@ its centre. `area_zones` in `config/scoring.yaml` holds such circles (`pipeline/
 - The search keeps clusters from the lowest minimum that can apply in the powiat and then holds each to its own zone.
   `search.min_parcel_ha` (1 ha) is unchanged. The list's area filter is off by default (it was 10 ha).
 
-## The free part of a built-up site (owner, 2.01.2027; off)
+## The free part of a built-up site (owner, 2.01.2027; on)
 
 A cluster with more than 5% under buildings is "Odpada" as a whole, also when empty parcels lie beside the halls. With
 `search.split_free_land: true` the search cuts it along parcel borders (`model/free_land.py`):

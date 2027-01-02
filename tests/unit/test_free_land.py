@@ -16,7 +16,10 @@ from dclh_pipeline.profiles import profile_verdicts
 from dclh_pipeline.search import SearchResult, run_search
 
 BASE = load_scoring().model_copy(update={"area_zones": ()})
-ON = BASE.model_copy(update={"search": BASE.search.model_copy(update={"split_free_land": True})})
+ON, OFF = (
+    BASE.model_copy(update={"search": BASE.search.model_copy(update={"split_free_land": on})})
+    for on in (True, False)
+)
 X0, Y0 = 640_000.0, 490_000.0
 AREA = box(X0 - 20_000, Y0 - 20_000, X0 + 20_000, Y0 + 20_000)
 # Three 400 x 400 m parcels (16 ha each) in a row; the hall takes 4 ha of the first: 8% of the cluster.
@@ -81,7 +84,7 @@ def test_the_free_parcels_become_a_site_and_the_rest_stays_one() -> None:
 
 
 def test_switched_off_the_cluster_stays_whole() -> None:
-    result = search(ROW, HALL, cfg=BASE)
+    result = search(ROW, HALL, cfg=OFF)
     assert set(sites(result)) == {("a", "b", "c")} and result.report.clusters_cut_free == 0
 
 
