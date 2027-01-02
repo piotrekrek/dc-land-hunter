@@ -136,7 +136,8 @@ def searched_in_turn(
     pieces: Mapping[str, Sequence[Piece]], order: Iterable[str], cfg: ScoringConfig
 ) -> dict[str, Joined]:
     """The joined sites after searching the powiaty in `order`, as `write_sites` keeps them: a search replaces
-    the joined sites its powiat is part of, and a piece in any other joined site is taken."""
+    the joined sites its powiat is part of, and a piece in any other joined site is taken. Land under the
+    minimum is not kept, so its pieces stay free for the next powiat."""
     joined: dict[str, Joined] = {}
     searched: set[str] = set()
     for teryt in order:
@@ -146,7 +147,8 @@ def searched_in_turn(
         for j in join_pieces(
             pieces[teryt], free, max_ha=cfg.target.large_site_split_ha, mw_per_ha=cfg.target.mw_per_ha
         ):
-            joined[j.site.site_id] = j
+            if _large_enough([j.site], cfg):
+                joined[j.site.site_id] = j
         searched.add(teryt)
     return joined
 
@@ -165,14 +167,13 @@ def production_joining(
     joined = searched_in_turn(pieces, order, cfg)
     again = searched_in_turn(pieces, order * 2, cfg)
     backwards = searched_in_turn(pieces, order[::-1], cfg)
-    large = _large_enough((j.site for j in joined.values()), cfg)
+    large = [j.site for j in joined.values()]
     inside = {pid for s in large for pid in s.parcel_ids}
     after = [s for s in before if inside.isdisjoint(s.parcel_ids)] + large
     times = Counter(pid for s in after for pid in s.parcel_ids)
     return {
         "sites": len(after),
         "joined_sites": len(large),
-        "joined_under_the_minimum": len(joined) - len(large),
         "compared_with_per_powiat": compare(before, after, owner),
         "parcels_in_two_sites": sum(n > 1 for n in times.values()),
         "changed_by_a_second_round": len(set(joined) ^ set(again)),
