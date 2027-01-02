@@ -483,17 +483,24 @@ def diff_snapshots_cmd(
 
 
 @app.command("reprofile")
-def reprofile_cmd() -> None:
+def reprofile_cmd(
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Count the changes, store nothing")] = False,
+) -> None:
     """Recompute the profile verdicts of every stored site from its stored features (no new search).
 
     The gmina's plan ogólny status is read again from the latest act list (`dclh fetch ru_acts`), so a plan
     adopted since the site was scored shows up without a new search. It goes into the verdict only: the
     stored features keep what the search saw.
     """
-    from dclh_pipeline.plan_refresh import reprofile_sites
+    from dclh_pipeline.plan_refresh import Moves, reprofile_sites
 
-    done = reprofile_sites()
-    console.print(f"profile przeliczone dla {done} lokalizacji")
+    moves = Moves()
+    done = reprofile_sites(dry_run=dry_run, moves=moves)
+    label = "próba (nic nie zapisano): " if dry_run else ""
+    console.print(f"{label}profile przeliczone dla {done} lokalizacji")
+    for (profile, before, after), n in sorted(moves.items()):
+        if before != after:
+            console.print(f"  {profile}: {before} → {after}: {n}")
 
 
 @app.command("rescore-telecom")

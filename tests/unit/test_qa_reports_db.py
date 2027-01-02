@@ -4,6 +4,7 @@ nothing that leads to a plot or a person."""
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -11,12 +12,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from shapely.geometry import LineString, Point
 from sqlalchemy import text
 
-from dclh_pipeline.config import load_sources
+from dclh_pipeline.config import load_scoring, load_sources
 from dclh_pipeline.db import session_scope
+from dclh_pipeline.model.features import Line, build_grid_index, independent_lines_fact
 from dclh_pipeline.plan_refresh import reprofile_sites
 from dclh_pipeline.qa import common, generate
+from dclh_pipeline.qa.scoring import lines_in_polygon_circle
+from dclh_pipeline.qa.top100 import _two_nodes
 from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.scoring.run import score_candidates, write_sites
 from dclh_pipeline.scoring.types import ZoningKind
@@ -178,6 +183,7 @@ def test_top100_follows_the_app_order_and_is_not_padded(world: Path) -> None:
     assert [p["site"] for p in top["positions"]] == [common.pseudonym(key, i) for i in expected]
     assert (top["summary"]["listed"], top["summary"]["shortfall"]) == (2, 98)
     assert top["summary"]["new"] is None  # nothing to compare with yet
+    assert all(set(p["level2"]) == {"kiug", "kimpzp"} for p in top["positions"])
 
 
 def test_the_next_snapshot_is_compared_with_the_one_before(world: Path) -> None:
@@ -372,3 +378,31 @@ def test_level_2_outcomes_are_disjoint_and_add_up(world: Path) -> None:
     assert level2["kiug"]["outcomes"]["error"]["n"] == level2["kiug"]["outcomes"]["never_asked"]["n"] == 1
     assert level2["kiug"]["last_answer_days_ago"] is None
     assert level2["kimpzp"]["last_answer_days_ago"]["sites"] == 1
+    assert (level2["kiug"]["attempted"], level2["kiug"]["to_ask_again_soon"]) == (1, 1)
+    assert (level2["kimpzp"]["attempted"], level2["kimpzp"]["to_ask_again_soon"]) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "rule"),
+    [
+        (5.0, 19.9, "met"),
+        (5.0, 20.1, "second_station_too_far"),
+        (5.0, None, "no_second_station_known"),
+        (21.0, 30.0, "no_station_in_range"),
+        (None, None, "stations_not_measured"),
+    ],
+)
+def test_the_two_station_rule_says_why_it_fails(first: float | None, second: float | None, rule: str) -> None:
+    assert _two_nodes(first, second, 20.0) == rule
+
+
+def test_a_line_missed_by_the_old_circle_explains_the_difference() -> None:
+    """A line 2998 m away, in a direction where the polygon that stood for the 3 km circle reaches 2996 m."""
+    site, angle = Point(0, 0), math.pi / 64  # halfway between two corners: 16 segments a quadrant
+    x, y = 2998 * math.cos(angle), 2998 * math.sin(angle)
+    tangent = LineString([(x, y), (x + 5000 * math.sin(angle), y - 5000 * math.cos(angle))])
+    grid = build_grid_index([], [Line(1, 110_000, tangent)], as_of=NOW, source_id="osm_power")
+    cfg = load_scoring()
+    fact = independent_lines_fact(site, grid, cfg)
+    assert fact is not None and fact.value == 1
+    assert lines_in_polygon_circle(site, grid, cfg) == 0

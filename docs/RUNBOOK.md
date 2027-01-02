@@ -235,7 +235,8 @@ uv run alembic -c api/alembic.ini upgrade head
 uv run dclh reprofile        # recomputes every stored site from detail.features, no new search
 ```
 
-Run it again after editing `config/profiles.yaml`. Until then a profile filter does not hide those rows (no verdict is not red).
+Run it again after editing `config/profiles.yaml`. `dclh reprofile --dry-run` stores nothing and prints, per profile, how many
+active standard sites would change their verdict and from what to what. Until then a profile filter does not hide those rows (no verdict is not red).
 
 The "to check" text of a site with no plan found says whether its gmina has a plan ogólny in force. That comes from the
 register's nationwide act list. The scheduler queues `refresh_plan_register` on Sundays at 10:00 (fetch, then
