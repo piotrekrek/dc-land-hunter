@@ -21,6 +21,7 @@ MAX_LIMIT = 30
 NOTE = (
     "Tryb PSE 100+ jest w wersji beta, a reguły (config pse100) czekają na akceptację. "
     "Dwie niezależne linie to dwie niezależne stacje PSE 220/400 kV w zasięgu (decyzja 19.12.2026). "
+    "Jedna stacja do rules.single_station_max_km daje najwyżej „Warunkowo” (decyzja 2.01.2027). "
     "Liczba linii 220/400 kV pochodzi z OpenStreetMap (szacunek, tylko informacja). "
     "Pole res to moc wiatrowa i PV (MW) w promieniu radius_km od stacji, z OpenStreetMap: szacunek, "
     "niezweryfikowany, tylko informacja (nie wpływa na kolejność). Pole notes to ręczna notatka właściciela. "

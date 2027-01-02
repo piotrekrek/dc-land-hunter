@@ -247,6 +247,7 @@ export function StacjePage() {
         <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
         Założenia: do {formatKm(rules.max_km)}, od {formatMW(rules.min_mw)}
         {rules.min_stations > 1 && ", dwie niezależne stacje PSE"}
+        {rules.min_stations > 1 && rules.single_station_max_km > 0 && ` lub jedna do ${formatKm(rules.single_station_max_km)}`}
       </summary>
       <ul className="mt-3 max-w-[80ch] list-disc space-y-1 pl-6 text-muted-foreground" data-testid="rules">
         {ruleLines(rules).map((line) => (

@@ -222,7 +222,10 @@ or a low soft score) or **manual** (a missing answer decides it, mostly the zoni
     station"). Distances are site outline to station point, EPSG:2180, stored in `sites.node_km` / `node2_km`
     (migration 0026; a search writes them with the site, `dclh backfill-node-id` fills stored sites). No second
     station in range: **red**, "brak drugiej niezależnej stacji PSE 220/400 kV w promieniu 20 km (najbliższa: …)". Nearest
-    station beyond range: red. Distances not stored yet: **"Do weryfikacji"** (blocking check), never red. `min_stations: 1`
+    station beyond range: red. **One station is enough for "Warunkowo"** (owner, 2.01.2027) when it is within
+    `pse100.single_station_max_km` (10 km; 0 switches it off): never "Warto", and the card asks about the second feed (check
+    `pse_second_station`). PSE issued conditions near Konin (5,4 km) and Domiechowice, where the second station is 25-33 km
+    away. Distances not stored yet: **"Do weryfikacji"** (blocking check), never red. `min_stations: 1`
     in `scoring.yaml` drops the second-station rule. Two OSM station points of one physical substation count as two
     stations; that overstates the second station near such pairs and is a known limit.
   - **No published capacity needed:** PSE publishes nothing for loads, so a missing figure does not exclude a station;

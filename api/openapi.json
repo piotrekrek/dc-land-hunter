@@ -5957,6 +5957,12 @@
             "title": "Min Stations",
             "default": 2
           },
+          "single_station_max_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Single Station Max Km",
+            "default": 0.0
+          },
           "min_station_separation_km": {
             "type": "number",
             "minimum": 0.0,
@@ -7183,6 +7189,7 @@
               "voltage_110_qualifies": false,
               "published_capacity_required": false,
               "min_stations": 2,
+              "single_station_max_km": 0.0,
               "min_station_separation_km": 1.0,
               "line_min_voltage_kv": 220.0,
               "line_end_within_m": 300.0,
