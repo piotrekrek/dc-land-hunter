@@ -22,6 +22,7 @@ _ERROR_CODES: tuple[tuple[str, str], ...] = (
     (r"Timeout|timed out", "source_timeout"),
     (r"ConnectError|ReadError|RemoteProtocolError|ConnectionError", "source_unreachable"),
     (r"^HTTPStatusError", "source_http_error"),
+    (r"^DocumentNotFoundError", "source_document_moved"),
     (r"^ParseError|not well-formed", "source_bad_data"),
     (r"^RuntimeError: not refreshed", "source_not_refreshed"),
     (r"^(IntegrityError|OperationalError|ProgrammingError|DataError)", "database_error"),
