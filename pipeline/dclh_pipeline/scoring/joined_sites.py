@@ -18,19 +18,20 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from dclh_pipeline.model.joining import Piece
-from dclh_pipeline.model.sites import FREE_LAND_FLAG, GAP_M
+from dclh_pipeline.model.sites import GAP_M
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.rating import JOINED_KEY
 
 # A piece already used by a joined site that `:powiat` has no part in is taken. A free part of a
-# built-up cluster has the minimum area, so its own site is always stored next to it, with the flag.
-_FREE = f"""
+# built-up cluster has the minimum area, so its own site is always stored next to it, with the fact.
+_FREE = """
     SELECT b.powiat, b.parcel_ids, ST_AsBinary(b.geom) AS wkb, EXISTS (
         SELECT 1 FROM sites s WHERE s.powiat = b.powiat AND s.joined_powiats IS NULL
-          AND s.flags @> ARRAY['{FREE_LAND_FLAG}'] AND s.parcel_ids && b.parcel_ids
+          AND s.parcel_ids && b.parcel_ids
+          AND s.detail #>> '{{features,cut_from_built_up,value}}' = 'true'
       ) AS free_part
     FROM border_pieces b
-    WHERE b.powiat <> :powiat AND {{where}}
+    WHERE b.powiat <> :powiat AND {where}
       AND NOT EXISTS (
         SELECT 1 FROM sites j WHERE j.joined_powiats IS NOT NULL AND NOT j.joined_powiats @> ARRAY[:powiat]
           AND j.joined_powiats @> ARRAY[b.powiat] AND j.parcel_ids && b.parcel_ids

@@ -11,6 +11,7 @@ from shapely.geometry import box
 from sqlalchemy import text
 
 from dclh_pipeline.db import session_scope
+from dclh_pipeline.model.features import GeomIndex, Layer
 from dclh_pipeline.model.joining import Piece, join_pieces
 from dclh_pipeline.model.sites import FREE_LAND_FLAG, Parcel, parcel_site, parcels_site
 from dclh_pipeline.rescore import rescore_all
@@ -20,6 +21,7 @@ from tests.unit.test_scoring_run import CFG, X0, Y0, layers
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("migrated_db")]
 AT = datetime(2026, 12, 31, tzinfo=UTC)
+LAYERS = replace(layers(), buildings=Layer("bdot10k", GeomIndex([]), AT))
 A, B, C = "0201", "0202", "0203"
 AREAS = {
     A: box(X0 - 5_000, Y0, X0, Y0 + 5_000),
@@ -61,7 +63,7 @@ def search(
         sites = [s for s in singles if s.area_ha >= 10] + [j.site for j in joined.values()]
         scored = [
             replace(s, powiats=joined[s.site.site_id].powiats) if s.site.site_id in joined else s
-            for s in score_candidates(sites, layers(), CFG)
+            for s in score_candidates(sites, LAYERS, CFG)
         ]
         write_sites(session, [*scored, *small], scored_at=AT + timedelta(days=day), powiat=powiat, pieces=own)
 
@@ -125,16 +127,18 @@ def test_a_piece_below_the_minimum_is_only_kept_for_the_neighbour() -> None:
     assert stored() == {"b": (B, True, True), "b+c": (B, False, False)}
 
 
+CUT = "SELECT parcel_ids FROM sites WHERE detail #>> '{features,cut_from_built_up,value}' = 'true'"
+
+
 def test_a_stored_free_part_of_a_built_up_cluster_marks_the_joined_site() -> None:
     search(A, replace(PIECES[A], free_part=True))
     with session_scope() as session:
         assert [p.free_part for p in free_pieces(session, B, AREAS[B])] == [True]
-    for day, powiat in enumerate((B, A, B), 1):  # hidden in the joined site, the part still carries the flag
+    for day, powiat in enumerate((B, A, B), 1):  # hidden in the joined site, the part still carries the fact
         search(powiat, replace(PIECES[powiat], free_part=powiat == A), day=day)
         with session_scope() as session:
-            rows = session.execute(text("SELECT parcel_ids, flags FROM sites")).all()
-        flagged = {"+".join(r.parcel_ids) for r in rows if FREE_LAND_FLAG in r.flags}
-        assert flagged == {"a", "a+b"}
+            rows = session.execute(text(CUT)).all()
+        assert {"+".join(r.parcel_ids) for r in rows} == {"a", "a+b"}
 
 
 def test_three_powiaty_and_a_piece_that_is_taken() -> None:
