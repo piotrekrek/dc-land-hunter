@@ -9,11 +9,13 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from shapely import STRtree, union_all
 from shapely.geometry.base import BaseGeometry
+
+type PieceMinimum = float | Callable[[BaseGeometry], float]
 
 GAP_M = 5.0  # parcels closer than this belong to the same site
 EXPANSION_GAP_M = 20.0  # other parcels this close to a site count as land to grow it (about one road width)
@@ -41,8 +43,7 @@ class Site:
 
 def _components(geoms: list[BaseGeometry], gap: float) -> list[list[int]]:
     """Connected components of geometries whose distance is at most `gap` (union-find over an STRtree)."""
-    buffered = [g.buffer(gap / 2) for g in geoms]
-    tree = STRtree(buffered)
+    tree = STRtree(geoms)
     parent = list(range(len(geoms)))
 
     def find(i: int) -> int:
@@ -51,8 +52,8 @@ def _components(geoms: list[BaseGeometry], gap: float) -> list[list[int]]:
             i = parent[i]
         return i
 
-    for i, other in enumerate(buffered):
-        for j in tree.query(other, predicate="intersects"):
+    for i, other in enumerate(geoms):
+        for j in tree.query(other, predicate="dwithin", distance=gap):
             if j > i:
                 parent[find(i)] = find(int(j))
 
@@ -93,7 +94,9 @@ def _split_by_grid(group: list[Parcel], max_site_ha: float, gap_m: float) -> lis
     return pieces
 
 
-def _merge_small_pieces(pieces: list[list[Parcel]], min_piece_ha: float, gap_m: float) -> list[list[Parcel]]:
+def _merge_small_pieces(
+    pieces: list[list[Parcel]], min_piece_ha: PieceMinimum, gap_m: float
+) -> list[list[Parcel]]:
     """Join each piece under `min_piece_ha` to the smallest piece it touches, smallest first.
 
     The grid cut ignores parcel shapes, so a contiguous block can fall into two cells as two pieces that are
@@ -112,13 +115,20 @@ def _merge_small_pieces(pieces: list[list[Parcel]], min_piece_ha: float, gap_m: 
     def key(piece: list[Parcel]) -> tuple[float, list[str]]:
         return float(sum(p.geom.area for p in piece)) / 10_000, sorted(p.parcel_id for p in piece)
 
+    def minimum(piece: list[Parcel]) -> float:
+        if callable(min_piece_ha):
+            return min_piece_ha(union_all([p.geom for p in piece]))
+        return min_piece_ha
+
     keys = [key(piece) for piece in pieces]
+    minima = [minimum(piece) for piece in pieces]
     alive = set(range(len(pieces)))
-    while small := [i for i in alive if touching[i] and keys[i][0] < min_piece_ha]:
+    while small := [i for i in alive if touching[i] and keys[i][0] < minima[i]]:
         i = min(small, key=keys.__getitem__)
         j = min(touching[i], key=keys.__getitem__)
         pieces[j].extend(pieces[i])
         keys[j] = key(pieces[j])
+        minima[j] = minimum(pieces[j])  # the centroid may have changed zones
         alive.remove(i)
         for k in touching[i]:
             touching[k].discard(i)
@@ -135,7 +145,7 @@ def cluster_sites(
     mw_per_ha: float,
     split_suggestion_ha: float,
     max_site_ha: float | None = None,
-    min_piece_ha: float | None = None,
+    min_piece_ha: PieceMinimum | None = None,
 ) -> list[Site]:
     """Cluster parcels into sites, per zone. Parcels with no zone are clustered among themselves.
 

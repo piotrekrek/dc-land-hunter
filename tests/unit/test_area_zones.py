@@ -138,3 +138,21 @@ def test_search_keeps_a_seven_hectare_cluster_near_warsaw_only() -> None:
     assert site.zone is not None and site.score.estimated_mw == pytest.approx(84)
     far = _search(PKIN[0] - 200_000, PKIN[1])  # 200 km west: the 10 ha rule
     assert far.report.clusters_below_min_area == 2 and far.scored == []
+
+
+@pytest.mark.parametrize(("cell", "expected"), [(650, [27, 27, 36]), (660, [9, 27, 27, 27])])
+def test_split_site_uses_each_pieces_minimum_in_a_powiat_crossing_the_zone(
+    cell: int, expected: list[int]
+) -> None:
+    # A 90 ha strip cuts into 27 + 27 + 27 + 9 ha. Its tail must rejoin outside the zone only.
+    x = int(cell * (CFG.target.large_site_split_ha * 10_000) ** 0.5)
+    y = PKIN[1]
+    area = box(PKIN[0] - 60_000, y - 100, PKIN[0] - 40_000, y + 500)
+    grid = build_grid_index([], [Line(1, 110_000, LineString([(x, y), (x + 3000, y)]))])
+    parcels = gpd.GeoDataFrame(
+        {"parcel_id": [str(i) for i in range(30)]},
+        geometry=[box(x + i * 100, y, x + (i + 1) * 100, y + 300) for i in range(30)],
+        crs=2180,
+    )
+    result = run_search(area, SiteLayers(grid=grid), CFG, lambda tiles: parcels)
+    assert sorted(s.site.area_ha for s in result.scored) == expected

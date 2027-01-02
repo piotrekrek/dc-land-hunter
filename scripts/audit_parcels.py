@@ -14,7 +14,7 @@ from shapely import union_all
 
 from dclh_pipeline.config import load_scoring
 from dclh_pipeline.model.sites import Parcel, cluster_sites
-from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config
+from dclh_pipeline.scoring.zones import area_zone, split_minimum, zoned_config
 
 
 def audit(frame, cfg):
@@ -30,7 +30,7 @@ def audit(frame, cfg):
     ):
         raise ValueError("Expected unique parcel IDs and valid polygon geometries")
     parcels = [Parcel(str(i), None, g) for i, g in zip(ids, shapes, strict=True)]
-    minimum = lowest_ha_min(cfg, union_all(list(shapes)).envelope)
+    minimum = split_minimum(cfg, union_all(list(shapes)).envelope)
     target = cfg.target
 
     def eligible(group):

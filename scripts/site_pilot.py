@@ -13,7 +13,7 @@ from shapely import STRtree, union_all
 
 from dclh_pipeline.config import load_scoring
 from dclh_pipeline.model.sites import Parcel, cluster_sites
-from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config
+from dclh_pipeline.scoring.zones import area_zone, split_minimum, zoned_config
 
 REGISTER = {"ZRN": "nieruchome", "ZRA": "archeo"}
 SHAPES = {"area": "Polygon", "line": "LineString", "point": "Point"}
@@ -94,7 +94,7 @@ def scenarios(frame, cfg):
     parcels = sorted(
         [Parcel(str(i), None, g) for i, g in zip(ids, shapes, strict=True)], key=lambda p: p.parcel_id
     )
-    floor = lowest_ha_min(cfg, union_all(list(shapes)).envelope)
+    floor = split_minimum(cfg, union_all(list(shapes)).envelope)
 
     def group(limit):
         return cluster_sites(
