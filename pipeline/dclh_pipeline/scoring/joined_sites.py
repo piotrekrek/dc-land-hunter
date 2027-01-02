@@ -22,9 +22,15 @@ from dclh_pipeline.model.sites import GAP_M
 from dclh_pipeline.scoring import history
 from dclh_pipeline.scoring.rating import JOINED_KEY
 
-# A piece already used by a joined site that `:powiat` has no part in is taken.
+# A piece already used by a joined site that `:powiat` has no part in is taken. A free part of a
+# built-up cluster has the minimum area, so its own site is always stored next to it, with the fact.
 _FREE = """
-    SELECT b.powiat, b.parcel_ids, ST_AsBinary(b.geom) AS wkb FROM border_pieces b
+    SELECT b.powiat, b.parcel_ids, ST_AsBinary(b.geom) AS wkb, EXISTS (
+        SELECT 1 FROM sites s WHERE s.powiat = b.powiat AND s.joined_powiats IS NULL
+          AND s.parcel_ids && b.parcel_ids
+          AND s.detail #>> '{{features,cut_from_built_up,value}}' = 'true'
+      ) AS free_part
+    FROM border_pieces b
     WHERE b.powiat <> :powiat AND {where}
       AND NOT EXISTS (
         SELECT 1 FROM sites j WHERE j.joined_powiats IS NOT NULL AND NOT j.joined_powiats @> ARRAY[:powiat]
@@ -45,7 +51,7 @@ _INSERT_PIECE = text(
 def free_pieces(session: Session, powiat: str, area: BaseGeometry) -> list[Piece]:
     """The neighbours' stored pieces along the border of `area` that its search may join."""
     rows = session.execute(_FREE_NEAR, {"powiat": powiat, "area": wkb.dumps(area), "m": 2 * GAP_M})
-    return [Piece(r.powiat, tuple(r.parcel_ids), wkb.loads(bytes(r.wkb))) for r in rows]
+    return [Piece(r.powiat, tuple(r.parcel_ids), wkb.loads(bytes(r.wkb)), r.free_part) for r in rows]
 
 
 def still_free(session: Session, powiat: str, powiats: Collection[str]) -> set[str]:

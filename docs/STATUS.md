@@ -17,6 +17,14 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
+## The free part of a built-up site (2.01.2027, off)
+
+- **Owner's decision (2.01.2027):** rate the unbuilt part of a built-up site on its own. The search does it with
+  `search.split_free_land: true` (`docs/SCORING.md`). It is **off** until the owner agrees to new sites in the database.
+- Switched on, each powiat changes at its next search. No migration, no rescore.
+- The search code gives the same free parts as the trial on all 503 trial sites of Mazowieckie and Dolnośląskie (326 come back).
+- **Known limit:** a free part cut from a site gets its soil and KIMPZP answers only at the next deepening, like any new site.
+
 ## PSE 100+: one close station is enough for "Warunkowo" (2.01.2027)
 
 - **Owner's decision (2.01.2027):** a site with one PSE station within 10 km and no second one within 20 km is no longer

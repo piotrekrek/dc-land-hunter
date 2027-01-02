@@ -39,6 +39,7 @@ from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.config import Prefilter, ProfilesConfig, ScoringConfig
 from dclh_pipeline.model.features import GeomIndex, GridIndex, SiteLayers, ZoningLayer
+from dclh_pipeline.model.free_land import CUT_FLAG, split_free_land
 from dclh_pipeline.model.joining import Piece, border_pieces
 from dclh_pipeline.model.provenance import Confidence
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites, expansion_ha, parcel_site
@@ -71,6 +72,7 @@ class SearchReport:
     parcels_below_min: int = 0
     clusters: int = 0
     clusters_below_min_area: int = 0
+    clusters_cut_free: int = 0  # built-up clusters whose unbuilt part became a site of its own
     scored: int = 0
     excluded: int = 0
     small_candidates: int = 0  # parcels in the small size range near enough to the grid
@@ -91,6 +93,7 @@ class SearchReport:
             ("  pominięte (poniżej min. powierzchni działki)", str(self.parcels_below_min)),
             ("Klastry (lokalizacje)", str(self.clusters)),
             ("  poniżej minimalnej powierzchni", str(self.clusters_below_min_area)),
+            ("  zabudowane, z wydzieloną wolną częścią", str(self.clusters_cut_free)),
             ("Ocenione", str(self.scored)),
             ("  wykluczone twardymi filtrami", str(self.excluded)),
             ("Małe działki (do 2 ha) blisko sieci", str(self.small_candidates)),
@@ -270,6 +273,24 @@ def run_search(
         max_site_ha=cfg.target.large_site_split_ha,
         min_piece_ha=split_minimum(cfg, area),
     )
+    if cfg.search.split_free_land and profiles is not None and layers.buildings is not None:
+        parcel_of = {p.parcel_id: p for p in parcels}
+        cut = [
+            split_free_land(
+                s,
+                parcel_of,
+                layers.buildings,
+                built_up_pct_over=profiles.hard.built_up_pct_over,
+                minimum_ha=lambda geom: zoned_config(cfg, area_zone(cfg, geom)).target.ha_min,
+                industrial=layers.industrial,
+                grid=grid,
+                mw_per_ha=cfg.target.mw_per_ha,
+                split_suggestion_ha=cfg.target.large_site_split_ha,
+            )
+            for s in sites
+        ]
+        report.clusters_cut_free = sum(len(c) > 1 for c in cut)
+        sites = [s for c in cut for s in c]
     report.clusters = len(sites)
     big = [
         replace(s, flags=[*s.flags, "seed_grid"])
@@ -277,8 +298,11 @@ def run_search(
         if s.area_ha >= zoned_config(cfg, area_zone(cfg, s.geom)).target.ha_min
     ]
     report.clusters_below_min_area = len(sites) - len(big)
-    # Expansion land: every fetched parcel counts, also the small lots and other powiats' parcels.
-    expansion = expansion_ha(big, [str(p) for p in fetched["parcel_id"]], list(fetched.geometry))
+    # Expansion land: every fetched parcel counts, also the small lots and other powiats' parcels, but not the
+    # built-up land a free part was just cut from.
+    cut_off = {pid for s in sites if CUT_FLAG in s.flags for pid in s.parcel_ids}
+    around = fetched[~fetched["parcel_id"].astype(str).isin(cut_off)] if cut_off else fetched
+    expansion = expansion_ha(big, [str(p) for p in around["parcel_id"]], list(around.geometry))
     layers = replace(
         layers,
         expansion_ha={

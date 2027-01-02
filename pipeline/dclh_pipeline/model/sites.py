@@ -17,6 +17,7 @@ from shapely.geometry.base import BaseGeometry
 
 type PieceMinimum = float | Callable[[BaseGeometry], float]
 
+FREE_LAND_FLAG = "free_part"  # the unbuilt part of a built-up cluster (`free_land.py`)
 GAP_M = 5.0  # parcels closer than this belong to the same site
 EXPANSION_GAP_M = 20.0  # other parcels this close to a site count as land to grow it (about one road width)
 

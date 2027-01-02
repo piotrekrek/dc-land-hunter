@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from shapely import STRtree, union_all
 from shapely.geometry.base import BaseGeometry
 
-from dclh_pipeline.model.sites import GAP_M, Site, parcels_site
+from dclh_pipeline.model.sites import FREE_LAND_FLAG, GAP_M, Site, parcels_site
 
 JOINED_FLAG = "joined_powiats"
 
@@ -26,6 +26,7 @@ class Piece:
     powiat: str
     parcel_ids: tuple[str, ...]
     geom: BaseGeometry
+    free_part: bool = False  # cut from a built-up cluster (`free_land.py`)
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,11 @@ class Joined:
 def border_pieces(sites: Sequence[Site], area: BaseGeometry, powiat: str) -> list[Piece]:
     """The clusters that reach the border of `area`, whatever their size."""
     border = area.boundary
-    return [Piece(powiat, s.parcel_ids, s.geom) for s in sites if s.geom.distance(border) <= GAP_M]
+    return [
+        Piece(powiat, s.parcel_ids, s.geom, FREE_LAND_FLAG in s.flags)
+        for s in sites
+        if s.geom.distance(border) <= GAP_M
+    ]
 
 
 def join_pieces(
@@ -82,11 +87,14 @@ def join_pieces(
         for i in members:
             land[pieces[i].powiat] = land.get(pieces[i].powiat, 0.0) + areas[i]
         powiats = tuple(sorted(land, key=lambda t: (-land[t], t)))
+        flags = ["multi_parcel", "no_zone", JOINED_FLAG]
+        if any(pieces[i].free_part for i in members):
+            flags.append(FREE_LAND_FLAG)
         site = parcels_site(
             ids(members),
             union_all([pieces[i].geom for i in members]),
             mw_per_ha=mw_per_ha,
-            flags=["multi_parcel", "no_zone", JOINED_FLAG],
+            flags=flags,
         )
         out.append(Joined(site, powiats))
     return sorted(out, key=lambda j: j.site.site_id)

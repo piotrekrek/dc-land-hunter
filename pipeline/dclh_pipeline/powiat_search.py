@@ -51,6 +51,7 @@ from dclh_pipeline.parcel_check import check_buffer_m
 from dclh_pipeline.response_cache import ResponseCache
 from dclh_pipeline.scoring.rating import OUTSIDE_AOI_KEY
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates
+from dclh_pipeline.scoring.types import SiteFeatures
 from dclh_pipeline.scoring.zones import area_zone, zoned_config
 from dclh_pipeline.search import (
     SamplingAbortedError,
@@ -137,6 +138,12 @@ class _StepTimer:
         self.seconds[name] = time.monotonic() - self._started
 
 
+def too_built_up(f: SiteFeatures, pct_over: float) -> bool:
+    """Rejected for its buildings in every profile, and not a powered brownfield (`profiles._built_up`)."""
+    brownfield = f.powered_brownfield is not None and f.powered_brownfield.value
+    return f.built_up_pct is not None and f.built_up_pct.value > pct_over and not brownfield
+
+
 def score_joined(
     joined: Sequence[Joined],
     own: str,
@@ -151,6 +158,9 @@ def score_joined(
     per neighbour. A joined site below the minimum area is left out, like any other cluster. When the layers
     of a neighbour cannot be loaded, the sites it shares are left out too and their parts stay on the list:
     half the layers would hide a flood zone or a house, and the rest of the search is still good.
+
+    With `search.split_free_land` a joined site rejected for its buildings is left out as well: joining a free
+    part with the halls across the border would hide it again.
     """
     big = [
         j for j in joined if j.site.area_ha >= zoned_config(cfg, area_zone(cfg, j.site.geom)).target.ha_min
@@ -173,6 +183,9 @@ def score_joined(
         land = union_all([j.site.geom for j in of_group.values()])
         site_layers = build_site_layers(static, layers, load_industrial(static, land))
         scored = score_candidates([j.site for j in of_group.values()], site_layers, cfg)
+        if cfg.search.split_free_land:
+            limit = load_profiles().hard.built_up_pct_over
+            scored = [s for s in scored if not too_built_up(s.features, limit)]
         out += [replace(s, powiats=of_group[s.site.site_id].powiats) for s in scored]
     return out
 

@@ -150,6 +150,9 @@ search:
   # Join land on both sides of a powiat border into one site (owner's decision 30.12.2026). A border is joined
   # once both powiats have been searched with this on. On since 31.12.2026 (owner's decision).
   join_across_powiats: true
+  # Cut the unbuilt parcels out of a cluster with too many buildings and rate them as a site of their own (owner's
+  # decision 2.01.2027). Off until the owner agrees to new sites in the database; a powiat changes at its next search.
+  split_free_land: false
 
 # Search funnel, level 2 (PLAN.md "Search funnel", F2): the `deepen` job asks KIUG (soil) and KIMPZP (zoning
 # points) for stored sites only. Qualifying: not red in every profile and score >= min_score, plus watched and
