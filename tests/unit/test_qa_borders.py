@@ -60,6 +60,22 @@ def test_two_sites_of_12_ha_merge() -> None:
     assert (diff["sites_before"], diff["sites_after"], diff["merge"], diff["new"]) == (2, 1, 1, 0)
 
 
+def test_production_joining_finds_the_same_land_in_any_order() -> None:
+    out = run({"a": west(6), "b": east(6), "c": west(12, Y + 1_000), "d": east(12, Y + 1_000)})
+    joining = out["production_joining"]
+    assert (joining["sites"], joining["joined_sites"], joining["parcels_in_two_sites"]) == (2, 2, 0)
+    assert (joining["changed_by_a_second_round"], joining["not_found_in_reverse_order"]) == (0, 0)
+    diff = joining["compared_with_per_powiat"]
+    assert (diff["new"], diff["merge"], diff["old_sites_lost"]) == (1, 1, 0)
+
+
+def test_production_joining_keeps_land_apart_over_the_cut_size_and_below_the_minimum() -> None:
+    small = run({"a": west(4), "b": east(4)})["production_joining"]
+    assert (small["sites"], small["joined_sites"], small["joined_under_the_minimum"]) == (0, 0, 1)
+    large = run({"a": west(50), "b": east(50)})["production_joining"]
+    assert (large["sites"], large["joined_sites"]) == (2, 0)
+
+
 def test_a_site_that_gains_a_small_neighbour_is_an_extension() -> None:
     diff = run({"a": west(12), "b": east(3)})["joint_vs_per_powiat"]
     assert (diff["extension"], diff["merge"], diff["new"]) == (1, 0, 0)
