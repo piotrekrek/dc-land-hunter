@@ -10,14 +10,22 @@ from typing import Any
 
 import numpy as np
 from shapely import wkb
+from shapely.geometry.base import BaseGeometry
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from dclh_pipeline.config import load_scoring
-from dclh_pipeline.model.features import GridIndex, Line, build_grid_index, independent_lines_fact
+from dclh_pipeline.config import ScoringConfig, load_scoring
+from dclh_pipeline.model.features import (
+    M_PER_KM,
+    GridIndex,
+    Line,
+    build_grid_index,
+    count_lines,
+    independent_lines_fact,
+)
 from dclh_pipeline.qa.common import share
 from dclh_pipeline.qa.scan import LAYERS, SiteRow
-from dclh_pipeline.scoring.level2 import KIMPZP, KIUG, Outcome
+from dclh_pipeline.scoring.level2 import KIMPZP, KIUG, RETRY, Outcome, outcome_of
 
 PROFILES = ("built", "container", "pse100")
 LEVEL2 = (KIUG, KIMPZP)
@@ -129,15 +137,9 @@ class ScoringCounter:
 
     def _level2(self, row: SiteRow) -> None:
         for layer, source in ((KIUG, row.soil_source), (KIMPZP, row.zoning_source)):
-            one = (row.level2 or {}).get(layer)
-            if one is not None:
-                self.level2[layer][one["outcome"]] += 1
-                if one["ok_at"]:
-                    self.answered_at[layer].append(datetime.fromisoformat(one["ok_at"]))
-            elif row.depth < 2:
-                self.level2[layer]["never_asked"] += 1
-            else:  # asked before outcomes were kept: only a fact of that service proves an answer
-                self.level2[layer]["answered_before_records" if source == layer else "no_record"] += 1
+            self.level2[layer][outcome_of(row.level2, layer, depth=row.depth, source=source)] += 1
+            if ok_at := ((row.level2 or {}).get(layer) or {}).get("ok_at"):
+                self.answered_at[layer].append(datetime.fromisoformat(ok_at))
 
     def _lines(self, row: SiteRow) -> None:
         value = (row.lines or {}).get("value")
@@ -163,6 +165,15 @@ def load_line_index(session: Session) -> tuple[GridIndex, datetime | None]:
     return build_grid_index([], lines, as_of=as_of, source_id="osm_power"), as_of
 
 
+def lines_in_polygon_circle(site: BaseGeometry, grid: GridIndex, cfg: ScoringConfig) -> int:
+    """The count as searches made it before 29.12.2026 (#346), to tell that change from a real difference."""
+    radius = cfg.grid.two_independent_110_lines_within_km * M_PER_KM
+    circle = site.buffer(radius)
+    index = grid.line110_physical
+    near = {i for i, g in zip(index.ids, index.geoms.geoms, strict=True) if circle.intersects(g)}
+    return count_lines(near, grid.line110_names)
+
+
 def recount_lines(session: Session, sample: int = RECOUNT_SAMPLE) -> dict[str, Any]:
     """Count the 110 kV lines again for a fixed sample of active standard sites, from the stored lines.
 
@@ -180,8 +191,10 @@ def recount_lines(session: Session, sample: int = RECOUNT_SAMPLE) -> dict[str, A
     ).all()
     out = {"same_extract": Counter[str](), "older_extract": Counter[str]()}
     differences: Counter[int] = Counter()
+    old_circle = 0
     for geom, stored in rows:
-        fact = independent_lines_fact(wkb.loads(bytes(geom)), grid, cfg)
+        site = wkb.loads(bytes(geom))
+        fact = independent_lines_fact(site, grid, cfg)
         value = (stored or {}).get("value")
         as_of = (stored or {}).get("as_of")
         same = as_of is not None and grid_as_of is not None and datetime.fromisoformat(as_of) == grid_as_of
@@ -193,14 +206,18 @@ def recount_lines(session: Session, sample: int = RECOUNT_SAMPLE) -> dict[str, A
         else:
             group["different"] += 1
             differences[int(value) - fact.value] += 1
+            old_circle += lines_in_polygon_circle(site, grid, cfg) == value
     return {
         "sample": len(rows),
         "sample_rule": f"the first {sample} active standard sites by md5(site_id); the same ones every time",
         "grid_in_database": grid_as_of.date().isoformat() if grid_as_of else None,
         **{name: {k: c[k] for k in ("equal", "different", "not_comparable")} for name, c in out.items()},
         "stored_minus_recounted": {str(k): n for k, n in sorted(differences.items())},
+        "explained_by_the_old_circle": old_circle,
         "reading": "different on the same extract: the code or the stored count is wrong. On an older "
-        "extract the map may simply have changed; the next search of the powiat updates it.",
+        "extract the map may simply have changed; the next search of the powiat updates it. "
+        "explained_by_the_old_circle counts the differences that come back with the circle used before "
+        "29.12.2026: a polygon up to 4 m inside the 3 km, so a line just within reach was missed.",
     }
 
 
@@ -248,6 +265,8 @@ def _level2_section(c: ScoringCounter, active: int, now: datetime) -> dict[str, 
         layer: {
             "outcomes": {k: share(c.level2[layer][k], active, "active standard sites") for k in LEVEL2_KEYS},
             "sums_to_population": sum(c.level2[layer].values()) == active,
+            "attempted": sum(n for k, n in c.level2[layer].items() if k != "never_asked"),
+            "to_ask_again_soon": sum(c.level2[layer][o.value] for o in RETRY),
             "last_answer_days_ago": None
             if not (days := sorted((now - t).days for t in c.answered_at[layer]))
             else {"median": days[len(days) // 2], "max": days[-1], "sites": len(days)},

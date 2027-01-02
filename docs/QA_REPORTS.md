@@ -130,6 +130,8 @@ so it adds up to the population; `every_cause` also counts the ones that come to
 record: `answered_before_records` when they hold a fact of that service, else `no_record`. `last_answer_days_ago` is the age of
 the last answer, never of a failed try.
 
+`to_ask_again_soon` are `partial` and `error`: the planner asks those again after 3 days, every other answer after 180.
+
 `lines_110kv` compares the stored count with the N-1 points, with the stored text, and with a new count for a fixed sample of
 2000 sites. A difference on the `same_extract` points at the code; on an `older_extract` the map may have changed.
 
@@ -145,7 +147,9 @@ Distances and areas are rounded.
 `score` is the list's score; `profile.score` is the profile's own, which decides the verdict. `profile` also has the score
 with every gap at its worst and best (`score_low`, `score_high`), what the score alone would give (`score_alone_gives`), the
 causes and caps as in `verdict_causes`, the blockers, the unknown inputs, and whether an admin holds the site. PSE 100+ can be
-checked with `dist_pse_node_km`, `dist_second_pse_node_km` and `two_pse_nodes_in_range`. `depth` 2 means KIUG and KIMPZP were
+checked with `dist_pse_node_km`, `dist_second_pse_node_km` and `two_pse_nodes_rule`: `met`, `second_station_too_far`,
+`no_second_station_known`, `no_station_in_range` or `stations_not_measured`. `level2` is the outcome of KIUG and KIMPZP for the
+site, in the words of the `scoring` report. `depth` 2 means KIUG and KIMPZP were
 asked, not that they answered: compare with `missing`. `possibly_the_same_land` lists pairs within 50 m of each other.
 
 ## `gpz`

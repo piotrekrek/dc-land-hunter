@@ -74,6 +74,17 @@ def site_outcomes(answers: pd.DataFrame, answered: AbstractSet[str]) -> dict[str
     return out
 
 
+def outcome_of(record: Mapping[str, Any] | None, layer: str, *, depth: int, source: str | None) -> str:
+    """One service's outcome for a stored site. `source` is the source of the fact it holds: a site asked
+    before outcomes were kept has only that as proof of an answer."""
+    one = (record or {}).get(layer)
+    if one is not None:
+        return str(one["outcome"])
+    if depth < DEPTH:
+        return "never_asked"
+    return "answered_before_records" if source == layer else "no_record"
+
+
 def updated_record(
     old: Mapping[str, Any] | None, asked: Mapping[str, Outcome], now: datetime
 ) -> dict[str, dict[str, Any]]:

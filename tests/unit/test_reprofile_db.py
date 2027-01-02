@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from dclh_pipeline import cli
 from dclh_pipeline.db import session_scope
+from dclh_pipeline.plan_refresh import Moves, reprofile_sites
 from dclh_pipeline.scoring import rating
 from dclh_pipeline.scoring.run import score_candidates, write_sites
 from dclh_pipeline.snapshots import SnapshotStore
@@ -76,3 +77,32 @@ def test_reprofile_reads_the_gmina_plan_from_the_latest_act_list(
             text("SELECT count(*) FROM sites WHERE detail -> 'features' ->> 'gmina_plan_ogolny' IS NOT NULL")
         ).scalar_one()
     assert stamped == 0
+
+
+def test_a_dry_run_counts_the_changes_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rating, "get_settings", lambda: SimpleNamespace(raw_dir=tmp_path))
+    with session_scope() as session:
+        write_sites(
+            session,
+            score_candidates(parcel_sites(), layers(), CFG),
+            scored_at=datetime(2026, 11, 13, tzinfo=UTC),
+            powiat="0805",
+        )
+    reprofile_sites()
+    stored = text("SELECT site_id, profiles::text FROM sites ORDER BY 1")
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE sites SET profiles = jsonb_set(profiles, '{built,category}', '\"green\"')")
+        )
+        before = session.execute(stored).all()
+        active = session.execute(
+            text("SELECT count(*) FROM sites WHERE kind = 'standard' AND NOT excluded")
+        ).scalar_one()
+    moves = Moves()
+    assert reprofile_sites(dry_run=True, moves=moves) == len(before)
+    assert sum(n for (p, old, _), n in moves.items() if p == "built" and old == "green") == active > 0
+    assert sum(n for (p, _, _), n in moves.items() if p == "container") == active
+    with session_scope() as session:
+        assert session.execute(stored).all() == before

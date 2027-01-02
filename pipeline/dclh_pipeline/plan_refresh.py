@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from typing import Any
 
 from shapely import wkb
@@ -20,12 +21,16 @@ from dclh_pipeline.sources.ru import RuActRegisterConnector
 
 REPROFILE_PAGE = 2000  # sites per page
 
+# (profile, stored verdict, new verdict) -> active standard sites, the ones the lists and reports count
+Moves = Counter[tuple[str, str, str]]
 
-def reprofile_sites() -> int:
+
+def reprofile_sites(*, dry_run: bool = False, moves: Moves | None = None) -> int:
     """Recompute the profile verdicts of every stored site from its stored features (no new search).
 
     The gmina's plan ogólny status comes from the latest act list. It goes into the verdict only: the stored
     features keep what the search saw. Returns the number of sites.
+    `dry_run` writes nothing; `moves` is filled with how the verdicts change.
     """
     rating = RatingRules.load()
     done, last = 0, ""
@@ -35,7 +40,7 @@ def reprofile_sites() -> int:
             rows = session.execute(
                 text(
                     "SELECT site_id, detail -> 'features' AS features, parcel_ids[1] AS parcel_id, kind, "
-                    "ST_AsBinary(ST_Centroid(geom)) AS centroid, node_km, node2_km, profiles, "
+                    "ST_AsBinary(ST_Centroid(geom)) AS centroid, node_km, node2_km, profiles, excluded, "
                     "detail -> 'score' AS score "
                     "FROM sites WHERE site_id > :last "
                     "ORDER BY site_id LIMIT :n"
@@ -53,9 +58,14 @@ def reprofile_sites() -> int:
                     node2_km=r.node2_km,
                 )
                 new = built_up.hold_columns(verdict_columns(verdicts), built_up.held_at(r.score))
-                if r.profiles != json.loads(new["profiles"]):  # an unchanged row is not rewritten
+                rated = json.loads(new["profiles"])
+                if moves is not None and r.kind == "standard" and not r.excluded:
+                    for profile, verdict in rated.items():
+                        before = ((r.profiles or {}).get(profile) or {}).get("category", "none")
+                        moves[profile, before, verdict["category"]] += 1
+                if r.profiles != rated:  # an unchanged row is not rewritten
                     updates.append({"site_id": r.site_id} | new)
-            if updates:
+            if updates and not dry_run:
                 session.execute(UPDATE_VERDICTS, updates)
         if not rows:
             break

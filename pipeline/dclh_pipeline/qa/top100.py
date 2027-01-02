@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from dclh_pipeline.qa.common import pseudonym, share
 from dclh_pipeline.qa.verdicts import PROFILES, explain, rate_again
-from dclh_pipeline.scoring.level2 import depth_of
+from dclh_pipeline.scoring.level2 import LAYERS, depth_of, outcome_of
 from dclh_pipeline.scoring.rating import RatingRules
 
 LIMIT = 100
@@ -79,6 +79,7 @@ def _position(
     )[profile_name]
     limits, stations = rating.profiles.thresholds, rating.scoring.pse100
     verify = rating.profiles.unknown_inputs == "verify"
+    two_nodes, depth = _two_nodes(row.node_km, row.node2_km, stations.max_km), depth_of(detail)[0]
     return {
         "position": place,
         "previous_position": before.get(name),
@@ -107,11 +108,16 @@ def _position(
         },
         "dist_pse_node_km": _rounded(row.node_km),
         "dist_second_pse_node_km": _rounded(row.node2_km),
-        "two_pse_nodes_in_range": None
-        if row.node_km is None
-        else row.node2_km is not None and max(row.node_km, row.node2_km) <= stations.max_km,
+        "two_pse_nodes_in_range": None if row.node_km is None else two_nodes == "met",
+        "two_pse_nodes_rule": two_nodes,
         "planning": {"value": zoning.get("value"), "source_id": zoning.get("source_id")},
-        "depth": depth_of(detail)[0],
+        "depth": depth,
+        "level2": {
+            layer: outcome_of(
+                detail.get("level2"), layer, depth=depth, source=(features.get(fact) or {}).get("source_id")
+            )
+            for layer, fact in zip(LAYERS, ("soil_class_iii_pct", "zoning"), strict=True)
+        },
         "risk_flags": sorted(
             {e["key"] for e in score["exclusions"]} | {r["key"] for r in profile.get("red_flags", [])}
         ),
@@ -125,6 +131,17 @@ def _position(
         ],
         "scored_days_ago": (now - row.scored_at).days,
     }
+
+
+def _two_nodes(first: float | None, second: float | None, max_km: float) -> str:
+    """Whether two PSE stations are in range, or why not."""
+    if first is None:
+        return "stations_not_measured"
+    if first > max_km:
+        return "no_station_in_range"
+    if second is None:
+        return "no_second_station_known"
+    return "met" if second <= max_km else "second_station_too_far"
 
 
 def _gpz_class(features: dict[str, Any]) -> str | None:
