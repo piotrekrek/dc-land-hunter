@@ -210,7 +210,7 @@ each, and we read the **load** one. The operators also call the values estimates
 | Operator | Table we read | Covers | Separate generation table | Operator's own caveat |
 |---|---|---|---|---|
 | Tauron | dostepnemoce.tauron-dystrybucja.pl, map layer "Odbiorcy" (`layer_type: "odbiorcy"`) | **Loads**, per GPZ (with its sharing group), MV and HV | Layer "Wytwórcy" (`layer_type: "wytworcy"`, 551 GPZs vs 513 for loads; values differ, e.g. Bierdzany 2,2 MW loads / 0 MW generation, Olszowa 0 / 11 MW) | "Dane prezentowane na mapach mają charakter orientacyjny" |
-| Energa | PDF "Informacja o wartości łącznej dostępnej **odbiorczej** mocy przyłączeniowej [MW] w sieci ENERGA-OPERATOR SA o napięciu znamionowym wyższym niż 1 kV" (stan na 31.08.2026) | **Loads**, per group of 110 kV stations ("węzły koherentne"), 2026–2031 and 2035 | PDF "…dostępnej **wytwórczej** mocy przyłączeniowej…" on the same page | Values are "szacunkowe"; loads above 5 MW need an expertise of their impact on the KSE (art. 7 ust. 8e PE) |
+| Energa | PDF "Informacja o wartości łącznej dostępnej **odbiorczej** mocy przyłączeniowej [MW] w sieci ENERGA-OPERATOR SA o napięciu znamionowym wyższym niż 1 kV" (stan na 30.11.2026) | **Loads**, per group of 110 kV stations ("węzły koherentne"), 2026–2031 | PDF "…dostępnej **wytwórczej** mocy przyłączeniowej…" on the same page | Values are "szacunkowe"; loads above 5 MW need an expertise of their impact on the KSE (art. 7 ust. 8e PE) |
 | Enea | Power BI "Mapa Dostępnych Mocy Przyłączeniowych dla odbiorców" on the page "Dostępne moce odbiorcze" | **Loads**, MV/LV customers only, not connection group II (110 kV) | Page "Przyłączone i dostępne moce OZE" | Values do not apply to group II (110 kV). Manual import only; **no Enea rows on production** (06.12.2026) |
 
 On production (06.12.2026) the item "Opublikowana moc w pobliskim GPZ" has a value for 43 413 sites: 24 966 from Tauron
@@ -232,6 +232,10 @@ says "dla odbiorców, nie dla źródeł" and "szacunek", and adds the MV/LV cave
   the 110 kV-level signal the brief wanted. pdfplumber extracts the tables. The `energa` connector
   (`sources/energa.py`, `dclh fetch energa`) reads Tabela 2.1 (stations per group, 2026 model) and Tabela 2.3 (MW per
   group): 48 groups, 401 stations (396 after merging busbar sections) on 19.10.2026.
+  **Edition of 30.11.2026 (read 02.01.2027):** same page and title, but a new file name, tables numbered 1.1 and 1.3,
+  footnote marks in the headers, no 2035 column and the values on two pages. The refresh of 02.01.2027 failed on the file
+  name. The connector now finds the PDF by its title and the tables by their columns. The same 48 groups and 396 stations;
+  14 groups went up, 16 down, 18 stayed; 11 groups are at 0 MW in both.
 - **`pse_closed` ✓.** `https://www.pse.pl/documents/20182/51490/20260204_Lista_rozdzielni-brak_mozliwosci_przylaczenia.xlsx`
   (stan na 4.02.2026): columns `ZKO PSE`, `Symbol stacji`, `Nazwa stacji`, `Rozdzielnia`, `Liczba dostępnych miejsc
   przyłączenia`. The file name carries the date. Find the newest one on the page linked by the `pse_odb` probe.
@@ -268,6 +272,7 @@ says "dla odbiorców, nie dla źródeł" and "szacunek", and adds the MV/LV cave
     load (`ODB`) entries at 110 kV, with the station or line, MW and status. This is a queue signal like the PSE list, but the
     PDF text extracts badly (rotated and wrapped cells), so it needs a table parser before use. The same rule applies:
     it names applicants and sometimes their addresses, so do not store them.
+  Checked again on 02.01.2027: still none for loads at 110 kV.
   - `…/media/3193/wykaz-gpz.pdf`: GPZs under the MV generation-connection criteria (generation only, not loads).
 
 ### Orthophoto (Sprawdź działkę, not a scored source)

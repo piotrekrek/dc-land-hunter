@@ -12,6 +12,10 @@ from dclh_pipeline.http import PoliteClient
 from dclh_pipeline.snapshots import Snapshot, SnapshotStore
 
 
+class DocumentNotFoundError(Exception):
+    """The source answered, but its page does not link the document any more (moved, renamed or withdrawn)."""
+
+
 class Source(ABC):
     """Base class for every connector.
 

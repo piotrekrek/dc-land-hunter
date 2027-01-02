@@ -309,6 +309,8 @@ def sources_data(
         else:
             found = {"status": "on_demand" if role.delivery == "on_demand" else "not_implemented"}
         at = dates.get(spec.id)
+        if found["status"] == "no_data" and role.delivery == "by_hand":
+            found["no_data_reason"] = "no file was ever imported by hand; no connector reads this source"
         in_use = found["status"] not in ("no_data", "not_implemented", "on_demand")
         rows.append(
             {

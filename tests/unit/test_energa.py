@@ -1,17 +1,21 @@
 """Energa load-capacity PDF: joining the station lists (Tabela 2.1) with the group values (Tabela 2.3).
 
-The tables below copy the shape pdfplumber returns for the PDF of 31.08.2026 (header rows, branch headings,
-cells wrapped with newlines, a group split across pages). The PDF itself is not committed (2.4 MB).
+The tables below copy the shape pdfplumber returns for the PDFs of 31.08.2026 and 30.11.2026 (header rows, branch
+headings, cells wrapped with newlines, a group split across pages). The PDFs are not committed (2.4 MB each).
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pandas as pd
 import pytest
 
-from dclh_pipeline.sources.energa import capacity_table
+from dclh_pipeline.snapshots import SnapshotStore
+from dclh_pipeline.sources.base import DocumentNotFoundError
+from dclh_pipeline.sources.energa import EnergaConnector, capacity_table, load_capacity_link
 
 FIRST_PAGE = "INFORMACJA\nO WARTOŚCI ŁĄCZNEJ DOSTĘPNEJ ODBIORCZEJ MOCY\n(STAN NA DZIEŃ 31.08.2026 ROKU)\n"
 GROUPS_HEADER = ["Nr grupy", "Nazwa grupy", "Model sieci na 2026r.", "Zmiany w kolejnych latach\ni uwagi"]
@@ -82,3 +86,134 @@ def test_missing_date_or_tables_fail() -> None:
         capacity_table("INFORMACJA", _tables())
     with pytest.raises(ValueError, match="found 0 station groups and 0 group values"):
         capacity_table(FIRST_PAGE, [])
+
+
+# The edition of 30.11.2026: other title, footnote marks in the headers, no 2035, the values over two pages.
+NEW_FIRST_PAGE = (
+    "INFORMACJA\nO WARTOŚCI ŁĄCZNEJ DOSTĘPNEJ MOCY PRZYŁĄCZENIOWEJ [MW]\n"
+    "DLA ODBIORCÓW PRZYŁĄCZANYCH DO SIECI ENERGA-OPERATOR SA\n(STAN NA DZIEŃ 30.11.2026 ROKU)\n"
+)
+NEW_GROUPS_HEADER = [
+    "Nr\ngrupy**",
+    "Nazwa grupy",
+    "Model sieci na 2026 r.",
+    "Zmiany w kolejnych latach\ni uwagi",
+]
+NEW_VALUES_HEADER = [
+    ["Nr grupy*", "Nazwa grupy", "Rok", None, None, None, None, None],
+    [None, None, "2026", "2027", "2028", "2029", "2030", "2031"],
+]
+
+
+def _new_tables() -> list[list[list[Any]]]:
+    return [
+        [
+            NEW_GROUPS_HEADER,
+            ["Energa-Operator S.A. Oddział Koszalin", None, None, None],
+            ["1", "Dunowo", "Białogard, Dunowo", "Mielno (2028-2031)"],
+            ["48", "Jarocin", "Jarocin Wschód", ""],
+        ],
+        [*NEW_VALUES_HEADER, ["1", "Dunowo", "45", "150", "155", "155", "155", "155"]],
+        [*NEW_VALUES_HEADER, ["48", "Jarocin", "0", "20", "20", "55", "50", "0"]],
+    ]
+
+
+def test_the_edition_of_november_2026_is_read() -> None:
+    table = capacity_table(NEW_FIRST_PAGE, _new_tables())
+    assert dict(zip(table["gpz_name"], table["published_mw"], strict=True)) == {
+        "Białogard": 45.0,
+        "Dunowo": 45.0,
+        "Jarocin Wschód": 0.0,  # published as zero, on the second page of the values
+    }
+    assert set(table["as_of"]) == {pd.Timestamp("2026-11-30")}
+
+
+@pytest.mark.parametrize(("lost", "message"), [(0, "found 0 station groups"), (2, r"\[48\] have stations")])
+def test_a_document_with_a_lost_page_fails(lost: int, message: str) -> None:
+    tables = _new_tables()
+    del tables[lost]
+    with pytest.raises(ValueError, match=message):
+        capacity_table(NEW_FIRST_PAGE, tables)
+
+
+def test_a_lost_page_of_stations_fails() -> None:
+    tables = _new_tables()
+    del tables[0][3]
+    with pytest.raises(ValueError, match=r"groups \[48\] have a value but no stations"):
+        capacity_table(NEW_FIRST_PAGE, tables)
+
+
+def test_repeated_groups_and_mixed_years_fail() -> None:
+    twice = _new_tables()
+    twice[2].append(["1", "Dunowo", "5", "", "", "", "", ""])
+    with pytest.raises(ValueError, match="group 1 has two values"):
+        capacity_table(NEW_FIRST_PAGE, twice)
+    listed_twice = _new_tables()
+    listed_twice[0].append(["1", "Dunowo", "Tychowo", ""])
+    with pytest.raises(ValueError, match="group 1 is listed twice"):
+        capacity_table(NEW_FIRST_PAGE, listed_twice)
+    years = _new_tables()
+    years[2][1] = [None, None, "2027", "2028", "2029", "2030", "2031", "2032"]
+    with pytest.raises(ValueError, match="starts with 2026 on one page, 2027"):
+        capacity_table(NEW_FIRST_PAGE, years)
+
+
+@pytest.mark.parametrize("bad", ["", "-", "-5", "nan", "inf", "12 MW"])
+def test_a_missing_or_impossible_value_is_never_taken_for_zero(bad: str) -> None:
+    tables = _new_tables()
+    tables[1][2][2] = bad
+    with pytest.raises(ValueError, match="group 1 has value"):
+        capacity_table(NEW_FIRST_PAGE, tables)
+
+
+def test_the_generation_document_is_refused() -> None:
+    first = NEW_FIRST_PAGE.replace("DLA ODBIORCÓW", "DLA ŹRÓDEŁ WYTWÓRCZYCH")
+    with pytest.raises(ValueError, match="about loads"):
+        capacity_table(first, _new_tables())
+
+
+def _link(file: str, title: str) -> str:
+    return f'<div><a href="https://cdn.example/{file}" class="nav"><div> <h3 class="h">{title}</h3></div></a></div>'
+
+
+LOADS = _link(
+    "dla_odbiorcow_30_11_2026_v2.pdf",
+    "Informacja o wartości łącznej dostępnej odbiorczej mocy\n przyłączeniowej w sieci",
+)
+OTHERS = _link(
+    "generacja.pdf", "Informacja o wartości łącznej dostępnej wytwórczej mocy przyłączeniowej"
+) + _link(
+    "magazyny.pdf", "Informacja o wartości łącznej dostępnej mocy przyłączeniowej dla magazynów energii"
+)
+
+
+def test_the_load_document_is_found_by_its_title() -> None:
+    assert load_capacity_link(OTHERS + LOADS) == "https://cdn.example/dla_odbiorcow_30_11_2026_v2.pdf"
+
+
+@pytest.mark.parametrize("page", [OTHERS, LOADS + LOADS.replace("_v2", "_v3")])
+def test_no_link_or_two_different_ones_fail(page: str) -> None:
+    with pytest.raises(DocumentNotFoundError):
+        load_capacity_link(page)
+
+
+class _Site:
+    """Stands in for PoliteClient: the page links the PDF; `pdf` is what its address answers."""
+
+    pdf = b"%PDF-1.7 synthetic"
+
+    def get(self, url: str, **_: Any) -> Any:
+        return SimpleNamespace(text=LOADS, content=self.pdf, raise_for_status=lambda: None)
+
+
+def test_fetch_keeps_the_last_good_version_when_the_answer_is_no_pdf(tmp_path: Path) -> None:
+    connector = EnergaConnector(SimpleNamespace(id="energa"))  # type: ignore[arg-type]
+    store = SnapshotStore(tmp_path)
+    site = _Site()
+    good = store.mark_good(connector.fetch(site, store))  # type: ignore[arg-type]
+    assert connector.fetch(site, store).new_content is False  # type: ignore[arg-type]
+    site.pdf = b"<html>Przerwa techniczna</html>"
+    with pytest.raises(ValueError, match="did not return a PDF"):
+        connector.fetch(site, store)  # type: ignore[arg-type]
+    current = store.current("energa")
+    assert current is not None and current.sha256 == good.sha256

@@ -63,8 +63,8 @@ The 60 newest jobs. `status` is the queue's word; `outcome` says what happened:
 
 `reason_code`: `window_closed`, `too_little_time`, `plan_register_incomplete`, `source_failed_for_some`, `sites_locked`,
 `worker_restarted`, `disk_full`, `out_of_memory`, `source_timeout`, `source_unreachable`, `source_http_error`,
-`source_bad_data`, `source_not_refreshed`, `database_error`, `other_error`. The raw error is left out on purpose: it can hold
-addresses and parcel ids.
+`source_document_moved` (the page no longer links it), `source_bad_data`, `source_not_refreshed`, `database_error`,
+`other_error`. The raw error is left out on purpose: it can hold addresses and parcel ids.
 
 ## `resources`
 
@@ -85,6 +85,8 @@ One row per source of `config/sources.yaml`; `accounted_for` must equal `configu
   `per_site` (asked by deepening), `rcn_import`, `by_hand`, `on_demand`, `not_built`.
 - `status`: `current`, `delayed`, `stale`, `no_data`, `fetch_error`, `parse_error`, `manual`, `on_demand`, `not_implemented`.
   The rule is in `staleness_rule`: up to 1.25 times the expected cadence is current, up to 2 times delayed, beyond stale.
+- `no_data_reason` explains a source that only comes from a hand-made import. Enea is one (owner's decision, 19.10.2026):
+  it publishes no load-capacity document for 110 kV, only a map for medium and low voltage.
 - `version_in_use` is what a search reads now: the newest version that parsed. `older_good_version_in_use` is true when a
   newer one failed. `last_fetch_brought_the_same_file` tells a download from news.
 - A finished job is not proof of a download. KIMPZP and KIUG count only answers that hold something, `rcn` only an import of a
