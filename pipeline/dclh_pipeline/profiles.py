@@ -155,7 +155,7 @@ def _pse_stations(
         )
         return False
     near, second, limit = st.nearest_km, st.second_km, st.max_km
-    one_is_enough = 0 < st.single_max_km and near is not None and near <= st.single_max_km
+    one_is_enough = st.single_max_km > 0 and near is not None and near <= st.single_max_km
     capped = False
     if near is None or near > limit:
         where = "brak" if near is None else f"najbliższa w {_n(near)} km"
