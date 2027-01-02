@@ -273,7 +273,8 @@ def profile_verdict(
             else:
                 blockers.append(reason(key, text, fact))
     unknown_buildings = f.built_up_pct is None or f.built_free_ha is None
-    if _built_up(f, spec, hard.built_up_pct_over, blockers, to_check) or (verify and unknown_buildings):
+    built_up = _built_up(f, spec, hard.built_up_pct_over, blockers, to_check, ask_small_piece=name == "built")
+    if built_up or (verify and unknown_buildings):
         caps.append("built_up")
     heritage = f.on_heritage_register
     if heritage is None:
@@ -406,7 +407,7 @@ def profile_verdict(
     h = f.residential_min_m
     add(w.housing, _ramp_up(h.value, spec.housing_m.min, spec.housing_m.full) if h else None, "housing",
         "odległość od zabudowy mieszkaniowej",
-        f"zabudowa mieszkaniowa dalej niż {_n(spec.housing_m.full, 0)} m" if h else None)  # fmt: skip
+        f"zabudowa mieszkaniowa w odległości {_n(h.value, 0)} m" if h else None)  # fmt: skip
     g = f.dist_gpz110_km
     proximity = ramp_down(g.value, spec.gpz110_km.full, spec.gpz110_km.zero) if g else None
     unmeasured = 0.0
@@ -506,6 +507,8 @@ def _built_up(
     pct_over: float,
     blockers: list[Reason],
     to_check: list[ToCheck],
+    *,
+    ask_small_piece: bool,
 ) -> bool:
     """Existing buildings on the site (BDOT10k, any function). Adds a blocker or a check; True caps at yellow.
 
@@ -520,7 +523,21 @@ def _built_up(
         to_check.append(ToCheck("built_up", f"Brak danych: zabudowy terenu ({PHOTO_CHECK_PL})", False))
         return False
     if pct.value <= 0:
-        return False
+        # No footprint, yet a neighbour's building or a gap between the parts can leave no piece of the
+        # minimum size. A gap of up to 5 m is mostly a road, so a person decides (owner, 2.01.2027).
+        large_enough = f.area_ha is not None and f.area_ha.value >= spec.min_area_ha
+        if not (ask_small_piece and large_enough and free.value + 1e-8 < spec.min_area_ha):
+            return False
+        to_check.append(
+            ToCheck(
+                "clear_area",
+                f"Największa spójna część wolna od zabudowy ma {_n(free.value, 2)} ha przy wymaganych "
+                f"{_n(spec.min_area_ha, 0)} ha: sprawdź, czy części terenu da się połączyć (droga, rów) "
+                "i jak blisko stoją budynki",
+                True,
+            )
+        )
+        return True
     text = f"teren zabudowany: {_pct(pct.value)} pod budynkami, wolne od zabudowy {_n(free.value)} ha"
     too_much = pct.value > pct_over or free.value < spec.min_area_ha
     brownfield = f.powered_brownfield is not None and f.powered_brownfield.value
