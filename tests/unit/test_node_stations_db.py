@@ -159,13 +159,28 @@ def test_the_search_stores_the_stations_and_the_pse100_verdict(stations: None) -
         )
     assert set(_links().values()) == {NEAR}
     assert _pairs() == {(NEAR, FAR)}
-    # FAR is 30+ km away: no second station within 20 km, so the PSE 100+ profile rejects every site, and says so.
-    assert set(_verdicts().values()) == {"red"}
+    # FAR is 30+ km away: no second station within 20 km. NEAR is within 10 km, so the grid rule blocks no site
+    # (owner, 2.01.2027), and the verdict asks about the second feed.
+    assert "green" not in _verdicts().values()
+    with session_scope() as session:
+        profile = session.scalar(text("SELECT profiles -> 'pse100' FROM sites WHERE area_ha > 30"))
+    assert "pse_stations" not in {b["key"] for b in profile["blockers"]}
+    assert "pse_second_station" in {c["key"] for c in profile["to_check"]}
+
+
+def test_one_station_past_the_limit_still_rejects(stations: None) -> None:
+    with session_scope() as session:
+        session.execute(
+            text("UPDATE substations SET geom = ST_SetSRID(ST_MakePoint(:x, :y), 2180) WHERE osm_id = :id"),
+            {"x": X0 + 18_000, "y": Y0, "id": NEAR},
+        )
+    backfill_node_ids()
+    assert reprofile_sites() >= 2
     with session_scope() as session:
         blockers = session.scalar(
-            text("SELECT profiles -> 'pse100' -> 'blockers' -> 0 ->> 'text_pl' FROM sites WHERE area_ha > 30")
+            text("SELECT profiles -> 'pse100' -> 'blockers' FROM sites WHERE area_ha > 30")
         )
-    assert blockers is not None and "brak drugiej niezależnej stacji PSE" in blockers
+    assert any("brak drugiej niezależnej stacji PSE" in b["text_pl"] for b in blockers)
 
 
 def test_a_second_station_in_range_lets_the_big_site_through(stations: None) -> None:

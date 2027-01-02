@@ -60,6 +60,8 @@ class StationDistances:
     nearest_km: float | None = None
     second_km: float | None = None
     min_stations: int = 2  # `pse100.min_stations`: 1 drops the second-station rule
+    # `pse100.single_station_max_km`: a nearest station this close is enough for "Warunkowo"; 0 = never.
+    single_max_km: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -142,18 +144,34 @@ def penalty_flags(exclusions: Iterable[Exclusion | dict[str, Any]]) -> list[Reas
 
 def _pse_stations(
     st: StationDistances | None, blockers: list[Reason], to_check: list[ToCheck], positives: list[Reason]
-) -> None:
-    """The PSE 100+ grid rule: a station within `max_km` and a second independent one (owner 19.12.2026)."""
+) -> bool:
+    """The PSE 100+ grid rule: a station within `max_km` and a second independent one (owner 19.12.2026).
+
+    One station within `single_max_km` passes too, with a warning (owner 2.01.2027): True caps at yellow.
+    """
     if st is None or not st.linked:
         to_check.append(
             ToCheck("pse_stations", "Brak danych: odległość do stacji PSE 220/400 kV (do uzupełnienia)", True)
         )
-        return
+        return False
     near, second, limit = st.nearest_km, st.second_km, st.max_km
+    capped = False
     if near is None or near > limit:
         where = "brak" if near is None else f"najbliższa w {_n(near)} km"
         blockers.append(
             Reason("pse_stations", f"stacja PSE 220/400 kV dalej niż {_n(limit, 0)} km ({where})")
+        )
+    elif st.min_stations > 1 and (second is None or second > limit) and near <= st.single_max_km:
+        capped = True
+        positives.append(Reason("pse_stations", f"stacja PSE 220/400 kV w odległości {_n(near)} km"))
+        where = "brak" if second is None else f"najbliższa w {_n(second)} km"
+        to_check.append(
+            ToCheck(
+                "pse_second_station",
+                f"Brak drugiej niezależnej stacji PSE 220/400 kV w promieniu {_n(limit, 0)} km ({where}): "
+                "zapytaj PSE o zasilanie rezerwowe",
+                False,
+            )
         )
     elif st.min_stations > 1 and (second is None or second > limit):
         far = "druga dalej niż" if second is not None else "brak drugiej w promieniu"
@@ -182,6 +200,7 @@ def _pse_stations(
             False,
         )
     )
+    return capped
 
 
 def profile_verdict(
@@ -225,8 +244,8 @@ def profile_verdict(
             )
         )
 
-    if name == "pse100":
-        _pse_stations(stations, blockers, to_check, positives)
+    if name == "pse100" and _pse_stations(stations, blockers, to_check, positives):
+        caps.append("pse_second_station")
 
     # --- shared hard filters: overlap with protected land
     hard = cfg.hard

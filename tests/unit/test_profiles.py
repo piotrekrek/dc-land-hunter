@@ -466,6 +466,28 @@ def test_no_second_station_in_range_is_red_with_a_clear_reason() -> None:
         assert "brak drugiej niezależnej stacji PSE 220/400 kV w promieniu 20 km" in b.text_pl
 
 
+def test_one_close_station_is_conditional_never_green() -> None:
+    both = pse(StationDistances(20, True, 4.0, 12.0))
+    assert both.category is Category.GREEN  # so only the missing second station holds the next ones back
+    for second, where in ((None, "(brak)"), (31.5, "najbliższa w 31,5 km")):
+        v = pse(StationDistances(20, True, 4.0, second, single_max_km=10))
+        assert v.category is Category.YELLOW and v.caps == ["pse_second_station"]
+        (c,) = [c for c in v.to_check if c.key == "pse_second_station"]
+        assert where in c.text_pl and not c.blocking
+        assert any("w odległości 4,0 km" in p.text_pl for p in v.positives)
+
+
+def test_one_station_past_the_single_station_limit_is_red() -> None:
+    at, past = (pse(StationDistances(20, True, km, 31.5, single_max_km=10)) for km in (10.0, 10.1))
+    assert "pse_stations" not in keys(at.blockers)
+    assert past.category is Category.RED and "pse_stations" in keys(past.blockers)
+
+
+def test_two_stations_in_range_never_ask_about_the_second() -> None:
+    v = pse(StationDistances(20, True, 4.0, 20.0, single_max_km=10))
+    assert v.category is Category.GREEN and "pse_second_station" not in keys(v.to_check)
+
+
 def test_a_station_that_is_too_far_is_red() -> None:
     v = pse(StationDistances(20, True, 25.0, 40.0))
     assert v.category is Category.RED

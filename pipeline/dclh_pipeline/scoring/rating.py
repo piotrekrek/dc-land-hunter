@@ -121,7 +121,14 @@ class RatingRules:
 
 def stored_stations(rules: Pse100, node_km: float | None, node2_km: float | None) -> StationDistances:
     """The PSE station distances of `sites.node_km` / `node2_km` for the PSE 100+ profile."""
-    return StationDistances(rules.max_km, node_km is not None, node_km, node2_km, rules.min_stations)
+    return StationDistances(
+        rules.max_km,
+        node_km is not None,
+        node_km,
+        node2_km,
+        rules.min_stations,
+        rules.single_station_max_km,
+    )
 
 
 def with_outside_aoi(sc: SiteScore, stored_score: Mapping[str, Any] | None) -> SiteScore:

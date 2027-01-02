@@ -15,6 +15,7 @@ const rules: Pse100Rules = {
   voltage_110_qualifies: false,
   published_capacity_required: false,
   min_stations: 2,
+  single_station_max_km: 10,
   min_station_separation_km: 1,
   line_min_voltage_kv: 220,
   line_end_within_m: 300,
@@ -127,6 +128,7 @@ describe("StacjePage", () => {
     expect(text).toContain("Sama sieć 110 kV nie kwalifikuje");
     expect(text).toContain("dwie niezależne stacje PSE 220/400 kV w promieniu 20 km");
     expect(text).toContain("co najmniej 1 km od pierwszej");
+    expect(text).toContain("Jedna stacja do 10 km od działki daje najwyżej „Warunkowo”");
     expect(text).toContain("co najmniej 3–4 lata");
     expect(text).toContain("liczba rokujących działek („Warto” i „Warunkowo”), potem teren działek do weryfikacji");
     expect(screen.getByText(/Założenia nie są jeszcze zatwierdzone/)).toBeInTheDocument();

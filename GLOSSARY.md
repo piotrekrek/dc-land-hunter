@@ -109,7 +109,8 @@ A 110 kV substation that belongs to an industrial plant.
 _Avoid_: GPZ
 
 **Second station** (UI: "druga stacja"):
-Another **PSE station** within range of the same **site**, needed for two independent feeds.
+Another **PSE station** within range of the same **site**, needed for two independent feeds. Without one, a site is at best
+"Warunkowo", and only when its one station is close.
 
 ### Working with sites
 
