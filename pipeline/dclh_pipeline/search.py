@@ -46,7 +46,7 @@ from dclh_pipeline.profiles import Category, profile_verdicts
 from dclh_pipeline.scoring.grid60 import Grid60Tier
 from dclh_pipeline.scoring.run import ScoredSite, score_candidates
 from dclh_pipeline.scoring.types import Fact
-from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config, zoned_profiles
+from dclh_pipeline.scoring.zones import area_zone, split_minimum, zoned_config, zoned_profiles
 from dclh_pipeline.sources.egib import TILE_M, BBox, tile_bbox
 
 M_PER_KM = 1000.0
@@ -262,14 +262,13 @@ def run_search(
         Parcel(str(pid), None, geom)
         for pid, geom in zip(big_enough["parcel_id"], big_enough.geometry, strict=True)
     ]
-    # Near a city with a lower minimum (`area_zones`) the cut keeps pieces from that size; each cluster is
-    # then held to the minimum of the zone its centroid lies in.
+    # Apply the local area minimum both when merging cut pieces and when filtering finished sites.
     sites = cluster_sites(
         parcels,
         mw_per_ha=cfg.target.mw_per_ha,
         split_suggestion_ha=cfg.target.large_site_split_ha,
         max_site_ha=cfg.target.large_site_split_ha,
-        min_piece_ha=lowest_ha_min(cfg, area),
+        min_piece_ha=split_minimum(cfg, area),
     )
     report.clusters = len(sites)
     big = [

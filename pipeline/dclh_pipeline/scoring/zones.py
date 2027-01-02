@@ -8,6 +8,7 @@ profile's minimum drops to the same value. Small plots keep their own size range
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
@@ -72,3 +73,15 @@ def lowest_ha_min(cfg: ScoringConfig, area: BaseGeometry | None) -> float:
         if area is None or area.distance(Point(z.centre_2180)) <= z.radius_km * 1000:
             lows.append(z.ha_min)
     return min(lows)
+
+
+def split_minimum(cfg: ScoringConfig, area: BaseGeometry) -> float | Callable[[BaseGeometry], float]:
+    """Use the same centroid rule for merging cut pieces as for keeping the resulting sites."""
+    if lowest_ha_min(cfg, area) == cfg.target.ha_min:
+        return cfg.target.ha_min
+
+    def minimum(geom: BaseGeometry) -> float:
+        zone = area_zone(cfg, geom)
+        return cfg.target.ha_min if zone is None else zone.ha_min
+
+    return minimum

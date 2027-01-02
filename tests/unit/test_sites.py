@@ -157,3 +157,10 @@ def test_expansion_counts_an_overlap_with_the_site_once_and_outside_it_only() ->
 def test_expansion_is_zero_for_a_lone_site() -> None:
     (site,) = cluster([Parcel("a", None, square(0, 0, 400))])
     assert expansion_ha([site], ["a"], [square(0, 0, 400)]) == {site.site_id: 0.0}
+
+
+@pytest.mark.parametrize(("dx", "count"), [(2.999, 1), (3.0, 1), (3.001, 2)])
+def test_diagonal_gap_is_measured_exactly(dx: float, count: int) -> None:
+    # A 3-4-5 triangle between corners. Two 6 ha pieces only clear the 10 ha minimum together.
+    parcels = [Parcel("a", None, box(0, 0, 300, 200)), Parcel("b", None, box(300 + dx, 204, 600 + dx, 404))]
+    assert len(cluster(parcels)) == count

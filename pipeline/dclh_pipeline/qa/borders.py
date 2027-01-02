@@ -35,7 +35,7 @@ from dclh_pipeline.layers import load_static_layers, powiat_unit
 from dclh_pipeline.model.features import GridIndex
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites
 from dclh_pipeline.qa.common import envelope, share
-from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config
+from dclh_pipeline.scoring.zones import area_zone, split_minimum, zoned_config
 from dclh_pipeline.search import (
     BUFFER_SEGMENTS,
     _prefilter_limits,
@@ -100,7 +100,7 @@ def _sites(
         mw_per_ha=cfg.target.mw_per_ha,
         split_suggestion_ha=cfg.target.large_site_split_ha,
         max_site_ha=cfg.target.large_site_split_ha,
-        min_piece_ha=lowest_ha_min(cfg, area),
+        min_piece_ha=split_minimum(cfg, area),
     )
     return [s for s in sites if s.area_ha >= zoned_config(cfg, area_zone(cfg, s.geom)).target.ha_min]
 
