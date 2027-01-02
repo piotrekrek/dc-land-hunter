@@ -17,11 +17,12 @@ This file holds the current state and the entries since 13.12.2026, newest first
   is built on distances and OSM tags; PSE publishes no free capacity for loads.
 - **Waiting for the owner:** the review of the top 30 sites, the golden set.
 
-## The free part of a built-up site (2.01.2027, off)
+## The free part of a built-up site (2.01.2027, on)
 
 - **Owner's decision (2.01.2027):** rate the unbuilt part of a built-up site on its own. The search does it with
-  `search.split_free_land: true` (`docs/SCORING.md`). It is **off** until the owner agrees to new sites in the database.
-- Switched on, each powiat changes at its next search. No migration, no rescore.
+  `search.split_free_land: true` (`docs/SCORING.md`). It is **on**: the owner agreed to
+  new sites in the database on 2.01.2027.
+- Each powiat changes at its next search. No migration, no rescore.
 - The search code gives the same free parts as the trial on all 503 trial sites of Mazowieckie and Dolnośląskie (326 come back).
 - **Known limit:** a free part cut from a site gets its soil and KIMPZP answers only at the next deepening, like any new site.
 
@@ -30,7 +31,8 @@ This file holds the current state and the entries since 13.12.2026, newest first
 - **Owner's decision (2.01.2027):** a site with one PSE station within 10 km and no second one within 20 km is no longer
   rejected by the grid rule. It is "Warunkowo" at best, and the card asks about the second feed (`docs/SCORING.md`).
 - Trial on a copy of 161,614 visible sites: 5,773 leave "Odpada" (133 "Warunkowo", 5,640 "Do weryfikacji"). No other verdict changes.
-- No migration. Stored sites change only after `dclh reprofile`, which needs the owner's separate yes. Not deployed when written.
+- No migration. Stored sites change only after `dclh reprofile`, once, after the deploy and a backup; the
+  owner agreed on 2.01.2027. Not deployed when written.
 
 ## Quality fixes before the second Codex audit (2.01.2027)
 
