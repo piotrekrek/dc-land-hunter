@@ -60,6 +60,38 @@ def test_two_sites_of_12_ha_merge() -> None:
     assert (diff["sites_before"], diff["sites_after"], diff["merge"], diff["new"]) == (2, 1, 1, 0)
 
 
+def test_production_joining_finds_the_same_land_in_any_order() -> None:
+    out = run({"a": west(6), "b": east(6), "c": west(12, Y + 1_000), "d": east(12, Y + 1_000)})
+    joining = out["production_joining"]
+    assert (joining["sites"], joining["joined_sites"], joining["parcels_in_two_sites"]) == (2, 2, 0)
+    assert (joining["changed_by_a_second_round"], joining["not_found_in_reverse_order"]) == (0, 0)
+    diff = joining["compared_with_per_powiat"]
+    assert (diff["new"], diff["merge"], diff["old_sites_lost"]) == (1, 1, 0)
+
+
+def test_production_joining_keeps_land_apart_over_the_cut_size_and_below_the_minimum() -> None:
+    small = run({"a": west(4), "b": east(4)})["production_joining"]
+    assert (small["sites"], small["joined_sites"]) == (0, 0)
+    large = run({"a": west(50), "b": east(50)})["production_joining"]
+    assert (large["sites"], large["joined_sites"]) == (2, 0)
+
+
+def test_land_too_small_with_one_neighbour_stays_free_for_the_next() -> None:
+    # 4 ha in each of three powiaty that meet at a corner: two make 8 ha, three make 12 ha.
+    areas = {
+        "9901": WEST,
+        "9902": box(X, Y, X + 9_000, Y + 9_000),
+        "9903": box(X, Y - 9_000, X + 9_000, Y),
+    }
+    rows = {
+        "a": box(X - 200, Y - 100, X, Y + 100),
+        "b": box(X, Y, X + 200, Y + 200),
+        "c": box(X, Y - 200, X + 200, Y),
+    }
+    joining = run(rows, areas=areas)["production_joining"]
+    assert (joining["sites"], joining["joined_sites"], joining["not_found_in_reverse_order"]) == (1, 1, 0)
+
+
 def test_a_site_that_gains_a_small_neighbour_is_an_extension() -> None:
     diff = run({"a": west(12), "b": east(3)})["joint_vs_per_powiat"]
     assert (diff["extension"], diff["merge"], diff["new"]) == (1, 0, 0)

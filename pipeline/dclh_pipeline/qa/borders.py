@@ -2,11 +2,13 @@
 
 Everything runs on frozen data with the production functions, and changes no rule and no stored site:
 
-- A `per_powiat`: as today. Each powiat keeps the parcels it owns and clusters them alone.
+- A `per_powiat`: the search before joining. Each powiat keeps the parcels it owns and clusters them alone.
 - B `joint`: the same parcels, clustered together across the borders.
 - C `approximate_buffer`: A with the grid distance as before 29.12.2026, a polygon that lies up to 0.5% inside
   the circle; and `wider_seed`, which must find what A finds.
 - D `no_parcel_minimum`: A and B without the minimum parcel size before clustering.
+- F `production_joining`: what the searches do since 31.12.2026 (`search.join_across_powiats`): A, then the
+  pieces at the borders joined with the neighbours' stored ones, powiat by powiat.
 - E `compact_minimum`: A with a lower minimum area inside the `area_zones` circles (Warsaw), an experiment.
 
 It also counts sites whose largest piece without a gap is under the minimum (gaps of up to 5 m join parcels).
@@ -33,6 +35,7 @@ from shapely.geometry.base import BaseGeometry
 from dclh_pipeline.config import ScoringConfig, load_scoring, load_sources
 from dclh_pipeline.layers import load_static_layers, powiat_unit
 from dclh_pipeline.model.features import GridIndex
+from dclh_pipeline.model.joining import Joined, Piece, border_pieces, join_pieces
 from dclh_pipeline.model.sites import Parcel, Site, cluster_sites
 from dclh_pipeline.qa.common import envelope, share
 from dclh_pipeline.scoring.zones import area_zone, lowest_ha_min, zoned_config
@@ -91,18 +94,28 @@ def freeze(
     return Frozen(areas, frame, int((times > 1).sum()), joint & np.array([o is not None for o in owner]))
 
 
-def _sites(
+def _clusters(
     rows: gpd.GeoDataFrame, area: BaseGeometry, cfg: ScoringConfig, min_parcel_ha: float
 ) -> list[Site]:
+    """The clusters of any size, as a search makes them."""
     big = rows[rows.geometry.area / 10_000 >= min_parcel_ha]
-    sites = cluster_sites(
+    return cluster_sites(
         [Parcel(str(i), None, g) for i, g in zip(big["parcel_id"], big.geometry, strict=True)],
         mw_per_ha=cfg.target.mw_per_ha,
         split_suggestion_ha=cfg.target.large_site_split_ha,
         max_site_ha=cfg.target.large_site_split_ha,
         min_piece_ha=lowest_ha_min(cfg, area),
     )
+
+
+def _large_enough(sites: Iterable[Site], cfg: ScoringConfig) -> list[Site]:
     return [s for s in sites if s.area_ha >= zoned_config(cfg, area_zone(cfg, s.geom)).target.ha_min]
+
+
+def _sites(
+    rows: gpd.GeoDataFrame, area: BaseGeometry, cfg: ScoringConfig, min_parcel_ha: float
+) -> list[Site]:
+    return _large_enough(_clusters(rows, area, cfg, min_parcel_ha), cfg)
 
 
 def per_powiat(frozen: Frozen, cfg: ScoringConfig, min_parcel_ha: float) -> list[Site]:
@@ -117,6 +130,57 @@ def per_powiat(frozen: Frozen, cfg: ScoringConfig, min_parcel_ha: float) -> list
 def joint(frozen: Frozen, cfg: ScoringConfig, min_parcel_ha: float) -> list[Site]:
     area = union_all(list(frozen.areas.values()))
     return _sites(frozen.parcels[frozen.near_joint], area, cfg, min_parcel_ha)
+
+
+def searched_in_turn(
+    pieces: Mapping[str, Sequence[Piece]], order: Iterable[str], cfg: ScoringConfig
+) -> dict[str, Joined]:
+    """The joined sites after searching the powiaty in `order`, as `write_sites` keeps them: a search replaces
+    the joined sites its powiat is part of, and a piece in any other joined site is taken. Land under the
+    minimum is not kept, so its pieces stay free for the next powiat."""
+    joined: dict[str, Joined] = {}
+    searched: set[str] = set()
+    for teryt in order:
+        joined = {i: j for i, j in joined.items() if teryt not in j.powiats}
+        taken = {pid for j in joined.values() for pid in j.site.parcel_ids}
+        free = [p for t in sorted(searched - {teryt}) for p in pieces[t] if taken.isdisjoint(p.parcel_ids)]
+        for j in join_pieces(
+            pieces[teryt], free, max_ha=cfg.target.large_site_split_ha, mw_per_ha=cfg.target.mw_per_ha
+        ):
+            if _large_enough([j.site], cfg):
+                joined[j.site.site_id] = j
+        searched.add(teryt)
+    return joined
+
+
+def production_joining(
+    frozen: Frozen, before: Sequence[Site], cfg: ScoringConfig, owner: Mapping[str, str]
+) -> dict[str, Any]:
+    p = frozen.parcels
+    pieces = {
+        teryt: border_pieces(
+            _clusters(p[(p["owner"] == teryt) & p["near"]], area, cfg, cfg.search.min_parcel_ha), area, teryt
+        )
+        for teryt, area in frozen.areas.items()
+    }
+    order = sorted(pieces)
+    joined = searched_in_turn(pieces, order, cfg)
+    again = searched_in_turn(pieces, order * 2, cfg)
+    backwards = searched_in_turn(pieces, order[::-1], cfg)
+    large = [j.site for j in joined.values()]
+    inside = {pid for s in large for pid in s.parcel_ids}
+    after = [s for s in before if inside.isdisjoint(s.parcel_ids)] + large
+    times = Counter(pid for s in after for pid in s.parcel_ids)
+    return {
+        "sites": len(after),
+        "joined_sites": len(large),
+        "compared_with_per_powiat": compare(before, after, owner),
+        "parcels_in_two_sites": sum(n > 1 for n in times.values()),
+        "changed_by_a_second_round": len(set(joined) ^ set(again)),
+        "not_found_in_reverse_order": len(set(joined) - set(backwards)),
+        "note": "`parcels_in_two_sites` must be 0. Where three or more pieces compete, the order of the "
+        "searches decides which are joined, so the last two numbers can be above 0.",
+    }
 
 
 def compare(old: Sequence[Site], new: Sequence[Site], owner: Mapping[str, str]) -> dict[str, Any]:
@@ -244,6 +308,7 @@ def borders_data(
         "no_parcel_minimum_vs_per_powiat": compare(a, a0, owner),
         "no_parcel_minimum_joint_vs_joint": compare(b, b0, owner),
         "compact_minimum_vs_per_powiat": {"ha_min_in_area_zones": COMPACT_HA, **compare(a, e, owner)},
+        "production_joining": production_joining(frozen, a, cfg, owner),
         "contiguity": contiguity(a, cfg),
         "meaning": "Sites are clusters of the minimum area before scoring and filters. `merge` joins two "
         "or more sites, `extension` keeps one and adds parcels, `changed` regroups an oversized cluster.",

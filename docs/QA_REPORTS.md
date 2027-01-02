@@ -165,7 +165,7 @@ how many have a nearer GPZ without data.
 
 ## `granice`
 
-Today's search, one powiat at a time, against other ways to search the same frozen parcels. Made by hand:
+The search of one powiat at a time, against other ways to search the same frozen parcels. Made by hand:
 
 ```bash
 uv run dclh qa borders 9901,9902 > granice.json   # on a copy with the stored PRG, OSM and EGiB snapshots
@@ -173,13 +173,16 @@ uv run dclh qa borders 9901,9902 > granice.json   # on a copy with the stored PR
 
 It reads stored EGiB pages, asks no server and writes nothing. It stops when a page is missing or a powiat has no stored parcels. Imported, it is `data/qa/latest/granice.json`.
 
-- `variants`: sites and hectares of A (today), B (joint across borders) and both without the 1 ha parcel minimum (D).
+- `variants`: sites and hectares of A (each powiat alone, as until 31.12.2026), B (one joint search across borders) and both without the 1 ha parcel minimum (D).
 - `joint_vs_per_powiat`: every site of B is `same`, `new`, `extension`, `merge` or `changed`; `cross_border_sites` counts those with
   parcels of two powiaty, `cross_border_for_manual_review` those that the 80 ha cut touched.
+- `production_joining`: what the searches do since 31.12.2026 (F): pieces at the border are joined with the neighbours' stored
+  ones, up to 80 ha together. `parcels_in_two_sites` must be 0; `changed_by_a_second_round` and `not_found_in_reverse_order`
+  say how far the result depends on the order of the searches.
 - `compact_minimum_vs_per_powiat`: what a 3 ha minimum near Warsaw would add (E). An experiment; production keeps 5 ha.
 - `contiguity`: sites that reach the minimum only across a gap of up to 5 m, such as a road.
 - `retrieval`: parcels the distance rule before 29.12.2026 missed (C), and the check that a wider download changes nothing.
 - `tiles`: 1 km tiles near the grid that a search needs, and how many of them are stored.
 - `parcels.multiply_assigned` and `parcels.unassigned` must be 0.
 
-The report changes no rule. Whether sites may cross a border is the owner's decision.
+The report changes no rule. The owner decided on 30.12.2026 that sites may cross a border.
