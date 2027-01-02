@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from dclh_pipeline.config import Pse100, load_scoring
 from dclh_pipeline.db import session_scope
 from dclh_pipeline.profiles import StationDistances
+from dclh_pipeline.scoring.rating import stored_stations
 
 PAGE = 2000  # sites per batch and transaction
 
@@ -83,9 +84,7 @@ def for_geometries(session: Session, wkbs: Sequence[bytes]) -> list[StationRow]:
 
 def distances(row: StationRow, rules: Pse100) -> StationDistances:
     """The PSE 100+ profile's input from stored columns; `linked` is False until the distances are stored."""
-    return StationDistances(
-        rules.max_km, row.node_km is not None, row.node_km, row.node2_km, rules.min_stations
-    )
+    return stored_stations(rules, row.node_km, row.node2_km)
 
 
 @dataclass

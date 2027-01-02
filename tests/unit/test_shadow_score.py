@@ -169,4 +169,6 @@ def test_small_and_pse_profiles():
     campus = replace(BASE, area_ha=F(20), published_gpz_headroom_mw=None, dist_gpz110_operator_km=None)
     land = box(300000, 400000, 300500, 400400)
     assert result(campus, geom=land.wkb, name="pse100")["color"] == "yellow"
-    assert result(campus, geom=land.wkb, name="pse100", node2_km=None)["color"] == "red"
+    # One station within 10 km is enough for yellow (owner, 2.01.2027); past that the second one is required.
+    assert result(campus, geom=land.wkb, name="pse100", node2_km=None)["color"] == "yellow"
+    assert result(campus, geom=land.wkb, name="pse100", node_km=15, node2_km=None)["color"] == "red"
