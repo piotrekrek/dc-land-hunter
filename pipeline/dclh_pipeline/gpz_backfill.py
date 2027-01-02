@@ -3,11 +3,13 @@
 Searches store `published_gpz` since 30.12.2026. This fills it on older sites from the saved DSO lists and the
 saved OSM extract. It never changes the MW, so the score and the verdicts stay as they are.
 
-Only a site whose stored MW can be shown to be today's station's gets the name (`agree`): same MW, operator
-and publication date, and no other station of that operator with the same MW within reach. Everything else is
-counted and left alone until its next search:
-- `mw_differs`: today's MW, operator or publication date is not the stored one. A new MW also needs
-  `rescore-all`.
+A stored MW is compared with the edition of the list it was read from (operator and date), not with the
+newest one: the lists are refreshed monthly, the sites only when they are searched. Only a site whose stored
+MW can be shown to be a station's gets the name (`agree`): the nearest station of that edition has the same
+MW, and no other station of that operator with the same MW is within reach. Everything else is counted and
+left alone until its next search:
+- `no_edition`: the edition the MW came from is not among the saved lists.
+- `mw_differs`: in that edition the nearest station has another MW or operator (the map changed since).
 - `undecided`: another station within reach publishes the same MW (a shared group value, or a common 0), so
   the stored number does not say which of them it was read from.
 
@@ -17,13 +19,15 @@ between them (docs/RUNBOOK.md).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from typing import Any
 
 from shapely.geometry.base import BaseGeometry
 
 from dclh_pipeline.backfill import changed, fact_json, merge_facts
 from dclh_pipeline.config import ScoringConfig, load_scoring, load_sources
+from dclh_pipeline.grid_capacity import DSO_SOURCES, load_grid_capacity
 from dclh_pipeline.layers import load_static_layers
 from dclh_pipeline.model.features import (
     M_PER_KM,
@@ -34,9 +38,13 @@ from dclh_pipeline.model.features import (
     published_gpz_fact,
     published_headroom_fact,
 )
+from dclh_pipeline.scoring.rating import to_jsonable
 from dclh_pipeline.settings import get_settings
-from dclh_pipeline.snapshots import SnapshotStore
+from dclh_pipeline.snapshots import SnapshotStore, ensure_local
+from dclh_pipeline.sources.osm_power import OsmPowerConnector, to_grid
 
+# (operator, publication date as stored on a site) -> the capacities when that edition was the one in use
+Editions = Mapping[tuple[str, str], GpzCapacityLayer]
 MW, STATION = "published_gpz_headroom_mw", "published_gpz"
 
 
@@ -50,16 +58,30 @@ class GpzStats:
     undecided: int = 0  # another station within reach has the same MW: left alone
     undecided_group: int = 0  # of these, all such stations share one group value
     nearer: int = 0  # of `agree`, sites with a nearer GPZ without data
-    mw_differs: int = 0  # today's MW, operator or publication is not the stored one: left alone
+    no_edition: int = 0  # the list the stored MW came from was not kept: left alone
+    mw_differs: int = 0  # the nearest station of that edition has another MW or operator: left alone
 
 
-def load_layers() -> tuple[GridIndex, GpzCapacityLayer]:
-    """The grid and the published capacities as a search builds them today."""
-    settings = get_settings()
-    static = load_static_layers(settings, load_sources(), load_scoring(), SnapshotStore(settings.raw_dir))
-    if static.capacity.capacity is None or not static.capacity.capacity.items:
+def load_layers() -> tuple[GridIndex, Editions]:
+    """The grid of a search today, and the published capacities per saved edition of each operator's list."""
+    settings, config, cfg = get_settings(), load_sources(), load_scoring()
+    store = SnapshotStore(settings.raw_dir)
+    static = load_static_layers(settings, config, cfg, store)
+    osm = OsmPowerConnector(config.get("osm_power")).parse(static.osm_snapshot)
+    substations, _ = to_grid(osm)
+    editions: dict[tuple[str, str], GpzCapacityLayer] = {}
+    for source_id in DSO_SOURCES:
+        # The same file fetched on another day is another edition: Tauron prints no date, so the day counts.
+        good = {(s.sha256, s.fetched_at.date()): s for s in store.history(source_id) if s.good}
+        for snapshot in good.values():
+            local = replace(snapshot, path=ensure_local(snapshot.path))
+            layer = load_grid_capacity(store, config, substations, cfg, editions={source_id: local}).capacity
+            for item in layer.items if layer else ():  # a file typed in by hand can hold several dates
+                if layer and item.source_id == source_id:
+                    editions[source_id, to_jsonable(item.as_of)] = layer
+    if not editions:
         raise ValueError("no saved DSO capacity list: nothing to fill")
-    return static.grid, static.capacity.capacity
+    return static.grid, editions
 
 
 def same_mw_nearby(site: BaseGeometry, layer: GpzCapacityLayer, cfg: ScoringConfig) -> list[GpzCapacityItem]:
@@ -76,12 +98,18 @@ def same_mw_nearby(site: BaseGeometry, layer: GpzCapacityLayer, cfg: ScoringConf
 
 
 def backfill_gpz(*, dry_run: bool, limit: int | None = None) -> GpzStats:
-    (grid, layer), cfg, stats = load_layers(), load_scoring(), GpzStats()
+    (grid, editions), cfg, stats = load_layers(), load_scoring(), GpzStats()
 
     def patch(stored: dict[str, Any], geom: BaseGeometry) -> dict[str, Any]:
         held = stored.get(MW) or {}
-        stats.with_mw += held.get("value") is not None
-        stats.zero += held.get("value") == 0
+        if held.get("value") is None:
+            return {}
+        stats.with_mw += 1
+        stats.zero += held["value"] == 0
+        layer = editions.get((held.get("source_id", ""), held.get("as_of", "")))
+        if layer is None:
+            stats.no_edition += 1
+            return {}
         fact = published_headroom_fact(geom, layer, cfg)
         now = fact_json(fact) if fact is not None else {}
         if any(now.get(k) != held.get(k) for k in ("value", "source_id", "as_of")):
